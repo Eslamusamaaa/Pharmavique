@@ -4,7 +4,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pharmavique.bootstrap.cli import DEFAULT_USER_AGENT, _load_robots, build_parser, main
+from pharmavique.bootstrap.cli import (
+    DEFAULT_USER_AGENT,
+    _load_robots,
+    _required_label_check,
+    build_parser,
+    main,
+)
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
 
 
@@ -198,3 +204,25 @@ def test_the_load_can_be_limited_to_what_changed_since_the_last_loaded_run() -> 
     )
     assert args.changed_since == "update-20261126"
     assert build_parser().parse_args(["sfda-load", "--run-id", "x"]).changed_since is None
+
+
+def test_the_label_check_reads_the_whole_run_even_when_only_changes_are_loaded(
+    tmp_path: Path,
+) -> None:
+    # 2026-11-29: the load sent 2 changed drugs, one without a scientific name, and the check
+    # judged those 2 alone (50%) instead of the run's 9,213 drugs (0.02%).
+    good = [{"label": "Register Number", "value": "1"}, {"label": "Trade Name", "value": "A"}]
+    good += [{"label": "Scientific Name", "value": "X"}, {"label": "Price", "value": "1"}]
+    lacking = [row for row in good if row["label"] != "Scientific Name"]
+    records = [{"key": str(i), "en": good} for i in range(99)] + [{"key": "99", "en": lacking}]
+    store = SnapshotStore(tmp_path, "update-2")
+    store.run_dir.mkdir(parents=True)
+    store.records_path.write_text(
+        "\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8"
+    )
+
+    check = _required_label_check(store, from_records=True)
+
+    assert check.records == 100
+    assert check.missing == {"Scientific Name": 1}
+    assert check.failing(0.02) == {}

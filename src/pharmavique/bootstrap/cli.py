@@ -83,7 +83,10 @@ from pharmavique.ingestion.infrastructure.connectors.sfda_web.lists import (
     ListSpec,
     get_list,
 )
-from pharmavique.ingestion.infrastructure.connectors.sfda_web.mapping import check_required_labels
+from pharmavique.ingestion.infrastructure.connectors.sfda_web.mapping import (
+    LabelCheck,
+    check_required_labels,
+)
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.pdf_ocr_windows import (
     windows_image_ocr,
     windows_pdf_ocr,
@@ -551,6 +554,17 @@ def _sfda_diff(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _required_label_check(store: SnapshotStore, from_records: bool) -> LabelCheck:
+    """Judge the shape of SFDA's pages on every drug of the run, never on the changed few.
+
+    `--changed-since` often leaves one or two drugs to load; one of them without a scientific name
+    read as 50% and refused the load of 2026-11-29. The run is read from local files, so checking
+    all of it costs no database transfer.
+    """
+    source = JsonlRecords(store) if from_records else StoredRecords(store)
+    return check_required_labels(source.records())
+
+
 async def _sfda_load(args: argparse.Namespace) -> int:
     secret = get_settings().database_url
     if secret is None:
@@ -592,7 +606,7 @@ async def _sfda_load(args: argparse.Namespace) -> int:
             source = JsonlRecords(store)
         else:
             source = StoredRecords(store)
-        check = check_required_labels(source.records())
+        check = _required_label_check(store, args.from_records)
         print(
             f"required labels: {check.records} drugs checked, {len(check.labels_seen)} labels "
             f"seen, missing {dict(check.missing) or 'none'}"

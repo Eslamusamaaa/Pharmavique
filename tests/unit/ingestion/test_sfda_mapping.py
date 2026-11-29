@@ -255,12 +255,12 @@ def test_records_missing_a_required_label_are_counted_per_label() -> None:
         {"key": "x", "en": rows(renamed)},
         {"key": "y", "en": rows({**EN, "Trade Name": "  "})},
         {"key": "z", "en": None},  # no English page: skipped by the load, not counted
-    ]
+    ] * 15  # 60 drugs: above the size where a share means something
 
     check = check_required_labels(records)
 
-    assert check.records == 4
-    assert check.missing == {"Price": 1, "Trade Name": 1}
+    assert check.records == 60
+    assert check.missing == {"Price": 15, "Trade Name": 15}
     assert "Unit Price" in check.labels_seen
     assert check.failing(0.3) == {}
     assert check.failing(0.2) == {"Price": 0.25, "Trade Name": 0.25}
@@ -271,3 +271,22 @@ def test_an_empty_run_fails_nothing() -> None:
 
     assert check.records == 0
     assert check.failing(0.0) == {}
+
+
+# The daily load sends only the drugs that changed, often one or two. One drug without a scientific
+# name among two read as 50% and refused the 2026-11-29 load: a share of a handful proves nothing.
+
+
+def test_a_small_run_is_not_refused_for_one_drug_without_a_label() -> None:
+    no_scientific = {k: v for k, v in EN.items() if k != "Scientific Name"}
+    check = check_required_labels([record(), {"key": "x", "en": rows(no_scientific)}])
+
+    assert check.missing == {"Scientific Name": 1}
+    assert check.failing(0.02) == {}
+
+
+def test_a_small_run_is_refused_when_a_label_is_gone_from_every_drug() -> None:
+    renamed = {k: v for k, v in EN.items() if k != "Price"} | {"Unit Price": "9.5"}
+    check = check_required_labels([{"key": str(i), "en": rows(renamed)} for i in range(3)])
+
+    assert check.failing(0.02) == {"Price": 1.0}

@@ -88,7 +88,7 @@ Status words: CONFIRMED, INCORRECT, ALREADY FIXED, PARTIAL, NEEDS INVESTIGATION.
 | 1–3 triage, red flags, treatment path, dialect | done (ADR-024, flag `PHARMAVIQUE_FEATURE_TRIAGE`) | b558f70, 15d4b7f |
 | 4 interaction states | partly: no-clearance filter and model instruction; the three states are not yet passed from `check_interactions` as data | b558f70 |
 | 5 regression suite | deterministic part done (fake model); live run over real models not built | bd85524 |
-| 6 catalog integrity | known values kept; load refused (exit 5) above 2% missing required labels, measured on the real full crawl (9,145 drugs, 1 missing scientific name). Fingerprint compare with the last run and golden page test moved to Batch 3 | 8e632f5, 07280cd |
+| 6 catalog integrity | known values kept; load refused (exit 5) above 2% missing required labels, measured on the real full crawl (9,145 drugs, 1 missing scientific name), always over the whole run, never only the changed drugs; under 50 drugs only a label gone from every drug refuses (fix after the 2026-11-29 refresh judged 2 changed drugs and refused at 50%). Fingerprint compare with the last run and golden page test moved to Batch 3 | 8e632f5, 07280cd |
 | 7 vision fallback | done: invalid output fails over, 20 s per model, 60 s per scan | 13823dc |
 
 Checks at 07280cd: ruff, ruff format, mypy (562 files), lint-imports (8 kept), pytest 1,966

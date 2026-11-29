@@ -255,6 +255,9 @@ def map_records(records: Iterable[Mapping[str, Any]], price_currency: Currency) 
 # load counts them before it writes anything and refuses the run above a share (measured on the
 # full crawl of 2026-11-16: 9,145 drugs, one without a scientific name, none without the others).
 REQUIRED_LABELS = (_REGISTER, _TRADE_NAME, _SCIENTIFIC, _PRICE)
+# Below this many drugs a share says nothing (1 of 2 is 50%): only a label gone from every drug,
+# which is what a renamed label looks like, refuses the load.
+MIN_RECORDS_FOR_SHARE = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +271,8 @@ class LabelCheck:
         if not self.records:
             return {}
         shares = {label: count / self.records for label, count in self.missing.items()}
+        if self.records < MIN_RECORDS_FOR_SHARE:
+            return {label: share for label, share in shares.items() if share == 1.0}
         return {label: share for label, share in shares.items() if share > max_share}
 
 
