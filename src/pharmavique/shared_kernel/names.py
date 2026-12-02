@@ -24,6 +24,7 @@ NAME_NOISE = frozenset(
         "hard", "soft", "gelatin", "gelatine", "eye", "sol", "soln", "solu", "inf", "conc",
         "اقراص", "قرص", "كبسول", "شراب", "معلق", "كريم", "مرهم", "لبوس", "حقن", "محلول", "للحقن",
         "ميكروجرام", "ميكرولتر", "مجم", "ملجم", "مل", "جم",
+        "ملغ", "مغ", "ملغم", "غم", "غرام", "جرام",
     }
 )  # fmt: skip
 # Whole words that are noise only as written (a lone "C" or "U" elsewhere may be part of a name)

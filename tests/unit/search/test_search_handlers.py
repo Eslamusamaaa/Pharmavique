@@ -243,6 +243,7 @@ TRANSLITERATED = (
     product("3-200", "BRUFEN 400 MG TAB", "بروفين 400 ملجم", ("IBUPROFEN",)),
     product("3-300", "PANADOL 500 mg film-coated tablet", "بانادول 500 ملجم", ("PARACETAMOL",)),
     product("3-400", "ZYRTEC 10MG F.C.TAB", "زيرتك 10 ملجم", ("CETIRIZINE",)),
+    product("3-500", "AUGMENTIN 1 G TAB", "اوجمنتين 1 جم", ("AMOXICILLIN",)),
 )
 
 
@@ -281,3 +282,13 @@ async def test_a_name_with_the_same_letters_but_other_vowels_is_not_taken_for_th
 
     parafon = [m for m in result.matches if m.register_number == "3-050"]
     assert not parafon or max(r.score for r in parafon[0].reasons) < 0.8
+
+
+async def test_an_arabic_unit_spelling_is_not_taken_for_part_of_the_name() -> None:
+    # QA 2026-12-02: a prescription line "بانادول ٥٠٠ ملغ" scored 0.74 on PANADOL: "ملغ" counted as
+    # a name word ("ملجم" did not)
+    handler = SearchProductsHandler(await index_of(*TRANSLITERATED))
+
+    for typed in ("بانادول ٥٠٠ ملغ", "بانادول 500 مغ", "اوجمنتين ١ غم"):
+        top = (await handler.search(query(typed))).matches[0]
+        assert max(r.score for r in top.reasons) >= 0.9, typed
