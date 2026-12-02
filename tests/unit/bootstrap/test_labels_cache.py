@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from pharmavique.bootstrap.labels_cli import LABEL_FORMAT, is_current
+from pharmavique.bootstrap.labels_cli import LABEL_FORMAT, Registers, is_current
 
 
 def test_a_label_saved_in_the_current_format_is_kept(tmp_path: Path) -> None:
@@ -68,3 +68,52 @@ def test_a_label_of_before_for_another_product_or_none_is_fetched_again(tmp_path
     assert not kept_from_before(combo)
     assert not kept_from_before(nothing)
     assert not is_current(combo)
+
+
+def _label_file(path: Path, key: str, set_id: str, routes: list[str] | None = None) -> None:
+    label = {
+        "generic_name": key.upper(),
+        "set_id": set_id,
+        "effective_time": "2025-01-01",
+        "text": "Interactions.",
+        "sections": {"adverse_reactions": f"Side effects of {set_id}."},
+        "source_ref": f"https://dailymed.example/{set_id}",
+        "fetched_at": "2026-12-02T00:00:00+00:00",
+    }
+    if routes is not None:
+        label["routes"] = routes
+    path.write_text(json.dumps({"key": key, "label": label, "format": LABEL_FORMAT}))
+
+
+def test_each_use_of_an_ingredient_gets_the_label_for_that_use(tmp_path: Path) -> None:
+    from pharmavique.bootstrap.labels_cli import _cache_path, _documents
+
+    _label_file(tmp_path / "zorvamycin.json", "zorvamycin", "old")  # the label of before
+    _label_file(_cache_path(tmp_path, "zorvamycin", "eye"), "zorvamycin", "drops", ["OPHTHALMIC"])
+    _label_file(
+        _cache_path(tmp_path, "zorvamycin", "injection"), "zorvamycin", "old", ["INTRAVENOUS"]
+    )
+    by_key = {
+        "zorvamycin": ("ZORVAMYCIN", {"eye": {"E1", "E2"}, "injection": {"I1"}, None: {"U1"}})
+    }
+
+    documents = {(d.row_key, d.register_numbers) for d in _documents(tmp_path, by_key)}
+    titles = {d.row_key: d.title for d in _documents(tmp_path, by_key)}
+
+    # the label of before keeps its row key (its chunks and vectors stay) and serves both the
+    # injection and the products whose form says nothing about their use
+    assert ("zorvamycin:adverse_reactions", ("I1", "U1")) in documents
+    assert ("zorvamycin@drops:adverse_reactions", ("E1", "E2")) in documents
+    assert "ophthalmic" in titles["zorvamycin@drops:adverse_reactions"]
+
+
+def test_a_use_without_its_own_label_gets_none(tmp_path: Path) -> None:
+    from pharmavique.bootstrap.labels_cli import _cache_path, _documents
+
+    _label_file(tmp_path / "zorvamycin.json", "zorvamycin", "old")
+    _cache_path(tmp_path, "zorvamycin", "eye").write_text(
+        json.dumps({"key": "zorvamycin", "label": None, "format": LABEL_FORMAT})
+    )
+    by_key: Registers = {"zorvamycin": ("ZORVAMYCIN", {"eye": {"E1"}})}
+
+    assert _documents(tmp_path, by_key) == []
