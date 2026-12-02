@@ -23,7 +23,11 @@ from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProd
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 from pharmavique.interactions.domain.names import base_key
 from pharmavique.knowledge.domain.chunks import SourceDocument, chunk_document
-from pharmavique.knowledge.infrastructure.openfda import OpenFdaLabels
+from pharmavique.knowledge.infrastructure.openfda import (
+    OpenFdaLabels,
+    is_homeopathic,
+    is_label_of,
+)
 from pharmavique.knowledge.infrastructure.postgres import PostgresChunkStore
 from pharmavique.shared_kernel.market import Market
 
@@ -85,8 +89,11 @@ async def _ingredient_registers(engine: Any) -> Registers:
 
 
 # The kept label sections changed in format 2 (side effects, warnings, uses, OTC sections): files
-# saved in an older format are fetched again.
-LABEL_FORMAT = 2
+# saved in an older format are fetched again. Format 3 (2026-12) matches the whole label name, not
+# its first word, and reads past the first page: a format-2 label that still names the ingredient
+# is kept as it is (its chunks and their vectors stay), any other is fetched again.
+LABEL_FORMAT = 3
+KEPT_FORMAT = 2
 
 
 def is_current(path: Path) -> bool:
@@ -95,6 +102,23 @@ def is_current(path: Path) -> bool:
     except (OSError, ValueError):
         return False
     return isinstance(saved, dict) and saved.get("format") == LABEL_FORMAT
+
+
+def kept_from_before(path: Path) -> bool:
+    """A format-2 label that the format-3 rule still accepts: marked current, left unchanged."""
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    label = saved.get("label") if isinstance(saved, dict) else None
+    if saved.get("format") != KEPT_FORMAT or not label:
+        return False
+    texts = [label.get("text") or "", *(label.get("sections") or {}).values()]
+    if not is_label_of(label["generic_name"], saved["key"]) or is_homeopathic(texts):
+        return False
+    saved["format"] = LABEL_FORMAT
+    path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    return True
 
 
 _MAX_STEM = 80  # Windows refuses long paths; nutrition mixes list dozens of ingredients
@@ -142,7 +166,7 @@ async def _fetch_missing(wanted: list[str], folder: Path, delay: float) -> int:
         source = OpenFdaLabels(client, delay)
         for key in wanted:
             path = _cache_path(folder, key)
-            if is_current(path):
+            if is_current(path) or await asyncio.to_thread(kept_from_before, path):
                 continue
             label = await source.interactions_for(key)
             record = (
