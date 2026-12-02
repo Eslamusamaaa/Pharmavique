@@ -16,13 +16,20 @@ from pharmavique.shared_kernel.text import normalize_text
 POOL = 25
 _AMOUNT = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mg|mcg|g|gm|ml|iu)?\b", re.IGNORECASE)
 _TO_MG = {"mg": Decimal(1), "mcg": Decimal("0.001"), "g": Decimal(1000), "gm": Decimal(1000)}
+# The first group a text names is its form: an inhaler or injection names a suspension or solution
+# too ("Pressurised inhalation, suspension", "Powder for solution for injection").
 _FORMS = (
+    ("inhaler", ("inh", "inhaler", "inhalation", "inhaled", "evohaler", "accuhaler", "diskus")),
+    ("injection", ("inj", "injection", "vial", "ampoule", "amp", "infusion", "حقن")),
     ("tablet", ("tab", "tabs", "tablet", "tablets", "caplet", "قرص", "أقراص", "اقراص")),
     ("capsule", ("cap", "caps", "capsule", "capsules", "كبسول", "كبسولة")),
+    ("suppository", ("supp", "suppository", "suppositories", "لبوس")),
     ("liquid", ("syrup", "suspension", "susp", "solution", "drops", "شراب", "معلق")),
-    ("injection", ("inj", "injection", "vial", "ampoule", "amp", "infusion", "حقن")),
     ("topical", ("cream", "ointment", "gel", "lotion", "كريم", "مرهم")),
 )
+_FORM_WORDS = frozenset(word for _, spelled in _FORMS for word in spelled)
+# a strength per volume ("250mg/5ml", "125MG-5ML") is a liquid's when no form is named
+_PER_VOLUME = re.compile(r"\d\s*(?:mg|mcg|g|iu)\s*[/\\-]\s*\d*(?:\.\d+)?\s*ml\b", re.IGNORECASE)
 
 
 def _amounts(text: str) -> set[Decimal]:
@@ -40,7 +47,22 @@ def _amounts(text: str) -> set[Decimal]:
 
 def _form(text: str) -> str | None:
     words = set(re.findall(r"[a-z؀-ۿ]+", text.lower()))
-    return next((name for name, spelled in _FORMS if words & set(spelled)), None)
+    named = next((name for name, spelled in _FORMS if words & set(spelled)), None)
+    return named or ("liquid" if _PER_VOLUME.search(text) else None)
+
+
+def _without_form(query: str) -> str:
+    """The query without its form words: a form not in the registry's name ("Ventolin inhaler")
+    would pull the name's score down, so it is compared, not searched. A query that is only form
+    words and numbers ("INH 300 mg") is searched whole."""
+    kept = [w for w in query.split() if w.lower().strip(".,()") not in _FORM_WORDS]
+    rest = " ".join(kept)
+    return rest if any(char.isalpha() for char in rest.replace("mg", "")) else query
+
+
+def _form_differs(query: str, card: ProductCard) -> bool:
+    wanted, theirs = _form(query), _form(f"{_name(card)} {card.dosage_form_en or ''}")
+    return bool(wanted and theirs and wanted != theirs)
 
 
 def _name(card: ProductCard) -> str:
@@ -59,7 +81,9 @@ def _fit(query: str, card: ProductCard) -> float:
         fit += 0.1 if read & ours else -0.25
     wanted, theirs = _form(query), _form(f"{name} {card.dosage_form_en or ''}")
     if wanted and theirs:
-        fit += 0.08 if wanted == theirs else -0.08
+        # another form is another product, whatever its name scores ("Amoxil 250mg/5ml" scored
+        # 0.95 on the 250 mg capsule and 0.79 on the 250 mg/5 ml suspension)
+        fit += 0.08 if wanted == theirs else -0.2
     return fit
 
 
@@ -82,7 +106,7 @@ class SearchCandidateFinder:
 
     async def find(self, query: str, limit: int) -> list[MatchCandidate]:
         result = await self._search.search(
-            SearchQuery(query, self._market, max(limit, POOL), False)
+            SearchQuery(_without_form(query), self._market, max(limit, POOL), False)
         )
         cards = await self._catalog.get_cards(
             self._market, [m.register_number for m in result.matches]
@@ -104,6 +128,7 @@ class SearchCandidateFinder:
                 score,
                 by_ingredient=_by_ingredient(query, card),
                 strength_differs=other_strength(_name(card), query),
+                form_differs=_form_differs(query, card),
             )
             for _, _, card, score in ranked[:limit]
         ]

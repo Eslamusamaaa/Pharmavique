@@ -146,3 +146,105 @@ async def test_a_line_without_a_strength_conflicts_with_no_product() -> None:
     found = await finder.find("Amoxil suspension", 2)
 
     assert not any(c.strength_differs for c in found)
+
+
+class FormSearch:
+    """Records what was searched; every product of the brand scores as the scan saw them."""
+
+    SCORES: ClassVar[dict[str, float]] = {
+        "cap": 0.95,
+        "forte": 0.79,
+        "inj": 1.0,
+        "evo": 1.0,
+        "supp": 0.95,
+        "tab": 0.95,
+    }
+
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+
+    async def search(self, query: Any) -> SearchResult:
+        self.texts.append(query.text)
+        return SearchResult(
+            tuple(
+                SearchMatch(Market.SA, n, s, False, (MatchReason("fuzzy", 1, s),))
+                for n, s in self.SCORES.items()
+            )
+        )
+
+
+class FormCatalog:
+    CARDS: ClassVar[dict[str, tuple[str, str]]] = {
+        "cap": ("AMOXIL 250MG CAP.", "Capsule, hard"),
+        "forte": (
+            "AMOXIL POWDER FOR ORAL SUSPENSION FORTE 250MG-5ML",
+            "Powder for oral suspension",
+        ),
+        "inj": ("VENTOLIN 0.5MG/ML INJ", "Solution for injection"),
+        "evo": ("VENTOLIN EVOHALER", "Pressurised inhalation, suspension"),
+        "supp": ("VOLTAREN 50 MG. SUPP.", "Suppository"),
+        "tab": ("VOLTAREN 50 MG TAB", "Gastro-resistant tablet"),
+    }
+
+    async def get_cards(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> tuple[ProductCard, ...]:
+        return tuple(
+            replace(
+                card("1"),
+                register_number=n,
+                trade_name_en=self.CARDS[n][0],
+                dosage_form_en=self.CARDS[n][1],
+            )
+            for n in register_numbers
+        )
+
+
+async def test_a_strength_per_volume_is_a_liquid_and_another_form_is_marked() -> None:
+    # QA 2026-12-02: "Amoxil 250mg/5ml" gave the 250 mg capsule first, as confident
+    finder = SearchCandidateFinder(FormSearch(), cast(Any, FormCatalog()))
+
+    found = await finder.find("Amoxil 250mg/5ml", 4)
+
+    assert found[0].register_number == "forte"
+    assert {c.register_number: c.form_differs for c in found}["cap"]
+
+
+async def test_the_form_read_is_compared_but_never_searched() -> None:
+    # QA 2026-12-02: "Ventolin inh" on a prescription gave the injection first, as confident
+    search = FormSearch()
+    finder = SearchCandidateFinder(search, cast(Any, FormCatalog()))
+
+    found = await finder.find("Ventolin inhaler", 4)
+
+    assert search.texts == ["Ventolin"]
+    by_number = {c.register_number: c for c in found}
+    assert found[0].register_number == "evo"
+    assert by_number["inj"].form_differs
+    assert not by_number["evo"].form_differs
+
+
+async def test_a_name_made_only_of_a_form_word_is_still_searched_whole() -> None:
+    search = FormSearch()
+    finder = SearchCandidateFinder(search, cast(Any, FormCatalog()))
+
+    await finder.find("INH 300 mg", 2)
+
+    assert search.texts == ["INH 300 mg"]
+
+
+async def test_without_a_form_read_no_product_is_marked() -> None:
+    finder = SearchCandidateFinder(FormSearch(), cast(Any, FormCatalog()))
+
+    found = await finder.find("Ventolin", 4)
+
+    assert not any(c.form_differs for c in found)
+
+
+async def test_a_suppository_is_another_form_than_a_tablet() -> None:
+    finder = SearchCandidateFinder(FormSearch(), cast(Any, FormCatalog()))
+
+    found = {c.register_number: c for c in await finder.find("Voltaren 50 mg tablet", 6)}
+
+    assert found["supp"].form_differs
+    assert not found["tab"].form_differs

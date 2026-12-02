@@ -40,8 +40,9 @@ class ExtractedLine:
     form: str | None
 
     def query(self) -> str:
-        """What is searched in the registry: the name with its strength when read."""
-        return " ".join(part for part in (self.name, self.strength) if part).strip()
+        """What is looked up in the registry: the name with its strength and form when read (the
+        form is compared with each product's, not searched)."""
+        return " ".join(part for part in (self.name, self.strength, self.form) if part).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,13 +72,27 @@ _WRITTEN_STRENGTH = re.compile(
 )
 
 
+# where a dose starts on a line with no strength: a lone number with words after it ("2 puffs";
+# "Omega 3" ends with its number), a frequency ("od", "prn") or an Arabic dose word ("حبة")
+_DOSE_START = re.compile(
+    rf"\s(?:{_DIGIT}+(?:[.,]{_DIGIT}+)?(?=\s)"
+    r"|(?:od|bd|bid|tds|tid|qid|qds|prn|stat|nocte|mane|daily|sos)(?![A-Za-z])"
+    r"|(?:حبة|حبه|حبتين|ملعقة|ملعقه|مرة|مره|مرتين|قبل|بعد|عند|كل)(?![؀-ۿ]))",
+    re.IGNORECASE,
+)
+
+
 def name_part(line: str) -> str:
     """The part of a written line that names the medicine: without the list number before it, and
     up to the end of its first strength, since what follows is the form and the dose ("1 x 2 for
-    7 days"). A line with no strength after a name is returned whole."""
+    7 days"). A line with no strength ends before its dose ("Ventolin inh 2 puffs prn" gives
+    "Ventolin inh")."""
     text = _NUMBERING.sub("", line, count=1).strip()
     strength = _WRITTEN_STRENGTH.search(text)
-    return text[: strength.end()].strip() if strength and strength.start() > 0 else text
+    if strength and strength.start() > 0:
+        return text[: strength.end()].strip()
+    dose = _DOSE_START.search(text)
+    return text[: dose.start()].strip() if dose else text
 
 
 # an amount of active ingredient: a number and a mass unit (a volume such as "5 ml" is not one)
@@ -136,6 +151,9 @@ class MatchCandidate:
     # its name carries a strength, and not the one written ("Amoxil 250mg/5ml" gave the 125 mg/5 ml
     # suspension): another product of the brand
     strength_differs: bool = False
+    # a form was read, and this product has another one (an injection for "Ventolin inh", a
+    # capsule for "250mg/5ml")
+    form_differs: bool = False
 
 
 class LineConfidence(StrEnum):
@@ -144,12 +162,12 @@ class LineConfidence(StrEnum):
 
 
 def assess(candidates: tuple[MatchCandidate, ...], min_score: float) -> LineConfidence:
-    """Confident only when a candidate found by its name, with the strength written, reaches
-    `min_score`."""
+    """Confident only when a candidate found by its name, with the strength and form written,
+    reaches `min_score`."""
     named = [
         candidate.score
         for candidate in candidates
-        if not candidate.by_ingredient and not candidate.strength_differs
+        if not (candidate.by_ingredient or candidate.strength_differs or candidate.form_differs)
     ]
     if not named:
         return LineConfidence.UNCERTAIN

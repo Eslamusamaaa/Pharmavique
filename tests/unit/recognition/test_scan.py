@@ -11,6 +11,7 @@ from pharmavique.recognition.domain.scans import (
     MatchCandidate,
     ScanKind,
     assess,
+    name_part,
     other_strength,
 )
 
@@ -52,7 +53,7 @@ async def test_a_prescription_line_gets_candidates_and_an_unclear_dose() -> None
     assert line.dose == UNCLEAR_DOSE
     assert line.needs_review is True
     assert result.status == "needs_review"
-    assert finder.queries == ["Panadol Extra 500 mg"]
+    assert finder.queries == ["Panadol Extra 500 mg tab"]  # the form read is compared too
 
 
 async def test_a_box_has_no_dose_field() -> None:
@@ -224,3 +225,36 @@ def test_another_strength_is_told_apart_from_the_same_one_written_another_way(
     name: str, written: str, differs: bool
 ) -> None:
     assert other_strength(name, written) is differs
+
+
+def test_a_candidate_of_another_form_than_the_one_written_never_makes_a_line_confident() -> None:
+    injection = MatchCandidate("r1", None, "VENTOLIN 0.5MG/ML INJ", 1.0, form_differs=True)
+    inhaler = MatchCandidate("r2", None, "VENTOLIN EVOHALER", 0.95)
+
+    assert assess((injection,), 0.9) is LineConfidence.UNCERTAIN
+    assert assess((injection, inhaler), 0.9) is LineConfidence.CONFIDENT
+
+
+def test_the_registry_is_searched_with_the_form_read_too() -> None:
+    line = ExtractedLine("Ventolin inh 2 puffs", "Ventolin", None, "inhaler")
+
+    assert line.query() == "Ventolin inhaler"
+    assert ExtractedLine("x", "Panadol", "500 mg", None).query() == "Panadol 500 mg"
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("1. Augmentin 1 g tab 1 x 2 for 7 days", "Augmentin 1 g"),
+        ("Ventolin inh 2 puffs prn", "Ventolin inh"),  # no strength: up to the dose
+        ("Zyrtec syrup OD", "Zyrtec syrup"),
+        ("Clexane 40 sc daily", "Clexane"),
+        ("زيرتك حبة قبل النوم", "زيرتك"),
+        ("Panadol Extra", "Panadol Extra"),
+        ("Vitamin D3", "Vitamin D3"),
+        ("Omega 3", "Omega 3"),  # a number at the end is part of the name or its strength
+        ("Panadol 500", "Panadol 500"),
+    ],
+)
+def test_the_name_part_of_a_written_line_never_holds_its_dose(line: str, name: str) -> None:
+    assert name_part(line) == name
