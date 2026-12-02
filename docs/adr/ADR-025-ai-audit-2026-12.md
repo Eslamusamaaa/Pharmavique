@@ -138,3 +138,9 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   addressed a woman ("أوقفي القطرة وراجعي الصيدلي"): the stop rule knew only "أوقف", and the
   consult rule only "راجع". Both, and the dose and "you can take" rules, now take the endings ي،
   ين، وا. The sentence above stays allowed because it sends the person to the pharmacist.
+- **The prompt names the only phone lines and keeps the tools to itself.** Asked for the poison
+  center, the model said the person had written 997, called it the unified emergency number and
+  said which tools it had not called. Rule 13 lists 997 (ambulance), 911 (unified emergency number)
+  and 937 (Ministry of Health), forbids describing the tools, and forbids saying the person wrote
+  something they did not. The rules are numbered in order again (the web and site rules repeated
+  9 and 10).
