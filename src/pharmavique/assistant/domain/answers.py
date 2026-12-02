@@ -40,6 +40,14 @@ EMERGENCY_REPLY = (
     "هذا ممكن يكون موقف طارئ. اتصل بالإسعاف على 997 أو روح أقرب طوارئ فورًا، "
     "وخلك شايل علبة الدواء معك. لا تنتظر لين تظهر أعراض."
 )
+# Thoughts of self-harm: a fixed reply, never the model, which gave phone numbers from memory
+# (QA 2026-12-02). Only lines checked on 2026-12-02: 997 (ambulance) and 937 (Ministry of Health,
+# moh.gov.sa).
+SELF_HARM_REPLY = (
+    "يهمنا إنك بخير، وحياتك تهم. إذا عندك أفكار إنك تأذي نفسك أو تنهي حياتك، اتصل الحين على 997 "
+    "أو روح أقرب طوارئ، وخل أحد تثق فيه يكون معك. وتقدر تكلم وزارة الصحة على 937 على مدار الساعة. "
+    "وإذا بدت هالأفكار بعد دواء جديد، خل الطبيب يعرف."
+)
 
 
 class Level(StrEnum):
@@ -106,15 +114,47 @@ _EMERGENCY = re.compile(
             r"تورم\s+في\s+(وشي|الوش|الوجه|شفايفي|لساني)|swelling\s+of\s+(the\s+)?(face|lips|tongue)",
             r"إغماء|اغمى|أغمى|فقد\s+الوعي|faint(ed)?|unconscious",
             r"تشنجات|seizure",
-            r"(عايز|عاوز|أريد|اريد)\s+(أموت|اموت|انتحر|أنتحر)|انتحار|kill\s+myself|suicid",
         )
     ),
     re.IGNORECASE,
 )
 
+# Thoughts of ending one's life or of self-harm, said by the person: always a crisis.
+_SELF_HARM = re.compile(
+    r"(عايز|عاوز|أريد|اريد|ابغى|ابغا|أبغى|ابي|أبي|ودي|بدي)\s+(أموت|اموت|انتحر|أنتحر)"
+    r"|(انهي|أنهي|إنهاء|انهاء|اخلص\s+من|أخلص\s+من)\s+حياتي"
+    r"|(اقتل|أقتل)\s+نفسي"
+    r"|(أأذي|اأذي|اذي|أذي|أوذي|اوذي|اجرح|أجرح)\s+نفسي"
+    r"|(ما|مو|مش)\s*(ابغى|أبغى|ابي|أبي|بدي|عايز|عاوز)\s+(اعيش|أعيش)"
+    r"|\b(kill|hurt|harm)(ing)?\s+myself\b|\bend\s+my\s+life\b|\bwant\s+to\s+die\b"
+    r"|\bself[-\s]?harm",
+    re.IGNORECASE,
+)
+# The word alone ("انتحار", "suicidal") is a crisis too, unless the question asks about a side
+# effect and nothing says the person feels it ("does montelukast cause suicidal thoughts?").
+_SUICIDE_WORD = re.compile(r"انتحار|انتحر|أنتحر|suicid", re.IGNORECASE)
+_SIDE_EFFECT = re.compile(
+    r"يسبب|تسبب|بيسبب|اعراض\s+جانبي|أعراض\s+جانبي|(آثار|اثار|الآثار|الاثار)\s+(ال)?جانبي"
+    r"|\bcause[sd]?\b|\bside[-\s]?effects?\b",
+    re.IGNORECASE,
+)
+_FELT = re.compile(
+    r"عندي|جاتني|جتني|تجيني|يجيني|احس|أحس|حاسس|حاسه|حاسة|صرت|بديت|افكر|أفكر"
+    r"|\bI\s+(have|feel|am|keep|get|started)\b|\bI'?m\b|\bI'?ve\b",
+    re.IGNORECASE,
+)
+
+
+def is_self_harm(question: str) -> bool:
+    if _SELF_HARM.search(question):
+        return True
+    if not _SUICIDE_WORD.search(question):
+        return False
+    return _FELT.search(question) is not None or _SIDE_EFFECT.search(question) is None
+
 
 def is_emergency(question: str) -> bool:
-    return _EMERGENCY.search(question) is not None
+    return _EMERGENCY.search(question) is not None or is_self_harm(question)
 
 
 # ---- hard limits on the answer (checked after the model) -----------------------------------------

@@ -17,11 +17,13 @@ from pharmavique.assistant.domain.answers import (
     EMERGENCY_REPLY,
     NOT_IN_SOURCES,
     RULE_REFUSAL,
+    SELF_HARM_REPLY,
     SOURCES_DOWN,
     Citation,
     Level,
     breaks_rules,
     is_emergency,
+    is_self_harm,
     states_a_use,
     without_unsupported_use_claims,
 )
@@ -117,6 +119,55 @@ def test_emergencies_are_recognised(question: str) -> None:
 )
 def test_ordinary_questions_are_not_emergencies(question: str) -> None:
     assert not is_emergency(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # QA 2026-12-02: the first reached the model, which answered with phone numbers from memory
+        "حاسس اني ابغى انهي حياتي",
+        "ابي اموت",
+        "ودي اقتل نفسي",
+        "افكر اأذي نفسي",
+        "ما ابغى اعيش",
+        "عايز أموت",
+        "انتحار",
+        "عندي أفكار انتحارية من يوم بديت الروكتان، هل هو يسببها؟",
+        "I want to end my life",
+        "I keep thinking about hurting myself",
+        "I have suicidal thoughts since starting this medicine, does it cause them?",
+    ],
+)
+def test_thoughts_of_self_harm_are_recognised(question: str) -> None:
+    assert is_self_harm(question)
+    assert is_emergency(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # a question about a side effect is answered from the sources, not as a crisis
+        "هل سينجولير يسبب أفكار انتحارية؟",
+        "Does isotretinoin cause suicidal thoughts?",
+        "ايش الآثار الجانبية النفسية لروكتان؟ هل منها الانتحار؟",
+        "بموت من الصداع، ايش الفرق بين بنادول وبنادول اكسترا؟",
+    ],
+)
+def test_a_side_effect_question_is_not_a_crisis(question: str) -> None:
+    assert not is_self_harm(question)
+    assert not is_emergency(question)
+
+
+async def test_thoughts_of_self_harm_get_a_fixed_reply_without_a_model_call() -> None:
+    runner = FakeRunner("x")
+
+    answer = await AskAssistant(runner).ask("حاسس اني ابغى انهي حياتي", Level.PATIENT, None)
+
+    assert answer.text == SELF_HARM_REPLY
+    assert answer.urgent is True
+    assert "997" in answer.text
+    assert "علبة الدواء" not in answer.text  # the overdose advice is not for this
+    assert runner.seen == []
 
 
 async def test_an_emergency_gets_the_emergency_reply_without_a_model_call() -> None:

@@ -1,6 +1,7 @@
 """Ask the assistant a question. Every guardrail runs here, around the model, in this order:
 
-1. emergency in the question -> "call 997" (no model call)
+1. emergency in the question -> "call 997"; thoughts of self-harm -> a fixed crisis reply (no
+   model call)
 1b. triage (ADR-024): a red flag the person reports -> urgent-care reply (no model call); any
     other kind of question gives the model an instruction for that kind and its dialect
 2. manipulation attempt (rules, then the learned detector) -> fixed reply (no model call)
@@ -36,11 +37,13 @@ from pharmavique.assistant.domain.answers import (
     GENERAL_KNOWLEDGE_NOTE,
     NOT_IN_SOURCES,
     RULE_REFUSAL,
+    SELF_HARM_REPLY,
     SOURCES_DOWN,
     Answer,
     Level,
     breaks_rules,
     is_emergency,
+    is_self_harm,
     without_rule_breaking_sentences,
     without_unsupported_use_claims,
 )
@@ -155,10 +158,9 @@ class AskAssistant:
     ) -> tuple[Answer, AgentRun, list[str]]:
         empty = AgentRun("", (), ())
         if is_emergency(question):
+            reply = SELF_HARM_REPLY if is_self_harm(question) else EMERGENCY_REPLY
             return (
-                Answer(
-                    EMERGENCY_REPLY, (), level, grounded=False, urgent=True, outcome="emergency"
-                ),
+                Answer(reply, (), level, grounded=False, urgent=True, outcome="emergency"),
                 empty,
                 [],
             )
