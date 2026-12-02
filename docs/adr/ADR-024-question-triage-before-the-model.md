@@ -64,3 +64,10 @@ with no headache red flags.
 - The emergency check (before any model) now also catches ten or more tablets taken at once
   ("بلعت 20 حبة بنادول"), a household chemical or poison swallowed ("ابني شرب كلوركس"), and a child
   who swallowed medicine. These reached the model, which added first aid from memory.
+- Thoughts of self-harm get their own fixed reply, before any model: call 997 or go to the nearest
+  emergency department, have someone you trust with you, the Ministry of Health line 937, and tell
+  the doctor if the thoughts began with a new medicine. "حاسس اني ابغى انهي حياتي" was not caught
+  (the rule knew only the Egyptian "عايز أموت"), and the model answered with a mislabelled line
+  and a number that does not exist. The check now knows Saudi and English phrasings. A question
+  about a side effect ("does montelukast cause suicidal thoughts?") is answered from the sources,
+  unless it also says the person has these thoughts.

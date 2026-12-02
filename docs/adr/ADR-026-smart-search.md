@@ -120,3 +120,8 @@ six tool calls and the claim check), against 6.5 seconds when it skipped the loo
   sentence about what a medicine does ("يتوقف الدواء عن العمل بعد فتحه") is no longer taken for
   an instruction. A sentence that also sends the person to the doctor or pharmacist stays allowed,
   as before.
+- With the free daily quotas spent, many need searches timed out (30 to 60 seconds) and fell back
+  to the quick results. Those are weak look-alikes: "دواء للضغط" gave "Dawaa Health" products
+  because the brand is spelled "دواء". That answer was then kept in the shared cache for ten
+  minutes, so the same search kept the look-alikes after the models were back. A search whose model
+  failed is now served but not kept, and the next request tries the model again.

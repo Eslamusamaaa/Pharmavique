@@ -131,3 +131,10 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   was matched to PROPESS (another dinoprostone product) as confident: an exact ingredient scores
   0.9, the confidence bar. The candidate finder now marks a product found through an ingredient the
   line names (and none of its brand words), and such a candidate never makes a line confident.
+- **A phone number no tool returned is removed.** Only 997 (ambulance), 911 (unified emergency
+  number) and 937 (Ministry of Health, checked on moh.gov.sa) may be given without a tool. Any other
+  number in a sentence about calling was written from memory, so the sentence goes.
+- **The dose, stop and switch checks know the feminine and plural forms.** An answer about Tobrex
+  addressed a woman ("أوقفي القطرة وراجعي الصيدلي"): the stop rule knew only "أوقف", and the
+  consult rule only "راجع". Both, and the dose and "you can take" rules, now take the endings ي،
+  ين، وا. The sentence above stays allowed because it sends the person to the pharmacist.
