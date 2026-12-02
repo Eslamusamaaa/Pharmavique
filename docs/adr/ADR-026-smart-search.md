@@ -32,7 +32,8 @@ weak, a chat model gets three tools:
 The model is told never to use its memory for what a medicine contains or treats. Our code then
 checks its answer (`search/application/smart.py`):
 
-- a "name" product must be one `search_names` returned;
+- a "name" product must be one `search_names` returned with a score of 0.8 or more for one of
+  the spellings searched: a look-alike name is another medicine;
 - a "web" product must be one `products_with_ingredient` returned, its source number must exist,
   and that page's title or snippet must name the product's active ingredient;
 - a name is reported as not in the registry only when it was searched and nothing scored 0.8,
@@ -97,3 +98,19 @@ Its `web_search` tool was described as only for "a medicine search_drugs did not
 Measured live: the acidity, cough and headache questions were answered from a web page or a US
 label, cited, with registered products; no retry was needed. An answer takes 35 to 40 seconds (about
 six tool calls and the claim check), against 6.5 seconds when it skipped the lookup.
+
+## Checked again in the full run (2026-12-02)
+
+- "Lipitor" gave Lipicure as a "name" product: its name only looks like Lipitor (score 0.31), and
+  the model chose it because it remembered the ingredient. A "name" product now needs a score of
+  0.8 or more in one of the model's name searches (the same bar as "found what was typed"), and
+  the prompt says so. Lipitor now goes through the web: atorvastatin products, cited to DailyMed,
+  and "ليبيتور" reported as not in the registry.
+- A model still calling tools after the last tool round called one more tool instead of answering,
+  and the search fell back to its quick results ("بخاخ للربو" gave nasal sprays). The last question
+  is now asked with no tools bound, so the model can only answer.
+- Groq's free plan allows 8,000 tokens a minute, and one need search can use more (the history
+  is sent again on every turn: about 60,000 characters over six turns for "بخاخ للربو"). Searches
+  close together then go to the free backups, which answered 429, 502 or an empty reply. The
+  search falls back to its quick results, so nothing breaks, but those searches give name
+  matches only until the minute passes. Alone, each search measured answered in 3 to 15 seconds.
