@@ -53,6 +53,17 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   warnings, precautions, adverse reactions, contraindications, the OTC "do not use / ask a doctor
   / stop use" sections, pregnancy, lactation, patient information). Dosing and overdose sections
   are never stored. A cached label records its format, so an older file is fetched again.
+- **Which label stands for an ingredient** (2026-12-02). The label's whole generic name, with its
+  salt, form and strength words set aside, must be the ingredient (`is_label_of`); any other word
+  is another ingredient. Comparing only the first word had given "olmesartan" the label of an
+  olmesartan and hydrochlorothiazide product (97 products), "zinc" that of zinc oxide and
+  "calcium" that of calcium acetate. A metal named alone takes only a label of that same name, a
+  homeopathic label is never taken, the US biologic suffix ("-vfrm") and an "L-" prefix are the
+  same ingredient, up to four pages of results are read when combinations fill the first, and a
+  one-word French "-ine" spelling is tried without its "e". A label of before that the rule still
+  accepts is kept unchanged (its chunks and their vectors stay); any other is fetched again.
+  Limit: one label per ingredient, so the eye-drop label can speak for an injection of the same
+  ingredient.
 - **Rate limits.**
   - The model chain honours `retry-after`: when every model is busy and one is free within 10 s,
     it waits once.
