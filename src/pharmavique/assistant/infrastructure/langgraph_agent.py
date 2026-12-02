@@ -374,10 +374,12 @@ class ToolBox:
         assert web is not None  # noqa: S101 (only built when a search is configured)
 
         async def web_search(query: str) -> str:
-            """Search the open web for a medicine that search_drugs did not find (for example one
-            sold in another country): its active ingredient, strength, form and what it is used
-            for. Give only the product's name and ingredient words, never anything about the
-            person. Results are unverified: never use them for a dose, price or availability."""
+            """Search health sites for what the registry does not say: which active ingredients
+            are generally used for a symptom or need ("medicines used for heartburn"), what a
+            medicine is used for or how it works, and a medicine search_drugs did not find (for
+            example one sold in another country). Short English topic words, product or
+            ingredient names; never anything about the person. Results are unverified: never use
+            them for a dose, price or availability."""
 
             async def work() -> list[dict[str, Any]]:
                 text = " ".join(str(query).split())

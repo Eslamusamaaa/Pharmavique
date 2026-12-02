@@ -122,7 +122,10 @@ WEB = """
    in-scope question: a medicine search_drugs has no "exact" match for (it may be sold in another
    country, for example Egypt), what a medicine is used for or how it works when no document says
    it, a question about that medicine in another country, and cosmetics, chemicals or pharmacy
-   questions the registry does not cover. Search with product, ingredient and topic words only,
+   questions the registry does not cover. When someone asks what to take for a symptom or a need,
+   call it FIRST ("medicines used for <the need>", in English), then search_drugs each active
+   ingredient the results name, and name only registered products with those ingredients: the
+   registry never says what a medicine is for. Search with product, ingredient and topic words only,
    never anything about the person. Say plainly that this comes from the web and is not verified by
    SFDA, and cite it [n]. For a foreign medicine tell what it is (active ingredient, strength, form,
    what it is generally used for), then look the active ingredient up with search_drugs: Saudi
