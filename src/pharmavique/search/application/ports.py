@@ -14,6 +14,7 @@ from pharmavique.shared_kernel.market import Market
 class IndexHit:
     key: ProductKey
     score: float  # the signal's own score; the order of a hit list is its ranking
+    text: str = ""  # the indexed term that matched best (a name, or the ingredients)
 
 
 class SearchIndex(Protocol):

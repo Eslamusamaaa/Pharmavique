@@ -101,6 +101,7 @@ async def test_the_ranking_matches_the_in_memory_reference(
     assert [h.key for h in from_postgres] == [h.key for h in from_memory]
     for pg_hit, mem_hit in zip(from_postgres, from_memory, strict=True):
         assert pg_hit.score == pytest.approx(mem_hit.score, abs=1e-4)
+        assert pg_hit.text == mem_hit.text  # the indexed term that matched best
 
 
 async def test_a_misspelled_name_still_finds_the_product(

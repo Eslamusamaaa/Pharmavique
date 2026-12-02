@@ -38,7 +38,10 @@ _FIND_SIMILAR = text(
     """
     SELECT t.register_number,
            max(similarity(t.text, :query)
-               * CASE WHEN t.kind = 'ingredient' THEN :ingredient_weight ELSE 1.0 END) AS score
+               * CASE WHEN t.kind = 'ingredient' THEN :ingredient_weight ELSE 1.0 END) AS score,
+           (array_agg(t.text ORDER BY similarity(t.text, :query)
+               * CASE WHEN t.kind = 'ingredient' THEN :ingredient_weight ELSE 1.0 END DESC,
+               t.text COLLATE "C"))[1] AS best_text
     FROM search.term t
     JOIN search.product p ON p.market = t.market AND p.register_number = t.register_number
     WHERE t.market = :market
@@ -119,7 +122,7 @@ class PostgresSearchIndex:
                     "ingredient_weight": INGREDIENT_WEIGHT,
                 },
             )
-            return [IndexHit(ProductKey(market, r[0]), float(r[1])) for r in rows]
+            return [IndexHit(ProductKey(market, r[0]), float(r[1]), r[2]) for r in rows]
 
 
 def _terms_of(document: SearchDocument) -> list[tuple[str, str]]:

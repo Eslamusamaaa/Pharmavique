@@ -14,9 +14,15 @@ from pharmavique.shared_kernel.trigrams import similarity
 INGREDIENT_WEIGHT = 0.9  # a match on an ingredient counts a little less than one on a name
 
 
-def score_of(document: SearchDocument, text: str) -> float:
-    best_name = max((similarity(text, name) for name in document.names), default=0.0)
-    return max(best_name, INGREDIENT_WEIGHT * similarity(text, document.ingredients))
+def best_term(document: SearchDocument, text: str) -> tuple[float, str]:
+    """The best score of `text` against the document's terms, and that term (on a tie, the one
+    first in text order, as the Postgres adapter picks it)."""
+    scored = [(similarity(text, name), name) for name in document.names]
+    if document.ingredients:
+        scored.append(
+            (INGREDIENT_WEIGHT * similarity(text, document.ingredients), document.ingredients)
+        )
+    return min(scored, key=lambda pair: (-pair[0], pair[1]), default=(0.0, ""))
 
 
 class InMemorySearchIndex:
@@ -51,7 +57,7 @@ class InMemorySearchIndex:
         include_withdrawn: bool,
     ) -> list[IndexHit]:
         scored = [
-            IndexHit(key=document.key, score=score_of(document, text))
+            IndexHit(document.key, *best_term(document, text))
             for document in self._documents.values()
             if document.key.market is market and (include_withdrawn or not document.withdrawn)
         ]
