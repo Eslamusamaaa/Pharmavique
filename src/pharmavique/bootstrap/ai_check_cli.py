@@ -52,6 +52,17 @@ class Outcome:
         return self.state == "ok"
 
 
+# A provider's error text can name the account ("organization `org_...`"), a URL with the account
+# id, or a key: the report may land in a public CI log, so those are replaced.
+_PRIVATE = re.compile(
+    r"https?://\S+|\borg_[A-Za-z0-9]+|\b(?:gsk|sk|pk|rk)[-_][A-Za-z0-9_-]{6,}|\b[0-9a-fA-F]{32,}\b"
+)
+
+
+def _redacted(text: str) -> str:
+    return _PRIVATE.sub("[hidden]", text)
+
+
 def _state_of(error: Exception) -> State:
     status = getattr(error, "status_code", None) or getattr(error, "status", None)
     return "busy" if status == 429 or _RATE_LIMITED.search(str(error)) else "dead"
@@ -68,7 +79,8 @@ async def run_probes(probes: Sequence[Probe], seconds: float = PROBE_SECONDS) ->
             state: State = "ok"
             detail = ""
         except Exception as error:
-            state, detail = _state_of(error), f"{type(error).__name__}: {str(error)[:160]}"
+            reason = _redacted(str(error))[:160]
+            state, detail = _state_of(error), f"{type(error).__name__}: {reason}"
         outcomes.append(
             Outcome(probe.kind, probe.name, state, time.perf_counter() - started, detail)
         )

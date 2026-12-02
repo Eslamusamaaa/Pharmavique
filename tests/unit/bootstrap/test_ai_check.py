@@ -71,3 +71,21 @@ def test_every_configured_model_gets_a_probe(monkeypatch: pytest.MonkeyPatch) ->
     assert {"chat", "embedding", "reader"} <= kinds
     # the report may land in a public CI log: names are model ids, never an account id or URL
     assert all("abc123" not in p.name and "://" not in p.name for p in probes)
+
+
+async def test_a_reason_never_shows_an_account_id_a_url_or_a_key() -> None:
+    async def leaky() -> object:
+        raise RuntimeError(
+            "Error code: 429 - Rate limit reached for model `m` in organization "
+            "`org_01abcdefghijklmnopqrstuvwx` on tokens per day; see "
+            "https://api.example.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai "
+            "with key gsk_ABCdef123456789 or sk-or-v1-abcdef0123"
+        )
+
+    outcomes = await run_probes([Probe("chat", "a", leaky)])
+
+    detail = outcomes[0].detail
+    assert outcomes[0].state == "busy"
+    assert "tokens per day" in detail  # the reason itself stays
+    for secret in ("org_01abc", "https://", "0123456789abcdef0123456789abcdef", "gsk_", "sk-or"):
+        assert secret not in detail
