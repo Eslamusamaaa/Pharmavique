@@ -235,3 +235,49 @@ async def test_a_name_with_a_joined_article_ranks_the_named_product_first() -> N
     for typed in ("البروفين", "للبروفين", "والبروفين"):
         result = await handler.search(query(typed))
         assert result.matches[0].register_number == "2-200", typed
+
+
+TRANSLITERATED = (
+    product("3-050", "PARAFON", "بارافون", ("CHLORZOXAZONE", "PARACETAMOL")),
+    product("3-100", "PROF 600 MG TAB", "بروف 600 ملجم", ("IBUPROFEN",)),
+    product("3-200", "BRUFEN 400 MG TAB", "بروفين 400 ملجم", ("IBUPROFEN",)),
+    product("3-300", "PANADOL 500 mg film-coated tablet", "بانادول 500 ملجم", ("PARACETAMOL",)),
+    product("3-400", "ZYRTEC 10MG F.C.TAB", "زيرتك 10 ملجم", ("CETIRIZINE",)),
+)
+
+
+@pytest.mark.parametrize(
+    ("typed", "number"),
+    [("بروفن", "3-200"), ("بنادول", "3-300"), ("زيرتيك", "3-400"), ("للبروفن", "3-200")],
+)
+async def test_an_arabic_brand_typed_with_or_without_its_long_vowels_finds_the_product(
+    typed: str, number: str
+) -> None:
+    # QA 2026-12-02: "بروفن" found PROF (0.57) before BRUFEN "بروفين" (0.44), and the smart search
+    # then said BRUFEN was not in the registry
+    handler = SearchProductsHandler(await index_of(*TRANSLITERATED))
+
+    top = (await handler.search(query(typed))).matches[0]
+
+    assert top.register_number == number
+    assert 0.8 <= max(r.score for r in top.reasons) < 1.0  # found, but not as written
+
+
+async def test_a_latin_query_gets_no_reading_without_long_vowels() -> None:
+    handler = SearchProductsHandler(await index_of(*TRANSLITERATED))
+
+    result = await handler.search(query("brufen"))
+
+    assert {r.signal for r in result.matches[0].reasons} == {"fuzzy"}
+
+
+async def test_a_name_with_the_same_letters_but_other_vowels_is_not_taken_for_the_one_typed() -> (
+    None
+):
+    # "بارافون" (PARAFON) has the consonants of "بروفن" with other vowels: another name
+    handler = SearchProductsHandler(await index_of(*TRANSLITERATED))
+
+    result = await handler.search(query("بروفن"))
+
+    parafon = [m for m in result.matches if m.register_number == "3-050"]
+    assert not parafon or max(r.score for r in parafon[0].reasons) < 0.8

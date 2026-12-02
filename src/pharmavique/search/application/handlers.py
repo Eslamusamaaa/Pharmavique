@@ -7,7 +7,7 @@ from pharmavique.search.contracts.queries import (
     SearchQuery,
     SearchResult,
 )
-from pharmavique.search.domain.arabic_names import english_names
+from pharmavique.search.domain.arabic_names import english_names, other_long_vowels
 from pharmavique.search.domain.documents import build_document
 from pharmavique.search.domain.fusion import SignalHit, fuse
 from pharmavique.shared_kernel.market import Market
@@ -26,6 +26,9 @@ FUZZY_FIRST = "fuzzy_first"  # the first of those words
 # the query with each joined Arabic article cut ("للبروفين" -> "بروفين"): the same name
 FUZZY_BARE = "fuzzy_bare"
 ARABIC_NAME = "arabic_name"  # the English generic name an Arabic query spells ("انسولين")
+# an Arabic name typed with its long vowels left out or added ("بروفن" for BRUFEN "بروفين"):
+# a likely spelling of the name, never the name as typed
+ARABIC_SPELLING = "arabic_spelling"
 # How much a reading is trusted against the query as typed: the best reading of a product wins.
 FACTORS = {
     FUZZY: 1.0,
@@ -34,6 +37,7 @@ FACTORS = {
     FUZZY_LEAD: 0.9,
     FUZZY_FIRST: 0.5,
     ARABIC_NAME: 1.0,
+    ARABIC_SPELLING: 0.85,  # found (above 0.8) but never confident on a scan (0.9)
 }
 MIN_VARIANT_LENGTH = 3
 
@@ -83,17 +87,37 @@ def _signal_hits(signal: str, hits: list[IndexHit]) -> list[SignalHit]:
     ]
 
 
-def _best_reading(readings: list[tuple[str, list[IndexHit]]]) -> list[SignalHit]:
+def typed_words(normalized: str) -> tuple[str, ...]:
+    """The name words of a query, each without a joined article: what is compared, word by word,
+    with a registry name ("للبروفن 400 ملجم" gives "بروفن")."""
+    return tuple(
+        arabic_word_forms(word)[-1]
+        for word in normalized.split()
+        if word not in NAME_NOISE and not any(char.isdigit() for char in word)
+    )
+
+
+def _best_reading(
+    readings: list[tuple[str, list[IndexHit]]], typed: tuple[str, ...]
+) -> list[SignalHit]:
     """One ranking from every reading of the query: each product keeps the reading that fits it
-    best (its similarity times how far that reading is trusted) and is named by that reading."""
+    best (its similarity times how far that reading is trusted) and is named by that reading. A
+    name the query spells with other long vowels counts as `ARABIC_SPELLING`."""
     best: dict[str, tuple[float, str, IndexHit]] = {}
     for signal, hits in readings:
         for hit in hits:
-            score = hit.score * FACTORS[signal]
             key = _key(hit)
-            if key not in best or score > best[key][0]:
-                best[key] = (score, signal, hit)
-    ordered = sorted(best.values(), key=lambda item: (-item[0], item[2].key.register_number))
+            candidates = [(hit.score * FACTORS[signal], signal)]
+            if other_long_vowels(typed, hit.text):
+                candidates.append((FACTORS[ARABIC_SPELLING], ARABIC_SPELLING))
+            for score, named in candidates:
+                if key not in best or score > best[key][0]:
+                    best[key] = (score, named, hit)
+    # on a tie, the product whose name is closer to the query as typed ("بانادول" before
+    # "بانادول اكسترا" for "بنادول")
+    ordered = sorted(
+        best.values(), key=lambda item: (-item[0], -item[2].score, item[2].key.register_number)
+    )
     return [
         SignalHit(signal=signal, key=_key(hit), rank=rank, score=score)
         for rank, (score, signal, hit) in enumerate(ordered, 1)
@@ -142,7 +166,7 @@ class SearchProductsHandler:
             )
             readings.append((ARABIC_NAME, more))
         fused = fuse(
-            [_signal_hits(EXACT, exact), _best_reading(readings)],
+            [_signal_hits(EXACT, exact), _best_reading(readings, typed_words(normalized))],
             first={EXACT},
             limit=query.limit,
         )

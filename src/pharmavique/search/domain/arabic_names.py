@@ -121,3 +121,44 @@ def english_names(normalized_query: str) -> tuple[str, ...]:
         if found:
             return found
     return ()
+
+
+_LONG_VOWELS = frozenset("اوي")
+MIN_SPELLING_LETTERS = 3  # a shorter word says too little to be taken for a name
+
+
+def _is_arabic(word: str) -> bool:
+    return all("ء" <= char <= "ي" for char in word)
+
+
+def _drops_long_vowels(longer: str, shorter: str) -> bool:
+    """`shorter` is `longer` with one or more long vowels (not its first letter) left out."""
+    if len(longer) <= len(shorter) or longer[0] != shorter[0]:
+        return False
+    kept = 0
+    for char in longer:
+        if kept < len(shorter) and char == shorter[kept]:
+            kept += 1
+        elif char not in _LONG_VOWELS:
+            return False
+    return kept == len(shorter)
+
+
+def _same_word(typed: str, word: str) -> bool:
+    return typed == word or _drops_long_vowels(word, typed) or _drops_long_vowels(typed, word)
+
+
+def other_long_vowels(typed: tuple[str, ...], name: str) -> bool:
+    """Whether the Arabic words `typed` spell `name` with long vowels left out or added.
+
+    A foreign name is written in Arabic with or without them: BRUFEN is "بروفين" in the registry
+    and "بروفن" as people type it, PANADOL "بانادول" or "بنادول", ZYRTEC "زيرتك" or "زيرتيك". Every
+    word typed must be a word of the name, at least one of them spelled this way; the same letters
+    with other vowels ("بارافون" for "بروفن") are another name. Both are in the search form.
+    """
+    words = name.split()
+    if not typed or not all(_is_arabic(w) and len(w) >= MIN_SPELLING_LETTERS for w in typed):
+        return False
+    if all(word in words for word in typed):
+        return False  # as written: the plain search already scores it
+    return all(any(_same_word(word, theirs) for theirs in words) for word in typed)
