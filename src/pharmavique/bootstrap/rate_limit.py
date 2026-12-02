@@ -18,7 +18,13 @@ from starlette.responses import JSONResponse, Response
 
 from pharmavique.foundation.kv import KeyValueStore, StoreUnavailable
 
-HEAVY_PREFIXES = ("/v1/assistant", "/v1/voice", "/v1/recognition", "/v1/auth")
+HEAVY_PREFIXES = (
+    "/v1/assistant",
+    "/v1/voice",
+    "/v1/recognition",
+    "/v1/auth",
+    "/v1/search/smart",
+)
 HEAVY_WHEN_POSTING = ("/v1/jobs",)  # submitting is heavy; polling a job is cheap and frequent
 EXEMPT_PATHS = frozenset({"/health", "/ready"})
 # The website's own files (scripts, fonts, icons, manifest): opening the site loads dozens of them,

@@ -48,6 +48,7 @@ from pharmavique.bootstrap.ai import (
     build_assistant,
     build_name_extractor,
     build_scanner,
+    build_smart_search,
     build_title_writer,
     build_voice,
 )
@@ -95,6 +96,7 @@ from pharmavique.interactions.infrastructure.postgres import (
 )
 from pharmavique.recognition.application.scan import ScanImage
 from pharmavique.search.application.handlers import SearchProductsHandler
+from pharmavique.search.application.ports import SmartLookup
 from pharmavique.search.contracts.queries import ProductSearch
 from pharmavique.search.infrastructure.postgres import PostgresSearchIndex
 from pharmavique.search.infrastructure.similar_names import PostgresSimilarNameStore
@@ -176,6 +178,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 observer=observability.LoggingAssistantObserver(app.state.metrics),
             )
             app.state.scanner = build_scanner(settings, search=app.state.search, catalog=catalog)
+            app.state.smart_search = build_smart_search(
+                settings, search=app.state.search, catalog=catalog
+            )
             if app.state.kv is not None:
                 runner = JobRunner(
                     app.state.kv, build_handlers(app.state.scanner, app.state.assistant)
@@ -266,6 +271,7 @@ def create_app(
     trusted_proxy_hops: int | None = None,
     conversations: ConversationService | None = None,
     title_writer: TitleWriter | None = None,
+    smart_search: SmartLookup | None = None,
 ) -> FastAPI:
     """Backends are injected by tests; else built at startup from settings."""
     app = FastAPI(
@@ -285,6 +291,7 @@ def create_app(
     app.state.speak = speak
     app.state.transcribe = transcribe
     app.state.scanner = scanner
+    app.state.smart_search = smart_search
     app.state.pictures = pictures
     app.state.list_items = list_items
     app.state.lasa = None

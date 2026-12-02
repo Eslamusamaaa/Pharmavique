@@ -34,6 +34,9 @@ class Features(BaseSettings):
     # An answer built on web pages or documents is checked against them by a second model call,
     # and every sentence no source supports is removed (AI audit 2026-12).
     claim_check: bool = True
+    # When the name search finds nothing good, a model looks the need or brand up on health sites
+    # and searches the registry by the active ingredients they name (ADR-026).
+    smart_search: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

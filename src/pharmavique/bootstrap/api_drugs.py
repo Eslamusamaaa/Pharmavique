@@ -6,18 +6,23 @@ contracts. Nothing here is medical advice.
 """
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
+from pharmavique.bootstrap.api_auth import signed_in_for_ai
 from pharmavique.bootstrap.cached_response import cached_json
+from pharmavique.bootstrap.features import require_feature
 from pharmavique.catalog.contracts.queries import (
     CatalogDetails,
     CatalogQueries,
     ProductCard,
     ProductDetails,
 )
+from pharmavique.foundation.read_cache import ReadCache
+from pharmavique.search.application.ports import SmartLookup
+from pharmavique.search.application.smart import is_weak
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.text import normalize_text
@@ -120,6 +125,134 @@ async def search(
 
     return await cached_json(
         request, "search", [q, market.value, str(limit), str(include_withdrawn)], compute
+    )
+
+
+SMART_NOTE = (
+    "طلعت لك هذي الأدوية لأن مصادر صحية تذكر مادتها الفعالة لاستخدام يشبه اللي كتبته. "
+    "هذي معلومات بس، والصيدلي أو الطبيب هو اللي يقرر."
+)
+SMART_SECONDS = 3600  # the shared cache keeps a smart answer an hour: each costs model calls
+
+
+class SmartHitOut(ProductOut):
+    # "name": the product's name matches what was typed; "web": a health site (`source`) names
+    # its active ingredient (`ingredient`) for what was asked
+    why: Literal["name", "web"]
+    ingredient: str | None = None
+    source: int | None = None
+
+
+class WebSourceOut(BaseModel):
+    number: int
+    title: str
+    url: str
+
+
+class SmartSearchOut(BaseModel):
+    query: str
+    mode: Literal["quick", "smart"]  # "smart" only when the model's results are shown
+    count: int
+    results: list[SmartHitOut]
+    sources: list[WebSourceOut]
+    not_in_registry: list[str]  # names searched in the registry with no good match
+    note: str | None  # shown above web results
+    disclaimer: str = DISCLAIMER
+
+
+def get_smart_search(request: Request) -> SmartLookup:
+    backend: SmartLookup | None = request.app.state.smart_search
+    if backend is None:
+        raise HTTPException(status_code=503, detail="the smart search needs an AI model key")
+    return backend
+
+
+@router.get(
+    "/search/smart",
+    response_model=SmartSearchOut,
+    summary="Search by name, and when no name fits, by a need or a foreign brand",
+    dependencies=[Depends(require_feature("smart_search")), Depends(signed_in_for_ai)],
+)
+async def smart_search(
+    request: Request,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    search_backend: Annotated[ProductSearch, Depends(get_search)],
+    catalog: Annotated[CatalogQueries, Depends(get_catalog)],
+    smart: Annotated[SmartLookup, Depends(get_smart_search)],
+    market: Market = Market.SA,
+    limit: Annotated[int, Query(ge=1, le=30)] = 10,
+) -> Response:
+    """The quick name search first. Only when it finds nothing good does a model look the text up
+    on health sites and search the registry by the active ingredients they name. Every product is
+    a real registry product the tools returned. The answer is the same for everyone, so it is kept
+    in the shared cache, but never in a browser or CDN: the route needs an account."""
+
+    async def compute() -> bytes:
+        quick = await _search(q, search_backend, catalog, market, limit, False)
+        answer = await _smart_or_quick(q, quick, smart, catalog, market, limit)
+        return answer.model_dump_json().encode()
+
+    cache: ReadCache | None = request.app.state.read_cache
+    if cache is None:
+        body = await compute()
+    else:
+        body, _ = await cache.fetch("smart-search", [q, market.value, str(limit)], compute)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+def _quick_answer(q: str, quick: SearchOut, missing: tuple[str, ...]) -> SmartSearchOut:
+    results = [
+        SmartHitOut(**ProductOut.model_validate(hit, from_attributes=True).model_dump(), why="name")
+        for hit in quick.results
+    ]
+    return SmartSearchOut(
+        query=q,
+        mode="quick",
+        count=len(results),
+        results=results,
+        sources=[],
+        not_in_registry=list(missing),
+        note=None,
+    )
+
+
+async def _smart_or_quick(
+    q: str,
+    quick: SearchOut,
+    smart: SmartLookup,
+    catalog: CatalogQueries,
+    market: Market,
+    limit: int,
+) -> SmartSearchOut:
+    if not is_weak(quick.results):
+        return _quick_answer(q, quick, ())
+    found = await smart.resolve(q, limit)
+    cards = await catalog.get_cards(market, [h.register_number for h in found.hits])
+    by_number = {card.register_number: card for card in cards}
+    results = [
+        SmartHitOut(
+            **_product(by_number[h.register_number]).model_dump(),
+            why=h.why,
+            ingredient=h.ingredient,
+            source=h.source,
+        )
+        for h in found.hits
+        if h.register_number in by_number
+    ]
+    if not results:
+        return _quick_answer(q, quick, found.not_in_registry)
+    return SmartSearchOut(
+        query=q,
+        mode="smart",
+        count=len(results),
+        results=results,
+        sources=[WebSourceOut(number=s.number, title=s.title, url=s.url) for s in found.sources],
+        not_in_registry=list(found.not_in_registry),
+        note=SMART_NOTE if any(r.why == "web" for r in results) else None,
     )
 
 

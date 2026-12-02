@@ -68,6 +68,7 @@ AI = {
     ("POST", "/v1/voice/drug-name"),
     ("POST", "/v1/jobs/scan"),
     ("POST", "/v1/jobs/assistant"),
+    ("GET", "/v1/search/smart"),
 }
 
 ROLE_ONLY = {

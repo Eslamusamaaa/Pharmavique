@@ -28,6 +28,7 @@ from pharmavique.bootstrap.assistant_facts import ContractDrugFacts
 from pharmavique.bootstrap.features import get_features
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.bootstrap.settings import Settings
+from pharmavique.bootstrap.smart_search import CatalogProductFacts, HealthSiteLookup
 from pharmavique.catalog.application.queries import ReadProductCardsHandler
 from pharmavique.catalog.infrastructure.persistence.list_items import SqlAlchemyListItemReader
 from pharmavique.interactions.application.check import CheckInteractions
@@ -50,7 +51,10 @@ from pharmavique.recognition.infrastructure.openai_vision import (
     FallbackTextReader,
     OpenAICompatibleTextReader,
 )
+from pharmavique.search.application.ports import SmartTools
+from pharmavique.search.application.smart import SmartSearch
 from pharmavique.search.contracts.queries import ProductSearch
+from pharmavique.search.domain.smart import Resolution
 from pharmavique.substitution.contracts.queries import EquivalenceQueries
 from pharmavique.voice.application.ports import DrugNameExtractor, SpeechToText, TextToSpeech
 from pharmavique.voice.application.speak import Speak, Transcribe
@@ -375,6 +379,43 @@ def build_scanner(
         finder,
         min_score=settings.scan_min_score,
     )
+
+
+class _LazyResolver:
+    """Implements `ProductResolver`: the chat model is built (and LangChain imported) on the first
+    smart search."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._inner: Any | None = None
+
+    async def resolve(self, query: str, tools: SmartTools) -> Resolution:
+        if self._inner is None:
+            from pharmavique.search.infrastructure.llm_resolver import LlmProductResolver
+
+            self._inner = LlmProductResolver(build_chat_model(self._settings))
+        found: Resolution = await self._inner.resolve(query, tools)
+        return found
+
+
+def build_smart_search(
+    settings: Settings, *, search: ProductSearch, catalog: ReadProductCardsHandler
+) -> SmartSearch | None:
+    """The search for what the name search cannot find: a chat model looks a need or a foreign
+    brand up on health sites and searches the registry by the active ingredients they name. None
+    without a chat model; without a web key it can still try other spellings of a name."""
+    if not has_chat_model(settings):
+        return None
+    web = (
+        HealthSiteLookup(
+            TavilyWebSearch(
+                settings.tavily_api_key.get_secret_value(), domains=settings.web_search_domains
+            )
+        )
+        if settings.tavily_api_key is not None
+        else None
+    )
+    return SmartSearch(search, CatalogProductFacts(catalog), _LazyResolver(settings), web)
 
 
 def build_assistant(
