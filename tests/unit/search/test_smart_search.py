@@ -171,6 +171,23 @@ async def test_a_name_pick_must_come_from_the_name_search() -> None:
     assert result.not_in_registry == ("kwilan",)
 
 
+async def test_a_name_pick_must_be_the_name_searched_not_a_look_alike() -> None:
+    class LookAlikes:  # "zorvix" is not registered; ZORVA only looks like it
+        async def search(self, query: SearchQuery) -> SearchResult:
+            if query.text == "zorvix":
+                return SearchResult((match("r-generic", 0.35), match("r-other", 0.3)))
+            return SearchResult((match("r-brand", 0.95),))
+
+    resolver: Any = Resolver(
+        [("search_names", ["zorvix", "zorvex"])],
+        Resolution((Pick("r-generic", "name", None), Pick("r-brand", "name", None)), ()),
+    )
+
+    result = await SmartSearch(LookAlikes(), Cards(), resolver, None).resolve("زورفكس", 10)
+
+    assert [h.register_number for h in result.hits] == ["r-brand"]
+
+
 async def test_a_name_is_reported_missing_only_when_it_was_searched_and_not_found() -> None:
     resolver = Resolver(
         [("search_names", ["quilan"])],

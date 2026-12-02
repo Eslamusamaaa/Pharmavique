@@ -119,7 +119,9 @@ class SearchTools:
         self._facts = facts
         self._web = web
         self._market = market
-        self.by_name: dict[str, ProductFacts] = {}
+        # register number -> its best score in any name search: a product only looks like a name
+        # searched until one of them reaches STRONG_SCORE
+        self.by_name: dict[str, float] = {}
         self.by_ingredient: dict[str, ProductFacts] = {}
         self.sources: dict[int, WebSource] = {}
         self.best_score: dict[str, float] = {}  # normalized name searched -> its best score
@@ -141,8 +143,9 @@ class SearchTools:
             key = normalize_text(name)
             best = max((score for _, score in found), default=0.0)
             self.best_score[key] = max(best, self.best_score.get(key, 0.0))
-            for fact, _ in found:
-                self.by_name[fact.register_number] = fact
+            for fact, score in found:
+                number = fact.register_number
+                self.by_name[number] = max(score, self.by_name.get(number, 0.0))
             answer[name] = found
         return answer
 
@@ -242,8 +245,8 @@ def _checked(resolution: Resolution, tools: SearchTools, limit: int) -> SmartRes
 
 def _kept(pick: Pick, tools: SearchTools) -> SmartHit | None:
     if pick.why == "name":
-        if pick.register_number not in tools.by_name:
-            return None
+        if tools.by_name.get(pick.register_number, 0.0) < STRONG_SCORE:
+            return None  # never returned, or only a look-alike of the names searched
         return SmartHit(pick.register_number, "name", None, None)
     if pick.why == "web":
         fact = tools.by_ingredient.get(pick.register_number)

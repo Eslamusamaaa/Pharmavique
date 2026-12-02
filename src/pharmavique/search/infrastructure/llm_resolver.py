@@ -23,9 +23,9 @@ text below into the search box, and a plain name search found nothing good.
 Work out which registered products they mean, using only your tools:
 - If the text is or contains a medicine name (maybe misspelt, or a Latin name written in Arabic
   letters, or the other way round), call search_names with several spellings, Arabic and Latin.
-- If that name is not registered (no product with a score near 1), or the text describes a need,
-  a symptom, a use or a kind of medicine, call web_lookup with short topic words in English (for
-  example "active ingredient of <brand>" or "medicines used for <need>"). Then call
+- If that name is not registered (no product with a score of 0.8 or more), or the text describes
+  a need, a symptom, a use or a kind of medicine, call web_lookup with short topic words in English
+  (for example "active ingredient of <brand>" or "medicines used for <need>"). Then call
   products_with_ingredient with the active ingredients the web results name, in English.
 Never use your own memory for what a medicine contains or what it is used for: every ingredient
 you pass to products_with_ingredient must be written in a web_lookup result. Never put anything
@@ -37,7 +37,8 @@ Answer with JSON only:
  "not_in_registry": ["<a medicine name from the text that search_names did not find>"]}
 "kind" is "name" when the text names a medicine and "need" when it describes a use, a symptom or a
 kind of medicine. not_in_registry holds only medicine names written in the text, never a need.
-"name" is only for products search_names returned; "web" is for products
+"name" is only for products search_names returned with a score of 0.8 or more for one of your
+spellings (a product whose name only looks like it is another medicine); "web" is for products
 products_with_ingredient returned, with the number of the web result that names their active
 ingredient. Best first, at most 10 products, one-ingredient products before mixtures. An empty list
 when nothing fits. Never give a dose or advice."""
