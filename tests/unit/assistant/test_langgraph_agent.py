@@ -548,3 +548,16 @@ def test_a_tool_result_is_sent_to_the_model_without_spaces_or_empty_fields() -> 
     text = _compact({"note": "n", "records": [{"cite": 1, "a": None, "b": "", "c": [], "d": 0}]})
 
     assert text == '{"note":"n","records":[{"cite":1,"d":0}]}'
+
+
+def test_the_conversation_paragraph_is_only_there_when_there_are_earlier_turns() -> None:
+    # AI audit 2026-12: told "earlier questions come before" in a new conversation, a model
+    # answered about "your previous question" that never existed
+    from pharmavique.assistant.infrastructure.prompts import system_prompt
+
+    alone = system_prompt(Level.PATIENT, None)
+    following = system_prompt(Level.PATIENT, None, has_history=True)
+
+    assert "earlier questions" not in alone
+    assert "no earlier turn" in alone.lower()
+    assert "earlier questions" in following

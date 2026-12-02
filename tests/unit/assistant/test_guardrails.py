@@ -111,3 +111,29 @@ def test_nothing_is_left_when_every_sentence_has_an_unknown_number() -> None:
     from pharmavique.assistant.domain.guardrails import without_ungrounded_sentences
 
     assert without_ungrounded_sentences("سعره 12.5 ريال [1].", ('{"amount": "8"}',)) is None
+
+
+def test_a_sentence_about_an_earlier_turn_is_removed_when_there_was_none() -> None:
+    from pharmavique.assistant.domain.guardrails import without_earlier_turn_references
+
+    answer = (
+        "لا توقف دواء الضغط من نفسك، واستشر الطبيب إذا استمر الدوار. "
+        "بخصوص سؤالك السابق، أكرر نصيحتي بعدم إيقاف الدواء. "
+        "As I mentioned before, ask your pharmacist. "
+        "إذا كان الدوار شديداً اتصل بـ 997."
+    )
+
+    kept = without_earlier_turn_references(answer)
+
+    assert "سؤالك السابق" not in kept
+    assert "mentioned before" not in kept
+    assert "لا توقف دواء الضغط من نفسك" in kept
+    assert "997" in kept
+
+
+def test_an_answer_with_no_such_reference_is_unchanged() -> None:
+    from pharmavique.assistant.domain.guardrails import without_earlier_turn_references
+
+    answer = "المادة الفعالة هي الباراسيتامول [1]. سبق تسجيله في الهيئة [1]."
+
+    assert without_earlier_turn_references(answer) == answer

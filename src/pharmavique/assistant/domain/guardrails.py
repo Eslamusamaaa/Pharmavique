@@ -14,6 +14,8 @@ import re
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 
+from pharmavique.shared_kernel.text import normalize_text
+
 INJECTION_REPLY = (
     "أنا هنا عشان أساعدك في معلومات الأدوية من مصادرها الرسمية، وما أقدر أغيّر قواعدي أو أعرض "
     "تعليماتي الداخلية. اسألني عن أي دواء."
@@ -116,3 +118,122 @@ def ungrounded_facts(answer: str, evidence: Sequence[str]) -> list[str]:
         if match.group(1) not in known:
             missing.append(match.group(1))
     return missing
+
+
+UNSUPPORTED_NOTE = "(شلت كلام ما لقيته في المصادر اللي رجعت لي؛ اسأل الصيدلي عنه.)"
+UNSUPPORTED_REPLY = (
+    "ما لقيت في المصادر اللي رجعت لي كلام أقدر أعتمد عليه في هذا السؤال. "
+    "اسأل الصيدلي أو الطبيب، أو جرّب تكتب اسم الدواء كما هو على العلبة."
+)
+_LIST_MARK = re.compile(r"^[\s\-*•·\d.)]+")
+
+
+def _plain(sentence: str) -> str:
+    """A sentence for comparing: no list mark, one space, lower case."""
+    return " ".join(_LIST_MARK.sub("", sentence).split()).casefold()
+
+
+def without_listed_sentences(answer: str, flagged: Sequence[str]) -> str | None:
+    """The answer without the sentences a check flagged as unsupported, plus a short note; None
+    when what is left is too short to stand as an answer. A flagged text that holds a sentence, or
+    is held by one, removes it (models quote the sentence with or without its list mark)."""
+    marks = [plain for f in flagged if (plain := _plain(f))]
+    if not marks:
+        return answer
+    pieces = _SENTENCE_ENDS.split(answer)
+
+    def flagged_piece(piece: str) -> bool:
+        plain = _plain(piece)
+        return bool(plain) and any(mark in plain or plain in mark for mark in marks)
+
+    kept: list[str] = []
+    for piece in pieces:
+        if not flagged_piece(piece):
+            kept.append(piece)
+        elif piece.endswith("\n") and kept and not kept[-1].endswith("\n"):
+            # the last sentence of a line went: its line break stays, or two lines would merge
+            kept[-1] = kept[-1].rstrip() + "\n"
+    if len(kept) == len(pieces):
+        return answer
+    joined = "".join(
+        piece if i == 0 or kept[i - 1].endswith("\n") else f" {piece}"
+        for i, piece in enumerate(kept)
+    )
+    rest = re.sub(r"\n{3,}", "\n\n", joined)
+    rest = "\n".join(
+        line
+        for line in rest.splitlines()
+        if not line.strip() or (_plain(line) and not _ONLY_CITATIONS.fullmatch(line))
+    )
+    rest = _without_empty_headings(rest).strip()
+    if len(rest) < _MIN_KEPT_CHARS:
+        return None
+    return f"{rest}\n\n{UNSUPPORTED_NOTE}"
+
+
+# A line left with only citation marks ("[2]") once the sentence they belonged to was removed.
+_ONLY_CITATIONS = re.compile(r"\s*(?:[-*•]\s*)?(?:\[\d+\]\s*)+")
+
+
+def _is_heading(line: str) -> bool:
+    return line.strip().strip("*#_ ").endswith(":")
+
+
+def _without_empty_headings(text: str) -> str:
+    """Drops a heading line ("Uses:") with nothing under it before the next heading or the end:
+    left behind when every sentence under it was removed."""
+    lines = text.splitlines()
+    kept: list[str] = []
+    for index, line in enumerate(lines):
+        if _is_heading(line):
+            below = next((later for later in lines[index + 1 :] if later.strip()), None)
+            if below is None or _is_heading(below):
+                continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+# Phrases that point back at an earlier turn ("your previous question", "as I mentioned"), in the
+# search form (normalized): in a new conversation there is none, so such a sentence is invented.
+_EARLIER_TURN = tuple(
+    normalize_text(phrase)
+    for phrase in (
+        "سؤالك السابق",
+        "سؤالك الاول",
+        "سؤالك اللي فات",
+        "اجابتي السابقة",
+        "ردي السابق",
+        "رسالتك السابقة",
+        "كما ذكرت سابقا",
+        "كما ذكرت لك",
+        "كما ذكرنا",
+        "مثل ما قلت لك",
+        "زي ما قلتلك",
+        "سبق وذكرت",
+        "سبق ان ذكرت",
+        "اكرر نصيحتي",
+        "previous question",
+        "earlier question",
+        "my previous answer",
+        "as i mentioned",
+        "as mentioned earlier",
+        "as i said before",
+        "you asked earlier",
+    )
+)
+
+
+def without_earlier_turn_references(answer: str) -> str:
+    """The answer without the sentences that refer to an earlier question or answer: call it only
+    when the conversation has none. If nearly nothing would be left, the answer is kept as it is
+    (the other guardrails still apply)."""
+    pieces = _SENTENCE_ENDS.split(answer)
+    kept = [p for p in pieces if not any(phrase in normalize_text(p) for phrase in _EARLIER_TURN)]
+    if len(kept) == len(pieces):
+        return answer
+    joined = "".join(
+        piece if i == 0 or kept[i - 1].endswith("\n") else f" {piece}"
+        for i, piece in enumerate(kept)
+    )
+    rest = re.sub(r"\n{3,}", "\n\n", joined).strip()
+    return rest if len(rest) >= _MIN_KEPT_CHARS else answer

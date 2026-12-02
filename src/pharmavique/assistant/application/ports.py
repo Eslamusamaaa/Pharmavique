@@ -53,6 +53,13 @@ class AgentRunner(Protocol):
         ...
 
 
+class ClaimChecker(Protocol):
+    async def unsupported(self, answer: str, sources: Sequence[str]) -> list[str]:
+        """The sentences of `answer` that state something none of `sources` says (a name, a use,
+        an effect, a number), quoted as written. Raises when the check could not run."""
+        ...
+
+
 class DrugFacts(Protocol):
     """Read-only facts for the tools, as plain JSON-ready values with their sources."""
 

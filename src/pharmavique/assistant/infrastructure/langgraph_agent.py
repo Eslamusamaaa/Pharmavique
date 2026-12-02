@@ -504,6 +504,7 @@ class LangGraphAgentRunner:
                 web=self._web is not None,
                 site=self._site is not None,
                 guidance=guidance,
+                has_history=bool(history),
             )
         )
 

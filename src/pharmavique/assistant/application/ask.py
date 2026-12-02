@@ -7,6 +7,8 @@
 3. the model and its tools
 4. empty answer -> "found nothing"
 5. personal dose / stop / switch instruction -> replaced
+5b. an answer built on free text (web pages, documents): every sentence no source supports is
+    removed by the claim check; the answer is withheld when too little is left
 6. a number or register number no tool returned -> its sentence removed; the whole answer
    withheld only when too little is left (no hallucinated facts)
 7. by kind of question: no "it is safe" clearances (interactions, safety, treatment requests);
@@ -23,6 +25,7 @@ from pharmavique.assistant.application.ports import (
     AgentRunner,
     AssistantEvent,
     AssistantObserver,
+    ClaimChecker,
     InjectionDetector,
 )
 from pharmavique.assistant.domain.answers import (
@@ -41,9 +44,12 @@ from pharmavique.assistant.domain.conversation import Turn, prepare_history
 from pharmavique.assistant.domain.guardrails import (
     INJECTION_REPLY,
     UNGROUNDED_REPLY,
+    UNSUPPORTED_REPLY,
     looks_like_injection,
     tidy_numbers,
     ungrounded_facts,
+    without_earlier_turn_references,
+    without_listed_sentences,
     without_ungrounded_sentences,
 )
 from pharmavique.assistant.domain.triage import (
@@ -55,6 +61,8 @@ from pharmavique.assistant.domain.triage import (
 )
 
 MAX_QUESTION = 1000
+# Citation kinds whose text the model paraphrases freely (pages and documents, not registry rows).
+FREE_TEXT = ("document", "web")
 
 
 class AskAssistant:
@@ -65,9 +73,12 @@ class AskAssistant:
         detector: InjectionDetector | None = None,
         observer: AssistantObserver | None = None,
         triage: bool = True,
+        checker: ClaimChecker | None = None,
     ) -> None:
-        """`triage`: the PHARMAVIQUE_FEATURE_TRIAGE switch (ADR-024)."""
+        """`triage`: the PHARMAVIQUE_FEATURE_TRIAGE switch (ADR-024). `checker`: compares an
+        answer built on free text with what the tools returned (none: no such check)."""
         self._runner = runner
+        self._checker = checker
         self._detector = detector
         self._observer = observer
         self._triage = triage
@@ -146,6 +157,9 @@ class AskAssistant:
             guidance=triage.guidance if triage is not None else "",
         )
         text = tidy_numbers(run.text.strip())  # "31. 65 ريال" is 31.65, shown and checked as one
+        if not history:
+            # a new conversation has no earlier turn: a sentence about one is invented
+            text = without_earlier_turn_references(text)
         # A page from the open web is unverified (ADR-017): it is cited, but it is not the registry.
         registry = any(citation.kind != "web" for citation in run.citations)
         base = Answer(
@@ -184,7 +198,24 @@ class AskAssistant:
                 )
             text = cleaned
             base = replace(base, text=cleaned)
-        if not any(c.kind in ("document", "web") for c in run.citations):
+        if any(c.kind in FREE_TEXT for c in run.citations):
+            checked = await self._supported_only(text, run.evidence)
+            if checked is None:
+                return (
+                    replace(
+                        base,
+                        text=UNSUPPORTED_REPLY,
+                        refused=True,
+                        general=False,
+                        outcome="unsupported",
+                    ),
+                    run,
+                    [],
+                )
+            if checked != text:
+                text = checked
+                base = replace(base, text=checked)
+        if not any(c.kind in FREE_TEXT for c in run.citations):
             # nothing retrieved says what a medicine is for: a "used for" sentence is memory
             unsupported = without_unsupported_use_claims(text)
             if unsupported is not None and unsupported != text:
@@ -212,6 +243,17 @@ class AskAssistant:
                 )
             return replace(base, text=kept), run, missing
         return base, run, []
+
+    async def _supported_only(self, text: str, evidence: Sequence[str]) -> str | None:
+        """`text` without the sentences no source supports (None: too little left). A check that
+        cannot run keeps the answer: the other guardrails still apply."""
+        if self._checker is None or not evidence:
+            return text
+        try:
+            flagged = await self._checker.unsupported(text, evidence)
+        except Exception:
+            return text
+        return without_listed_sentences(text, flagged)
 
     async def _detected(self, question: str) -> bool:
         if self._detector is None:

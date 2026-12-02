@@ -31,6 +31,9 @@ class Features(BaseSettings):
     # The assistant sorts each question before the model (red flags, treatment requests,
     # interactions, safety, information) and applies that kind's rules (audit 2026-11, ADR-024).
     triage: bool = True
+    # An answer built on web pages or documents is checked against them by a second model call,
+    # and every sentence no source supports is removed (AI audit 2026-12).
+    claim_check: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

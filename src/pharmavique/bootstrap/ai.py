@@ -221,6 +221,22 @@ class _LazyTitleWriter:
         return result
 
 
+class _LazyClaimChecker:
+    """Implements `ClaimChecker`: the chat model is built (and LangChain imported) on first use."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._inner: Any | None = None
+
+    async def unsupported(self, answer: str, sources: Sequence[str]) -> list[str]:
+        if self._inner is None:
+            from pharmavique.assistant.infrastructure.claim_checker import ModelClaimChecker
+
+            self._inner = ModelClaimChecker(build_chat_model(self._settings))
+        result: list[str] = await self._inner.unsupported(answer, sources)
+        return result
+
+
 def build_title_writer(settings: Settings) -> _LazyTitleWriter | None:
     """The model that names a saved conversation (ADR-022); None without a key."""
     return _LazyTitleWriter(settings) if has_chat_model(settings) else None
@@ -355,11 +371,13 @@ def build_assistant(
         site: SfdaSiteLookup | None = SfdaSiteSearch() if settings.sfda_site_check else None
         return LangGraphAgentRunner(build_chat_model(settings), facts, web=web, site=site)
 
+    features = get_features()
     return AskAssistant(
         _LazyAgentRunner(runner),
         detector=detector,
         observer=observer,
-        triage=get_features().triage,
+        triage=features.triage,
+        checker=_LazyClaimChecker(settings) if features.claim_check else None,
     )
 
 
