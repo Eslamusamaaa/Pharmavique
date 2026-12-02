@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # which stays below `job_timeout_seconds` and Vercel's 300 s (audit 2026-11, A2).
     vision_reader_timeout_seconds: float = Field(default=20.0, gt=0)
     vision_total_timeout_seconds: float = Field(default=60.0, gt=0)
+    # The second stage of a scan: the language model that finds the medicines in the read text
+    # with the registry search. The text reading gets what is left of the job's time.
+    scan_identify_timeout_seconds: float = Field(default=35.0, gt=0)
     jobs_per_user_per_minute: int = 6  # submissions per caller; 0 turns the limit off
     job_max_queue_depth: int = 500  # new jobs are refused (503) while this many are waiting
 
@@ -174,7 +177,6 @@ class Settings(BaseSettings):
     vision_models: list[str] = [
         "nvidia/nemotron-3.5-super-vl:free",
         "google/gemma-4-31b-it:free",
-        "inclusionai/ling-3.2-flash:free",
     ]
     # Speech to text: Whisper through Groq.
     stt_model: str = "whisper-large-v3-turbo"

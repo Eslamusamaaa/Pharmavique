@@ -42,10 +42,13 @@ from pharmavique.knowledge.infrastructure.openai_embedder import (
     OpenAICompatibleEmbedder,
 )
 from pharmavique.knowledge.infrastructure.postgres import PostgresPassageSearch
+from pharmavique.recognition.application.extract import ExtractThenIdentify
+from pharmavique.recognition.application.ports import CandidateFinder
 from pharmavique.recognition.application.scan import ScanImage
+from pharmavique.recognition.domain.scans import IdentifiedMedicine, ScanKind
 from pharmavique.recognition.infrastructure.openai_vision import (
-    FallbackVisionReader,
-    OpenAICompatibleVisionReader,
+    FallbackTextReader,
+    OpenAICompatibleTextReader,
 )
 from pharmavique.search.contracts.queries import ProductSearch
 from pharmavique.substitution.contracts.queries import EquivalenceQueries
@@ -294,6 +297,49 @@ def build_voice(settings: Settings) -> tuple[Transcribe | None, Speak | None]:
     )
 
 
+def text_readers(settings: Settings) -> list[OpenAICompatibleTextReader]:
+    """The models that read the text on a picture, in order: Cloudflare first when configured
+    (Llama 4 Scout read a test box correctly in 2.4 s, AI audit 2026-12), then the free models on
+    OpenRouter."""
+    readers: list[OpenAICompatibleTextReader] = []
+    cloudflare_url = settings.cloudflare_base_url
+    if cloudflare_url is not None and settings.cloudflare_api_token is not None:
+        key = settings.cloudflare_api_token.get_secret_value()
+        readers.append(
+            OpenAICompatibleTextReader(cloudflare_url, key, settings.cloudflare_vision_model)
+        )
+    if settings.openrouter_api_key is not None:
+        key = settings.openrouter_api_key.get_secret_value()
+        readers.extend(
+            OpenAICompatibleTextReader(OPENROUTER_BASE_URL, key, m) for m in settings.vision_models
+        )
+    return readers
+
+
+class _LazyIdentifier:
+    """Implements `MedicineIdentifier`: the chat model is built (and LangChain imported) on the
+    first scan."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._inner: Any | None = None
+
+    async def identify(
+        self, text: str, kind: ScanKind, search: CandidateFinder
+    ) -> list[IdentifiedMedicine]:
+        if self._inner is None:
+            from pharmavique.recognition.infrastructure.llm_identifier import (
+                LlmMedicineIdentifier,
+            )
+
+            self._inner = LlmMedicineIdentifier(
+                build_chat_model(self._settings),
+                timeout=self._settings.scan_identify_timeout_seconds,
+            )
+        found: list[IdentifiedMedicine] = await self._inner.identify(text, kind, search)
+        return found
+
+
 def build_ocr(settings: Settings) -> "VisionOcr | None":
     """The OCR of documents and pictures: Cloudflare vision models that only transcribe; None
     without a Cloudflare account and token."""
@@ -310,32 +356,23 @@ def build_ocr(settings: Settings) -> "VisionOcr | None":
 def build_scanner(
     settings: Settings, *, search: ProductSearch, catalog: ReadProductCardsHandler
 ) -> ScanImage | None:
-    """The vision readers, tried in order: Cloudflare first when configured (Llama 4 Scout read a
-    test picture correctly in 3.5 s for about 12 Neurons), then the free models on OpenRouter."""
-    readers: list[OpenAICompatibleVisionReader] = []
-    cloudflare_url = settings.cloudflare_base_url
-    if cloudflare_url is not None and settings.cloudflare_api_token is not None:
-        key = settings.cloudflare_api_token.get_secret_value()
-        readers.append(
-            OpenAICompatibleVisionReader(cloudflare_url, key, settings.cloudflare_vision_model)
-        )
-    if settings.openrouter_api_key is not None:
-        key = settings.openrouter_api_key.get_secret_value()
-        readers.extend(
-            OpenAICompatibleVisionReader(OPENROUTER_BASE_URL, key, m)
-            for m in settings.vision_models
-        )
+    """A scan in two stages (AI audit 2026-12): a vision model only reads all the text on the
+    picture, then the chat model finds the medicines in that text with the registry search. Without
+    a chat model, each read line is searched as it is."""
+    readers = text_readers(settings)
     if not readers:
         return None
+    finder = SearchCandidateFinder(search, catalog)
+    reading_seconds = settings.job_timeout_seconds - 10 - settings.scan_identify_timeout_seconds
+    reader = FallbackTextReader(
+        readers,
+        per_reader_seconds=settings.vision_reader_timeout_seconds,
+        total_seconds=max(5.0, min(settings.vision_total_timeout_seconds, reading_seconds)),
+    )
+    identifier = _LazyIdentifier(settings) if has_chat_model(settings) else None
     return ScanImage(
-        FallbackVisionReader(
-            readers,
-            per_reader_seconds=settings.vision_reader_timeout_seconds,
-            total_seconds=min(
-                settings.vision_total_timeout_seconds, settings.job_timeout_seconds - 10
-            ),
-        ),
-        SearchCandidateFinder(search, catalog),
+        ExtractThenIdentify(reader, identifier, finder, min_score=settings.scan_min_score),
+        finder,
         min_score=settings.scan_min_score,
     )
 

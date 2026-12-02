@@ -1,28 +1,40 @@
-"""`VisionReader` over an OpenAI-compatible chat endpoint with image input (OpenRouter by default).
+"""`TextReader` over an OpenAI-compatible chat endpoint with image input (Cloudflare Workers AI or
+OpenRouter): the first stage of a scan, extraction only.
 
-The model only transcribes: medicine names, strengths and dosage forms as printed or written. It
-is told not to read doses or instructions, and the domain discards them anyway. The image is sent
-as a data URL in memory; it is never written to disk or logs, and the key goes only in the header.
+The model only transcribes every piece of text it sees, line by line, as printed or written. It does
+not decide what is a medicine, does not correct, translate or search: that is the second stage's
+job (`MedicineIdentifier`). The image is sent as a data URL in memory; it is never written to disk
+or logs, and the key goes only in the header. The transcription is never stored or logged either.
 """
 
 import asyncio
 import base64
 import io
-import json
 import re
 import time
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Callable, Sequence
 
 import httpx
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from pharmavique.foundation.http.client import async_client
-from pharmavique.recognition.application.ports import VisionReader
-from pharmavique.recognition.domain.scans import ExtractedLine, ScanKind
+from pharmavique.foundation.ocr import TRANSCRIBE
+from pharmavique.recognition.application.ports import TextReader
+
+__all__ = [
+    "TRANSCRIBE",
+    "FallbackTextReader",
+    "OpenAICompatibleTextReader",
+    "VisionError",
+    "shrink",
+]
 
 MAX_SIDE = 1600  # pixels: enough to read a printed name, small enough for a free model to answer
 _KEEP_AS_IS_BYTES = 1_500_000
+# The longest answer asked for: the provider's own default (a few hundred tokens on Cloudflare) cut
+# a crowded box or a long prescription off mid-text (AI audit 2026-12).
+MAX_TOKENS = 2048
+GONE_SECONDS = 3600.0  # a model the provider no longer serves (HTTP 404) is set aside this long
 
 
 def shrink(image: bytes, media_type: str) -> tuple[bytes, str]:
@@ -42,75 +54,18 @@ def shrink(image: bytes, media_type: str) -> tuple[bytes, str]:
         return image, media_type
 
 
-_PROMPTS = {
-    ScanKind.BOX: (
-        "This is a photo of a medicine box or pack. Transcribe the medicine it is: the trade name "
-        "exactly as printed (Arabic or English), the strength (for example 500 mg) and the dosage "
-        "form (tablet, syrup, ...)."
-    ),
-    ScanKind.SHELF: (
-        "This is a photo of a pharmacy shelf with several medicine boxes. List every box whose "
-        "name you can read, one line per distinct box: the trade name exactly as printed "
-        "(Arabic or English), the strength and the dosage form when printed. Do NOT count "
-        "units, do not identify a box by its colour or shape, and do not read prices."
-    ),
-    ScanKind.PRESCRIPTION: (
-        "This is a photo of a medical prescription (printed or handwritten, Arabic or English). "
-        "List every medicine written on it: the name exactly as written, its strength and dosage "
-        "form when written. Do NOT read doses, frequencies, durations or instructions."
-    ),
-}
-_FORMAT = (
-    ' Answer with JSON only, no prose: {"lines": [{"raw_text": "...", "name": "...", '
-    '"strength": "... or null", "form": "... or null"}]}. Never guess: if a name is not legible, '
-    'leave it out. If there is no medicine, answer {"lines": []}.'
-)
-_JSON = re.compile(r"\{.*\}", re.DOTALL)
+_FENCE = re.compile(r"^```[a-zA-Z]*\n?|\n?```$")
 
 
 class VisionError(RuntimeError):
-    pass
+    """The provider failed or answered something unusable; never carries the image or the text."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
-def _text(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text if text and text.lower() not in {"null", "none", "-"} else None
-
-
-def parse_lines(content: str) -> list[ExtractedLine]:
-    """The lines in the model's JSON answer. An answer that is not the asked JSON (prose, a refusal,
-    broken JSON, no `lines` list) raises `VisionError`, so the next model is tried; a valid answer
-    with no legible medicine gives no lines. A line without a name is left out, never guessed."""
-    match = _JSON.search(content or "")
-    if match is None:
-        raise VisionError("the model's answer is not the asked JSON (no JSON object)")
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError as error:
-        raise VisionError("the model's answer is not the asked JSON (broken JSON)") from error
-    if not isinstance(data, dict) or not isinstance(data.get("lines"), list):
-        raise VisionError("the model's answer is not the asked JSON (no lines list)")
-    lines = []
-    for item in data["lines"]:
-        if not isinstance(item, dict):
-            continue
-        name = _text(item.get("name"))
-        if name is None:
-            continue
-        lines.append(
-            ExtractedLine(
-                raw_text=_text(item.get("raw_text")) or name,
-                name=name,
-                strength=_text(item.get("strength")),
-                form=_text(item.get("form")),
-            )
-        )
-    return lines
-
-
-class OpenAICompatibleVisionReader:
+class OpenAICompatibleTextReader:
     def __init__(
         self,
         base_url: str,
@@ -124,17 +79,22 @@ class OpenAICompatibleVisionReader:
         self._model = model
         self._client = client or async_client(timeout=timeout)
 
-    async def read(self, image: bytes, media_type: str, kind: ScanKind) -> list[ExtractedLine]:
+    @property
+    def name(self) -> str:
+        return self._model
+
+    async def read_text(self, image: bytes, media_type: str) -> str:
         image, media_type = shrink(image, media_type)
         data_url = f"data:{media_type};base64,{base64.b64encode(image).decode('ascii')}"
         payload = {
             "model": self._model,
             "temperature": 0,
+            "max_tokens": MAX_TOKENS,
             "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": _PROMPTS[kind] + _FORMAT},
+                        {"type": "text", "text": TRANSCRIBE},
                         {"type": "image_url", "image_url": {"url": data_url}},
                     ],
                 }
@@ -146,55 +106,72 @@ class OpenAICompatibleVisionReader:
             # a dropped or refused connection, also in the middle of the answer: a failure of this
             # provider like any other, so the next model is tried and the API answers 502, not 500
             raise VisionError(
-                f"vision provider connection failed ({type(error).__name__})"
+                f"{self._model}: vision provider connection failed ({type(error).__name__})"
             ) from error
         if response.status_code != 200:
             raise VisionError(
-                f"{self._model}: vision provider answered HTTP {response.status_code}"
+                f"{self._model}: vision provider answered HTTP {response.status_code}",
+                response.status_code,
             )
         try:
             body = response.json()
         except ValueError as error:
             raise VisionError(f"{self._model}: answered something that is not JSON") from error
         choices = (body.get("choices") if isinstance(body, dict) else None) or []
-        content = (choices[0].get("message") or {}).get("content") if choices else ""
-        return parse_lines(content if isinstance(content, str) else "")
+        message = choices[0].get("message") if choices and isinstance(choices[0], dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str):
+            raise VisionError(f"{self._model}: answered no text")
+        return _FENCE.sub("", content.strip()).strip()
 
 
-class FallbackVisionReader:
-    """Tries each reader in order until one gives a valid answer: free models are often busy (HTTP
-    429), slow, or answer with prose. Each reader gets at most `per_reader_seconds`, and the whole
-    chain stops at `total_seconds`, which must stay below the job timeout and Vercel's limit
-    (audit 2026-11, A2). A valid empty answer ("no medicine here") is a result, not a failure."""
+class FallbackTextReader:
+    """Tries each reader in order until one answers: free models are often busy (HTTP 429), slow,
+    or gone. Each reader gets at most `per_reader_seconds`, and the whole chain stops at
+    `total_seconds`, which must stay below the job timeout and Vercel's limit (audit 2026-11, A2).
+    A reader the provider no longer serves (HTTP 404) is skipped for an hour. An empty
+    transcription ("no text here") is a result, not a failure."""
 
     def __init__(
         self,
-        readers: Sequence[VisionReader],
+        readers: Sequence[TextReader],
         *,
         per_reader_seconds: float = 20.0,
         total_seconds: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not readers:
-            raise ValueError("at least one vision reader is needed")
+            raise ValueError("at least one text reader is needed")
         if per_reader_seconds <= 0 or total_seconds <= 0:
             raise ValueError("the vision time limits must be positive")
         self._readers = list(readers)
         self._per_reader = per_reader_seconds
         self._total = total_seconds
+        self._clock = clock
+        self._gone_until = [0.0] * len(self._readers)
 
-    async def read(self, image: bytes, media_type: str, kind: ScanKind) -> list[ExtractedLine]:
+    @property
+    def name(self) -> str:
+        return " > ".join(reader.name for reader in self._readers)
+
+    async def read_text(self, image: bytes, media_type: str) -> str:
         failures: list[str] = []
-        deadline = time.monotonic() + self._total
-        for reader in self._readers:
-            left = deadline - time.monotonic()
+        deadline = self._clock() + self._total
+        for index, reader in enumerate(self._readers):
+            if self._gone_until[index] > self._clock():
+                failures.append(f"{reader.name}: set aside (gone)")
+                continue
+            left = deadline - self._clock()
             if left <= 0:
                 failures.append("the scan timed out before every model was tried")
                 break
             try:
                 async with asyncio.timeout(min(self._per_reader, left)):
-                    return await reader.read(image, media_type, kind)
+                    return await reader.read_text(image, media_type)
             except VisionError as failure:
+                if failure.status == 404:
+                    self._gone_until[index] = self._clock() + GONE_SECONDS
                 failures.append(str(failure))
             except (TimeoutError, httpx.TimeoutException):
-                failures.append("a model timed out")
+                failures.append(f"{reader.name}: timed out")
         raise VisionError("; ".join(failures))

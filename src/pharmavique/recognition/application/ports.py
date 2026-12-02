@@ -1,8 +1,22 @@
-"""Ports of recognition (ADR-005, AI_ARCHITECTURE.md section 4)."""
+"""Ports of recognition (ADR-005, AI_ARCHITECTURE.md section 4).
+
+A scan has two stages with separate jobs (AI audit 2026-12):
+
+1. `TextReader` (a vision model or an OCR engine) only extracts: every piece of text on the image.
+2. `MedicineIdentifier` (a language model with the registry search as its tool) decides which of
+   that text names medicines, searches them, and says how the registry spells them.
+
+`VisionReader` is what the scan use case consumes: an image in, medicine lines out.
+"""
 
 from typing import Protocol
 
-from pharmavique.recognition.domain.scans import ExtractedLine, MatchCandidate, ScanKind
+from pharmavique.recognition.domain.scans import (
+    ExtractedLine,
+    IdentifiedMedicine,
+    MatchCandidate,
+    ScanKind,
+)
 
 
 class VisionReader(Protocol):
@@ -15,3 +29,21 @@ class CandidateFinder(Protocol):
     """Registry candidates for a read name (the same search as typed text)."""
 
     async def find(self, query: str, limit: int) -> list[MatchCandidate]: ...
+
+
+class TextReader(Protocol):
+    """Extraction only: all the text on the image, line by line, as printed or written."""
+
+    @property
+    def name(self) -> str: ...
+
+    async def read_text(self, image: bytes, media_type: str) -> str: ...
+
+
+class MedicineIdentifier(Protocol):
+    """Finds the medicines in extracted text, using `search` to look names up in the registry.
+    Raises when it cannot answer (the use case then falls back to a plain search per line)."""
+
+    async def identify(
+        self, text: str, kind: ScanKind, search: CandidateFinder
+    ) -> list[IdentifiedMedicine]: ...

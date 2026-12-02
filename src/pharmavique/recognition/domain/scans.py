@@ -10,6 +10,8 @@ to confirm among the closest names or to retake the photo, instead of guessing.
 from dataclasses import dataclass
 from enum import StrEnum
 
+from pharmavique.shared_kernel.text import normalize_text
+
 UNCLEAR_DOSE = "غير واضح"
 MAX_LINES = 15
 MAX_SHELF_LINES = 40  # a shelf photo holds many boxes; every one still needs review
@@ -38,6 +40,39 @@ class ExtractedLine:
     def query(self) -> str:
         """What is searched in the registry: the name with its strength when read."""
         return " ".join(part for part in (self.name, self.strength) if part).strip()
+
+
+@dataclass(frozen=True, slots=True)
+class IdentifiedMedicine:
+    """What the identifying model says about one medicine in the extracted text: the line it came
+    from (copied from the text) and the name as the registry spells it, with strength and form."""
+
+    source_text: str
+    name: str
+    strength: str | None
+    form: str | None
+
+
+MAX_TEXT_LINES = 120  # lines of extracted text looked at (a crowded shelf, a long prescription)
+_MIN_SHARED = 0.8  # share of a fragment's words that must be in the text
+
+
+def text_lines(text: str) -> list[str]:
+    """The non-empty lines of an extracted text, in order, at most `MAX_TEXT_LINES`."""
+    return [line.strip() for line in text.splitlines() if line.strip()][:MAX_TEXT_LINES]
+
+
+def appears_in(fragment: str, text: str) -> bool:
+    """Whether `fragment` was really in `text`: as a whole, or at least 80% of its words (a model
+    may drop a mark or join two lines). Comparison is on the normalized search form."""
+    words = normalize_text(fragment).split()
+    if not words:
+        return False
+    normalized = normalize_text(text)
+    if " ".join(words) in normalized:
+        return True
+    present = set(normalized.split())
+    return sum(word in present for word in words) / len(words) >= _MIN_SHARED
 
 
 @dataclass(frozen=True, slots=True)
