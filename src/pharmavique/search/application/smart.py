@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from pharmavique.search.application.ports import ProductFactsReader, ProductResolver, WebLookup
-from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
+from pharmavique.search.contracts.queries import ProductSearch, SearchMatch, SearchQuery
 from pharmavique.search.domain.smart import (
     Pick,
     ProductFacts,
@@ -96,6 +96,10 @@ def is_weak(matches: Sequence[Scored]) -> bool:
     return max(match.score for match in matches) < STRONG_SCORE
 
 
+def _alike(match: SearchMatch) -> float:
+    return max((reason.score for reason in match.reasons), default=0.0)
+
+
 def _ingredient_words(fact: ProductFacts) -> set[str]:
     return {w for i in fact.ingredients for w in normalize_text(i).split()}
 
@@ -130,8 +134,9 @@ class SearchTools:
         result = await self._search.search(SearchQuery(text, self._market, limit))
         facts = await self._facts.facts(self._market, [m.register_number for m in result.matches])
         by_number = {f.register_number: f for f in facts}
+        # a match's own `score` only ranks one result list: how alike a name is, is in its reasons
         return [
-            (by_number[m.register_number], 1.0 if m.exact else m.score)
+            (by_number[m.register_number], 1.0 if m.exact else _alike(m))
             for m in result.matches
             if m.register_number in by_number
         ]

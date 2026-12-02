@@ -246,3 +246,23 @@ async def test_a_metal_named_in_the_ingredient_must_be_in_the_product_too() -> N
         del PRODUCTS["r-ca"], PRODUCTS["r-mg"]
 
     assert [p.register_number for p in found["magnesium carbonate"]] == ["r-mg"]
+
+
+async def test_a_name_is_judged_by_how_alike_it_is_not_by_its_fused_rank_score() -> None:
+    # QA 2026-12-02: the real name search gives each match a fused rank score (about 0.016) and its
+    # similarity in the reasons; the fused score made every name look unfound, so name picks were
+    # dropped and registered brands ("بروفن" for BRUFEN) were reported as not in the registry
+    class Ranked:
+        async def search(self, query: SearchQuery) -> SearchResult:
+            reason = MatchReason("fuzzy", 1, 0.95)
+            return SearchResult((SearchMatch(Market.SA, "r-brand", 0.016, False, (reason,)),))
+
+    resolver: Any = Resolver(
+        [("search_names", ["zorvex"])],
+        Resolution((Pick("r-brand", "name", None),), ("zorvex",)),
+    )
+
+    result = await SmartSearch(Ranked(), Cards(), resolver, None).resolve("زورفكس", 10)
+
+    assert [h.register_number for h in result.hits] == ["r-brand"]
+    assert result.not_in_registry == ()
