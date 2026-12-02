@@ -561,3 +561,14 @@ def test_the_conversation_paragraph_is_only_there_when_there_are_earlier_turns()
     assert "earlier questions" not in alone
     assert "no earlier turn" in alone.lower()
     assert "earlier questions" in following
+
+
+def test_the_prompt_leaves_the_alternative_to_a_medicine_that_does_not_suit_to_the_doctor() -> None:
+    # QA 2026-12-02: told of a penicillin allergy, the model named macrolides and cephalosporins
+    # (then azithromycin and clarithromycin) to take instead, from memory
+    from pharmavique.assistant.infrastructure.prompts import system_prompt
+
+    prompt = system_prompt(Level.PATIENT, None)
+
+    assert "does not suit" in prompt
+    assert "never name another medicine, ingredient or class" in prompt
