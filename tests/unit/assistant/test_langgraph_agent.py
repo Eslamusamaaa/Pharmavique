@@ -572,3 +572,21 @@ def test_the_prompt_leaves_the_alternative_to_a_medicine_that_does_not_suit_to_t
 
     assert "does not suit" in prompt
     assert "never name another medicine, ingredient or class" in prompt
+
+
+def test_the_prompt_lists_the_only_phone_lines_and_keeps_the_tools_to_itself() -> None:
+    # QA 2026-12-02: asked for the poison center, the model said the person had written 997, called
+    # it the unified emergency number, and explained which tools it had not called
+    import re
+
+    from pharmavique.assistant.infrastructure.prompts import system_prompt
+
+    prompt = system_prompt(Level.PATIENT, None, web=True, site=True)
+    rules = [int(n) for n in re.findall(r"^(\d+)\. ", prompt, re.MULTILINE)]
+
+    assert "997 (ambulance)" in prompt
+    assert "937 (Ministry of Health" in prompt
+    assert "never any other phone number" in prompt
+    assert "Never describe your tools" in prompt
+    assert "person wrote something they did not write" in prompt
+    assert rules == list(range(1, len(rules) + 1))  # numbered in order, none twice
