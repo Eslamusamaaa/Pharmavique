@@ -6,6 +6,7 @@ from typing import Protocol
 
 from pharmavique.search.domain.documents import ProductKey, ProductToIndex, SearchDocument
 from pharmavique.search.domain.lasa import LasaMatch
+from pharmavique.search.domain.smart import ProductFacts, Resolution, SmartResult, WebSource
 from pharmavique.shared_kernel.market import Market
 
 
@@ -76,3 +77,49 @@ class SimilarNameStore(Protocol):
     async def find(self, market: Market, register_number: str) -> StoredSimilarNames | None:
         """The stored look-alikes of one product, or None when it was not computed."""
         ...
+
+
+class ProductFactsReader(Protocol):
+    """Names, ingredients and form of registered products (the catalog, through its contract)."""
+
+    async def facts(self, market: Market, register_numbers: list[str]) -> list[ProductFacts]: ...
+
+
+class WebLookup(Protocol):
+    """Health sites on the web, searched with product, ingredient or topic words only (never
+    anything about the person). Each result is `{"title", "url", "snippet"}`, unverified."""
+
+    async def lookup(self, query: str, limit: int) -> list[dict[str, str]]: ...
+
+
+class SmartTools(Protocol):
+    """What the smart search's model may call. Every call is recorded, so the use case can check
+    the model's answer against what the tools really returned."""
+
+    async def search_names(self, names: list[str]) -> dict[str, list[tuple[ProductFacts, float]]]:
+        """Registered products whose names (or ingredients) look like each name, with a 0-1
+        score."""
+        ...
+
+    async def products_with_ingredient(
+        self, ingredients: list[str]
+    ) -> dict[str, list[ProductFacts]]:
+        """Registered products that contain each active ingredient (one-ingredient products
+        first)."""
+        ...
+
+    async def web_lookup(self, query: str) -> list[WebSource]:
+        """Health-site pages for the query, numbered for citing; empty without a web search."""
+        ...
+
+
+class ProductResolver(Protocol):
+    """A model that works out which registered products a search means, using only `tools`."""
+
+    async def resolve(self, query: str, tools: SmartTools) -> Resolution: ...
+
+
+class SmartLookup(Protocol):
+    """The smart search as the API calls it (`SmartSearch`)."""
+
+    async def resolve(self, query: str, limit: int) -> SmartResult: ...
