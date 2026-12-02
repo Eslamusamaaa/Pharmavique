@@ -88,6 +88,11 @@ class FallbackEmbedder:
     def url(self) -> str:
         return self._embedders[0].url
 
+    @property
+    def embedders(self) -> tuple[OpenAICompatibleEmbedder, ...]:
+        """Each provider, in order (for a health check of every one)."""
+        return tuple(self._embedders)
+
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         for embedder in self._embedders[:-1]:
             try:

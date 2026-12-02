@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from pharmavique.bootstrap import (
+    ai_check_cli,
     analytics_cli,
     cache_cli,
     identity_cli,
@@ -244,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     offers_cli.add_arguments(commands)
     withdraw_cli.add_arguments(commands)
     knowledge_cli.add_arguments(commands)
+    ai_check_cli.add_arguments(commands)
     pictures_cli.add_arguments(commands)
 
     load = commands.add_parser(
@@ -823,6 +825,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(knowledge_cli.embed(args))
     if args.command == "sfda-load":
         return asyncio.run(_sfda_load(args))
+    if args.command == "ai-check":
+        return asyncio.run(ai_check_cli.check(args))
     raise AssertionError(f"unhandled command {args.command!r}")  # pragma: no cover
 
 
