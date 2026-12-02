@@ -144,3 +144,14 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   and 937 (Ministry of Health), forbids describing the tools, and forbids saying the person wrote
   something they did not. The rules are numbered in order again (the web and site rules repeated
   9 and 10).
+- **A scan never names a product of another strength than the one written.** A prescription line
+  "Amoxil 250mg/5ml" came back as the 125 mg/5 ml suspension, marked confident: the identifier
+  picked that registry name, and the candidate finder counted the shared "5 ml" as a matching
+  strength. A volume is no longer a strength, another strength weighs more than a plainer name, a
+  candidate whose name carries another strength never makes a line confident, and a registry name
+  of another strength is replaced by the written name up to its strength (never the dose after
+  it). Arabic grams ("١ غم", "غرام") are read as strengths too.
+- **An identifier answer with nothing usable falls back to the plain search.** A photographed
+  prescription came back "nothing read" on the live site while the free models were busy, though
+  the same photo was read and identified locally. When the identifier names no medicine, or none
+  that is on the image, the plain search over the name part of each line still looks.
