@@ -95,3 +95,18 @@ async def test_a_typed_strength_picks_the_product_with_that_registered_strength(
     assert next(r for r in rows if r["register_number"] == "five")["strengths"] == [
         "BISOPROLOL 5 mg"
     ]
+
+
+async def test_an_arabic_article_or_preposition_before_the_name_still_matches_it() -> None:
+    # People write the brand with the article or a preposition joined to it: "الكونكور",
+    # "للكونكور", "بالكونكور", "والكونكور". It is still the product's own name, not a look-alike.
+    nothing = cast(Any, None)
+    facts = ContractDrugFacts(
+        Search(), cast(Any, Catalog()), cast(Any, Details()), nothing, nothing
+    )
+
+    for typed in ("الكونكور", "للكونكور", "بالكونكور", "والكونكور", "فالكونكور", "كالكونكور"):
+        rows = await facts.search_drugs(typed, 8)
+        matches = {r["register_number"]: r["name_match"] for r in rows}
+        assert matches["five"] == "exact", typed
+        assert matches["plus"] == "longer_name", typed

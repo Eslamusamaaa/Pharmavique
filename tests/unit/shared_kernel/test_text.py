@@ -104,3 +104,16 @@ def test_the_arabic_skeleton_ignores_long_vowel_spelling(word: str, expected: st
 def test_a_word_of_only_vowel_letters_keeps_its_letters() -> None:
     # nothing is left to compare if every letter were dropped, so the word stays as it is
     assert arabic_skeleton("او") == "او"
+
+
+def test_arabic_word_forms_drop_a_joined_article_or_preposition() -> None:
+    from pharmavique.shared_kernel.text import arabic_word_forms
+
+    assert arabic_word_forms("البروفين") == ("البروفين", "بروفين")
+    assert arabic_word_forms("للبروفين") == ("للبروفين", "بروفين")
+    assert arabic_word_forms("وبالبروفين") == ("وبالبروفين", "بروفين")
+    # a word that only starts with those letters keeps its own form first, and a short rest is
+    # never offered (ل + ابن is not a name)
+    assert arabic_word_forms("لابن") == ("لابن",)
+    assert arabic_word_forms("panadol") == ("panadol",)
+    assert arabic_word_forms("بنادول") == ("بنادول",)  # a first ب is part of most names

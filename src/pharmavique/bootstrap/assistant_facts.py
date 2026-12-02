@@ -25,7 +25,7 @@ from pharmavique.knowledge.application.retrieve import RetrievePassages
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import core_name
-from pharmavique.shared_kernel.text import arabic_skeleton, normalize_text
+from pharmavique.shared_kernel.text import arabic_skeleton, arabic_word_forms, normalize_text
 from pharmavique.substitution.contracts.queries import (
     EquivalenceQueries,
     IngredientFacts,
@@ -124,11 +124,15 @@ def _name_match(
 
 def _same_word(word: str, typed: str) -> bool:
     """The typed word starts the product's word (a shortened name), or is another spelling of it:
-    the same consonants in the same order, at least three of them ("بنادول" for "بانادول")."""
-    if word.startswith(typed):
-        return True
-    skeleton = arabic_skeleton(typed)
-    return len(skeleton) >= 3 and skeleton == arabic_skeleton(word)
+    the same consonants in the same order, at least three of them ("بنادول" for "بانادول"). A
+    joined article or preposition ("للبنادول") is looked past."""
+    for form in arabic_word_forms(typed):
+        if word.startswith(form):
+            return True
+        skeleton = arabic_skeleton(form)
+        if len(skeleton) >= 3 and skeleton == arabic_skeleton(word):
+            return True
+    return False
 
 
 class ContractDrugFacts:

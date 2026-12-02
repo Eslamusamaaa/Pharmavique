@@ -12,7 +12,7 @@ from pharmavique.search.domain.documents import build_document
 from pharmavique.search.domain.fusion import SignalHit, fuse
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import NAME_NOISE
-from pharmavique.shared_kernel.text import normalize_text
+from pharmavique.shared_kernel.text import arabic_word_forms, normalize_text
 
 DEFAULT_MIN_SCORE = 0.2  # a starting point; tuned on the evaluation set, not by feel
 DEFAULT_CANDIDATES = 50  # how many candidates each signal returns before fusion
@@ -23,9 +23,18 @@ FUZZY = "fuzzy"
 FUZZY_CORE = "fuzzy_core"  # the words that are not numbers, units or form words
 FUZZY_LEAD = "fuzzy_lead"  # the first two of those words
 FUZZY_FIRST = "fuzzy_first"  # the first of those words
+# the query with each joined Arabic article cut ("للبروفين" -> "بروفين"): the same name
+FUZZY_BARE = "fuzzy_bare"
 ARABIC_NAME = "arabic_name"  # the English generic name an Arabic query spells ("انسولين")
 # How much a reading is trusted against the query as typed: the best reading of a product wins.
-FACTORS = {FUZZY: 1.0, FUZZY_CORE: 0.95, FUZZY_LEAD: 0.9, FUZZY_FIRST: 0.5, ARABIC_NAME: 1.0}
+FACTORS = {
+    FUZZY: 1.0,
+    FUZZY_BARE: 1.0,
+    FUZZY_CORE: 0.95,
+    FUZZY_LEAD: 0.9,
+    FUZZY_FIRST: 0.5,
+    ARABIC_NAME: 1.0,
+}
 MIN_VARIANT_LENGTH = 3
 
 
@@ -38,6 +47,11 @@ def variants(normalized: str) -> list[tuple[str, str]]:
     ]
     found: list[tuple[str, str]] = []
     seen = {normalized}
+    bare = " ".join(arabic_word_forms(word)[-1] for word in normalized.split())
+    if bare != normalized:
+        seen.add(bare)
+        found.append((FUZZY_BARE, bare))
+        core = [arabic_word_forms(word)[-1] for word in core]
     for signal, words in ((FUZZY_CORE, core), (FUZZY_LEAD, core[:2]), (FUZZY_FIRST, core[:1])):
         text = " ".join(words)
         if len(text) >= MIN_VARIANT_LENGTH and text not in seen:

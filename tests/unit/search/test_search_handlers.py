@@ -220,3 +220,18 @@ async def test_an_arabic_generic_name_that_no_trade_name_contains_finds_its_prod
 
     assert insulin.matches[0].register_number == "2-100"
     assert thyroxine.matches[0].register_number == "2-200"
+
+
+async def test_a_name_with_a_joined_article_ranks_the_named_product_first() -> None:
+    # "البروفين" is "بروفين" with the article: the product named بروفين comes before a look-alike
+    # that happens to contain the article's letters ("آي-بروفين").
+    handler = SearchProductsHandler(
+        await index_of(
+            product("2-100", "I-PROFEN 400MG", "آي-بروفين 400 ملجم", ("IBUPROFEN",)),
+            product("2-200", "BRUFEN 400 MG TAB", "بروفين 400 ملجم", ("IBUPROFEN",)),
+        )
+    )
+
+    for typed in ("البروفين", "للبروفين", "والبروفين"):
+        result = await handler.search(query(typed))
+        assert result.matches[0].register_number == "2-200", typed

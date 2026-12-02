@@ -100,3 +100,27 @@ def arabic_skeleton(word: str) -> str:
             continue
         kept.append(char)
     return "".join(kept) if len(kept) >= 2 else word
+
+
+# The article and the prepositions written joined to it: "البروفين", "للبروفين", "بالبروفين",
+# "وبالبروفين". Only forms with the article are cut: a lone first ب, ف, ك, ل or و is part of many
+# brand names ("بنادول", "فلاجيل", "لوسك").
+_JOINED_ARTICLE = tuple(
+    f"{conjunction}{preposition}"
+    for conjunction in ("", "و", "ف")
+    for preposition in ("ال", "بال", "كال", "لل")
+)
+_MIN_REST = 3
+
+
+def arabic_word_forms(word: str) -> tuple[str, ...]:
+    """The normalized word, then the word without a joined article ("للبروفين" -> "بروفين"), so a
+    name typed inside a sentence still matches the name on its own. The rest must keep at least
+    three letters. `word` is already normalized."""
+    forms = [word]
+    for prefix in sorted(_JOINED_ARTICLE, key=len, reverse=True):
+        rest = word.removeprefix(prefix)
+        if rest != word and len(rest) >= _MIN_REST:
+            forms.append(rest)
+            break
+    return tuple(forms)
