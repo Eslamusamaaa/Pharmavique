@@ -85,7 +85,11 @@ class ExtractThenIdentify:
             except Exception:  # any failure of the model: the plain search below still answers
                 found = None
             if found is not None:
-                return [line for m in found if (line := self._checked(m, text, kind, search))]
+                lines = [line for m in found if (line := self._checked(m, text, kind, search))]
+                if lines:
+                    return lines
+                # nothing usable (no medicine named, or none on the image): the text was read, so
+                # the plain search still looks (a photographed prescription came back empty)
         return await self._searched_lines(text, kind)
 
     def _checked(

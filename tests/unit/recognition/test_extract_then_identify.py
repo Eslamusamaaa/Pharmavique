@@ -250,6 +250,17 @@ async def test_a_name_change_the_registry_did_not_return_keeps_only_the_written_
     assert "tds" not in line.raw_text
 
 
+async def test_without_a_usable_answer_from_the_identifier_the_plain_search_still_answers() -> None:
+    # QA 2026-12-02: a photographed prescription came back "nothing read" though its text was read
+    text = "AL-NOKHBA CLINIC\n1. Augmentin 1 g tab 1 x 2 for 7 days"
+    for answer in ([], [IdentifiedMedicine("Zinnat 500 mg", "ZINNAT", None, None)]):
+        scan = ExtractThenIdentify(Reader(text), Identifier(answer), WrittenFinder())
+
+        lines = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+        assert [line.name for line in lines] == ["AUGMENTIN 1 G TAB"]
+
+
 async def test_the_plain_search_never_names_a_product_of_another_strength() -> None:
     other = MatchCandidate("r1", None, AMOXIL_125, 0.95, strength_differs=True)
 
