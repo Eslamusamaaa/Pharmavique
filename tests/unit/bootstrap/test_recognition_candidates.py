@@ -85,3 +85,16 @@ async def test_a_form_read_outweighs_a_slightly_better_name_score() -> None:
     found = await finder.find("Augmentin 1 g tablets", 3)
 
     assert found[0].trade_name_en == "AUGMENTIN 1 G TAB"
+
+
+async def test_a_line_that_names_only_the_ingredient_marks_its_candidates() -> None:
+    # QA 2026-12-02: a PROSTIN E2 box read as "Dinoprostone" was matched to PROPESS with confidence
+    finder = SearchCandidateFinder(TiedSearch(), cast(Any, Catalog()))
+
+    by_ingredient = await finder.find("Amoxicillin 1 g", 3)
+    by_name = await finder.find("Augmentin 1 g", 3)
+    misread = await finder.find("Augmentn 1 g", 3)
+
+    assert all(candidate.by_ingredient for candidate in by_ingredient)
+    assert not any(candidate.by_ingredient for candidate in by_name)
+    assert not any(candidate.by_ingredient for candidate in misread)

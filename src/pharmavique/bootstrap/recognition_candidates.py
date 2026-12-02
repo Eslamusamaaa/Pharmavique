@@ -7,6 +7,8 @@ from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
 from pharmavique.recognition.domain.scans import MatchCandidate
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
+from pharmavique.shared_kernel.names import brand_words
+from pharmavique.shared_kernel.text import normalize_text
 
 # The search ranks by name only, so every product of a brand ties ("Augmentin 1 g tablets" gave
 # three suspensions). More are fetched, and the strength and form read on the box or prescription
@@ -53,6 +55,15 @@ def _fit(query: str, card: ProductCard) -> float:
     return fit
 
 
+def _by_ingredient(query: str, card: ProductCard) -> bool:
+    """The line names one of the product's active ingredients and none of its brand words: the
+    search found the product through its ingredient, so it is one of several with it."""
+    words = set(normalize_text(query).split())
+    brand = set(brand_words(card.trade_name_en)) | set(brand_words(card.trade_name_ar))
+    ingredients = {w for name in card.ingredient_names for w in normalize_text(name).split()}
+    return bool(words & ingredients) and not words & brand
+
+
 class SearchCandidateFinder:
     def __init__(
         self, search: ProductSearch, catalog: CatalogQueries, market: Market = Market.SA
@@ -78,6 +89,12 @@ class SearchCandidateFinder:
             ranked.append((score + _fit(query, card), -position, card, score))
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [
-            MatchCandidate(card.register_number, card.trade_name_ar, card.trade_name_en, score)
+            MatchCandidate(
+                card.register_number,
+                card.trade_name_ar,
+                card.trade_name_en,
+                score,
+                by_ingredient=_by_ingredient(query, card),
+            )
             for _, _, card, score in ranked[:limit]
         ]

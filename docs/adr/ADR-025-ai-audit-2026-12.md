@@ -127,3 +127,7 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
 - **No pharmacy stock claim.** A sentence saying a product is available, sold or in stock at
   pharmacies is removed in code: the registry's "marketed" status came out as "متاح في الصيدليات",
   and no source records stock (prompt rule 8).
+- **A line that names only an active ingredient is never confident.** A box showing "Dinoprostone"
+  was matched to PROPESS (another dinoprostone product) as confident: an exact ingredient scores
+  0.9, the confidence bar. The candidate finder now marks a product found through an ingredient the
+  line names (and none of its brand words), and such a candidate never makes a line confident.

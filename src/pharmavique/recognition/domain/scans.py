@@ -103,6 +103,9 @@ class MatchCandidate:
     trade_name_ar: str | None
     trade_name_en: str | None
     score: float
+    # found by its active ingredient, not by its name: one of the products with that ingredient,
+    # never the product on the box (a PROSTIN E2 box read as "Dinoprostone" gave PROPESS)
+    by_ingredient: bool = False
 
 
 class LineConfidence(StrEnum):
@@ -111,11 +114,11 @@ class LineConfidence(StrEnum):
 
 
 def assess(candidates: tuple[MatchCandidate, ...], min_score: float) -> LineConfidence:
-    """Confident only when there is a candidate and the best name match reaches `min_score`."""
-    if not candidates:
+    """Confident only when a candidate found by its name reaches `min_score`."""
+    named = [candidate.score for candidate in candidates if not candidate.by_ingredient]
+    if not named:
         return LineConfidence.UNCERTAIN
-    best = max(candidate.score for candidate in candidates)
-    return LineConfidence.CONFIDENT if best >= min_score else LineConfidence.UNCERTAIN
+    return LineConfidence.CONFIDENT if max(named) >= min_score else LineConfidence.UNCERTAIN
 
 
 @dataclass(frozen=True, slots=True)

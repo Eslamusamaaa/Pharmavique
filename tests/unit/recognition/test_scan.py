@@ -184,3 +184,13 @@ async def test_without_a_threshold_given_the_default_is_used() -> None:
     )
 
     assert result.lines[0].confidence is LineConfidence.UNCERTAIN
+
+
+def test_a_candidate_found_only_by_its_ingredient_never_makes_a_line_confident() -> None:
+    from pharmavique.recognition.domain.scans import LineConfidence, MatchCandidate, assess
+
+    ingredient = MatchCandidate("r1", None, "PROPESS 10MG VAGINAL DELIVERY SYSTEM", 0.9, True)
+    name = MatchCandidate("r2", None, "PROSTIN E2 0.5ML I.V.AMP", 0.95)
+
+    assert assess((ingredient,), 0.9) is LineConfidence.UNCERTAIN
+    assert assess((ingredient, name), 0.9) is LineConfidence.CONFIDENT
