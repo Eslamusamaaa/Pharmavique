@@ -111,3 +111,35 @@ async def test_the_model_looks_up_the_web_then_the_registry_and_answers() -> Non
     assert "zorvastatin lowers it" in web_reply
     registry_reply = model.seen[2][-1].content
     assert "ZORVA 10 MG" in registry_reply
+
+
+async def test_after_the_last_tool_round_the_answer_is_asked_without_tools() -> None:
+    """A model that keeps calling tools gets its last question with no tools bound, so it can
+    only answer."""
+
+    class Searching:
+        def __init__(self) -> None:
+            self.unbound_calls = 0
+
+        def bind_tools(self, tools: Any) -> "Bound":
+            return Bound()
+
+        async def ainvoke(self, messages: Any) -> AIMessage:
+            self.unbound_calls += 1
+            return AIMessage('{"products": [{"register_number": "r1", "why": "web", "source": 1}]}')
+
+    class Bound:
+        def __init__(self) -> None:
+            self.turns = 0
+
+        async def ainvoke(self, messages: Any) -> AIMessage:
+            self.turns += 1
+            call = {"name": "web_lookup", "args": {"query": "more"}, "id": f"c{self.turns}"}
+            return AIMessage("", tool_calls=[call])
+
+    model = Searching()
+
+    resolution = await LlmProductResolver(model).resolve("q", Tools())
+
+    assert resolution == Resolution((Pick("r1", "web", 1),), ())
+    assert model.unbound_calls == 1
