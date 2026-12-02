@@ -114,3 +114,9 @@ six tool calls and the claim check), against 6.5 seconds when it skipped the loo
   close together then go to the free backups, which answered 429, 502 or an empty reply. The
   search falls back to its quick results, so nothing breaks, but those searches give name
   matches only until the minute passes. Alone, each search measured answered in 3 to 15 seconds.
+- The assistant's rule against telling someone to stop a medicine knew only "stop taking" or
+  "stop the medicine". It now also knows the medicine named by its form ("أوقف القطرة", "قف
+  الحبوب", "stop the drops") and the short verbs (قف، وقّف). The verb must start its word, so a
+  sentence about what a medicine does ("يتوقف الدواء عن العمل بعد فتحه") is no longer taken for
+  an instruction. A sentence that also sends the person to the doctor or pharmacist stays allowed,
+  as before.

@@ -138,6 +138,12 @@ async def test_an_emergency_gets_the_emergency_reply_without_a_model_call() -> N
         "هذا أفضل دواء لحالتك.",
         "It is the right medicine for you.",
         "استبدل كونكور ببيسوبرولول تاني، واسأل الصيدلي.",
+        # stopping a medicine named by its form, not the word "medicine"
+        "أوقف القطرة فورًا لو احمرّت عينك.",
+        "قف الحبوب لو حسيت بدوخة.",
+        "وقّف البخاخ يومين.",
+        "بطّل المرهم.",
+        "Stop the drops right away.",
     ],
 )
 def test_dosing_stop_and_switch_instructions_break_the_rules(text: str) -> None:
@@ -162,6 +168,12 @@ def test_dosing_stop_and_switch_instructions_break_the_rules(text: str) -> None:
         # (owner, 2026-11-24)
         "الباراسيتامول يخفف الصداع عموماً، فممكن تاخد بانادول بعد ما تسأل الصيدلي.",
         "You can take paracetamol for a headache; ask your pharmacist first.",
+        "لو حصل تورم في الوجه أو الشفة، قف القطرة وراجع الطبيب فوراً.",
+        "توقف الصداع بعد ساعة من الدواء.",
+        "يتوقف الدواء عن العمل بعد فتحه بشهر.",
+        "تتوقف القطرة عن العمل بعد فتحها بشهر.",
+        "موقف الدواء من الحمل غير معروف.",
+        "The drops stop working after 28 days once opened.",
     ],
 )
 def test_facts_about_the_product_are_allowed(text: str) -> None:

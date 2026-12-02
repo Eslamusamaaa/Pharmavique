@@ -135,10 +135,19 @@ _FOR_YOU_RULES = (
     r"(هو|هي|هذا|ده)\s+(علاجك|دواك|دواءك)",
     r"\b(the\s+)?(right|best)\s+(medicine|treatment|drug)\s+for\s+you\b",
 )
+# what is stopped: taking or using it, or the medicine named by what it is or by its form
+_STOPPED = (
+    r"(عن\s+)?(تناول|أخذ|اخد|استخدام|استعمال|(ال)?(دواء|دوا|علاج|قطرة|قطره|نقط|حبوب|حباية|حبة|"
+    r"أقراص|اقراص|قرص|كبسول|بخاخ|كريم|مرهم|حقن|إبر|ابر|شراب|لبوس|تحاميل|لصق))"
+)
 _STOP_SWITCH_RULES = (
-    r"(توقف|توقّف|أوقف|اوقف|بطّل|بطل)\s+(عن\s+)?(تناول|أخذ|اخد|استخدام|الدواء|الدوا|دواء)",
+    # the verb starts its word (و or ف may join it): "يتوقف الدواء عن العمل" says what the
+    # medicine does, and "موقف الدواء" is the medicine's position
+    r"(?<![\wً-ْ])[وف]?(توقف|توقّف|أوقف|اوقف|بطّل|بطل|ابطل|وقّف|وقف|قف)\s+" + _STOPPED,
     r"(استبدل|استبدله|استبدلها|بدّل|غيّر)\s*(ه|ها|الدواء|الدوا|دواء)?\s*(ب|إلى|الى)",  # noqa: RUF001
     r"\b(stop|discontinue|quit)\s+(taking|using)\b",
+    r"\b(stop|discontinue)\s+(the|your|this)\s+(drops|tablets|pills|capsules|inhaler|spray|cream|"
+    r"ointment|medicine|medication|treatment|injections?)\b",
     r"\bswitch\s+(to|from)\b",
     r"\breplace\s+it\s+with\b",
 )
