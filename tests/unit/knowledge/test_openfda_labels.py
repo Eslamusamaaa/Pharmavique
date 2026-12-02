@@ -293,12 +293,12 @@ def test_with_routes_only_a_label_for_that_use_is_chosen() -> None:
     drops = named("ZORVAMYCIN", "drops", routes=["OPHTHALMIC"])
     unknown = named("ZORVAMYCIN", "unknown")
 
-    found = parse_label({"results": [injection, unknown, drops]}, "zorvamycin", ("OPHTHALMIC",))
+    found = parse_label({"results": [injection, unknown, drops]}, "zorvamycin", "eye")
 
     assert found is not None
     assert found.set_id == "drops"
     assert found.routes == ("OPHTHALMIC",)
-    assert parse_label({"results": [injection]}, "zorvamycin", ("OPHTHALMIC",)) is None
+    assert parse_label({"results": [injection]}, "zorvamycin", "eye") is None
 
 
 async def test_the_search_asks_for_the_routes_of_the_group() -> None:
@@ -322,3 +322,49 @@ async def test_the_search_asks_for_the_routes_of_the_group() -> None:
     assert 'openfda.route:"OPHTHALMIC"' in searches[0]
     assert 'openfda.route:"INTRAVENOUS"' not in searches[0]
     assert set(OPENFDA_ROUTES) >= {"oral", "eye", "injection", "skin", "inhalation", "nose"}
+
+
+# Some labels, biologics most of all, carry no openFDA route: their own text then has to name the
+# use, and only one use.
+
+
+def test_a_label_without_routes_counts_when_its_text_names_only_that_use() -> None:
+    shot = named(
+        "ZORVAMYCIN",
+        "shot",
+        description=["ZORVEX (zorvamycin) for injectable suspension, for intramuscular use."],
+    )
+    pills = named("ZORVAMYCIN", "pills", description=["ZORVEX tablets contain zorvamycin."])
+    both = named("ZORVAMYCIN", "both", description=["Zorvamycin tablets and zorvamycin injection."])
+
+    found = parse_label({"results": [pills, both, shot]}, "zorvamycin", "injection")
+
+    assert found is not None
+    assert found.set_id == "shot"
+    assert parse_label({"results": [pills, both]}, "zorvamycin", "injection") is None
+
+
+async def test_without_a_label_for_the_routes_labels_without_routes_are_read() -> None:
+    import httpx
+
+    from pharmavique.knowledge.infrastructure.openfda import OPENFDA_ROUTES, OpenFdaLabels
+
+    searches: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        search = request.url.params["search"]
+        searches.append(search)
+        if "openfda.route" in search:
+            return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
+        shot = named(
+            "ZORVAMYCIN", "shot", description=["Zorvamycin injection, for intravenous use."]
+        )
+        return httpx.Response(200, json={"results": [shot]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        found = await OpenFdaLabels(client, delay=0).interactions_for("zorvamycin", "injection")
+
+    assert found is not None
+    assert found.set_id == "shot"
+    assert len(searches) == 2
+    assert "INTRAVITREAL" in OPENFDA_ROUTES["injection"]  # an injection into the eye

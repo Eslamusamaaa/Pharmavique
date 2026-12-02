@@ -175,13 +175,14 @@ def _extra_sections(result: dict[str, Any]) -> tuple[tuple[str, str], ...]:
 
 
 def parse_label(
-    payload: dict[str, Any], wanted: str | None = None, routes: tuple[str, ...] = ()
+    payload: dict[str, Any], wanted: str | None = None, group: str | None = None
 ) -> LabelInteractions | None:
     """The most complete label of an openFDA answer: the one with the most kept sections (the
     interactions section counts as one); the first wins a tie. A label with none is skipped.
 
     With `wanted`, only a one-ingredient label of that drug counts (never a combination or a
-    homeopathic product). With `routes`, only a label for one of those routes counts.
+    homeopathic product). With `group`, only a label for that group of uses counts: by its routes,
+    or for a label without routes, by its own words.
     """
     best: LabelInteractions | None = None
     best_count = 0
@@ -191,7 +192,7 @@ def parse_label(
             continue
         names = (result.get("openfda") or {}).get("generic_name") or [""]
         label_routes = tuple(str(r) for r in (result.get("openfda") or {}).get("route") or [])
-        if routes and not set(label_routes) & set(routes):
+        if group is not None and not _for_group(result, label_routes, group):
             continue
         if wanted is not None and (
             not is_label_of(str(names[0]), wanted) or _is_homeopathic_result(result)
@@ -230,7 +231,7 @@ OPENFDA_ROUTES: dict[str, tuple[str, ...]] = {
         "INTRA-ARTICULAR", "INTRALESIONAL", "INTRACAUDAL", "SOFT TISSUE", "INTRATHECAL",
         "PARENTERAL", "INTRA-ARTERIAL", "INTRAVASCULAR", "INTRADERMAL", "INTRASYNOVIAL",
         "INTRACAVERNOUS", "INTRACARDIAC", "INTRAVENTRICULAR", "SUBARACHNOID", "INTRACAVITARY",
-        "INTRAPLEURAL",
+        "INTRAPLEURAL", "INTRAVITREAL", "INTRAOCULAR",
     ),
     "skin": ("TOPICAL", "CUTANEOUS", "TRANSDERMAL", "PERCUTANEOUS", "INTRAEPIDERMAL"),
     "rectal": ("RECTAL",),
@@ -240,6 +241,42 @@ OPENFDA_ROUTES: dict[str, tuple[str, ...]] = {
     "irrigation": ("IRRIGATION",),
     "bladder": ("INTRAVESICAL",),
 }  # fmt: skip
+
+# A label without openFDA routes (often a biologic's) counts for a group only when the start of
+# its description or package text names that use and no other.
+_USE_WORDS = {
+    "injection": re.compile(
+        r"\binject|\binfusion\b|\bintravenous|\bintramuscular|\bsubcutaneous|\bintravitreal"
+        r"|\bintrathecal",
+        re.IGNORECASE,
+    ),
+    "eye": re.compile(r"\bophthalmic\b|\beye drops?\b", re.IGNORECASE),
+    "oral": re.compile(r"\btablets?\b|\bcapsules?\b|\boral\b|\bsyrup\b", re.IGNORECASE),
+    "skin": re.compile(
+        r"\bcream\b|\bointment\b|\btopical\b|\blotion\b|\btransdermal\b", re.IGNORECASE
+    ),
+    "inhalation": re.compile(r"\binhalation\b|\binhaler\b|\bnebuli", re.IGNORECASE),
+    "nose": re.compile(r"\bnasal\b", re.IGNORECASE),
+    "ear": re.compile(r"\botic\b|\bear drops?\b", re.IGNORECASE),
+    "rectal": re.compile(r"\brectal\b|\bsuppositor", re.IGNORECASE),
+    "vaginal": re.compile(r"\bvaginal\b", re.IGNORECASE),
+}
+_USE_TEXT_FIELDS = ("description", "package_label_principal_display_panel")
+_USE_TEXT_CHARS = 300
+
+
+def _uses_named(result: dict[str, Any]) -> set[str]:
+    text = " ".join(
+        str((result.get(field) or [""])[0])[:_USE_TEXT_CHARS] for field in _USE_TEXT_FIELDS
+    )
+    return {group for group, words in _USE_WORDS.items() if words.search(text)}
+
+
+def _for_group(result: dict[str, Any], label_routes: tuple[str, ...], group: str) -> bool:
+    if label_routes:
+        return bool(set(label_routes) & set(OPENFDA_ROUTES[group]))
+    return _uses_named(result) == {group}
+
 
 PAGE = 25
 PAGES = 4  # combination products can fill the first pages of a common ingredient
@@ -263,20 +300,27 @@ class OpenFdaLabels:
         self, generic_name: str, group: str | None = None
     ) -> LabelInteractions | None:
         """The label of `generic_name`; with `group`, a label for that group's routes only."""
-        routes = OPENFDA_ROUTES[group] if group is not None else ()
+        # with a group: its routes first, then any label (one without routes may name the use)
+        by_route = (True, False) if group is not None else (False,)
         for spelling in _spellings(generic_name):
-            found, known = await self._search(spelling, routes)
-            if found is not None or known:
-                return found
+            known = False
+            for routed in by_route:
+                found, seen = await self._search(spelling, group, routed=routed)
+                if found is not None:
+                    return found
+                known = known or seen
+            if known:
+                return None
         return None
 
     async def _search(
-        self, name: str, routes: tuple[str, ...]
+        self, name: str, group: str | None, *, routed: bool
     ) -> tuple[LabelInteractions | None, bool]:
         """The label of `name`, and whether openFDA knows the name at all."""
         words = " AND ".join(name.split())
         search = f"openfda.generic_name:({words})"
-        if routes:
+        if routed and group is not None:
+            routes = OPENFDA_ROUTES[group]
             search += " AND (" + " OR ".join(f'openfda.route:"{r}"' for r in routes) + ")"
         for page in range(PAGES):
             response = await self._client.get(
@@ -292,7 +336,7 @@ class OpenFdaLabels:
                 return None, page > 0  # openFDA answers 404 when nothing (more) matches
             response.raise_for_status()
             payload = response.json()
-            found = parse_label(payload, wanted=name, routes=routes)
+            found = parse_label(payload, wanted=name, group=group)
             if found is not None or len(payload.get("results") or []) < PAGE:
                 return found, True
         return None, True
