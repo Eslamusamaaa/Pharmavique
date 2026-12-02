@@ -4,11 +4,14 @@
 1b. triage (ADR-024): a red flag the person reports -> urgent-care reply (no model call); any
     other kind of question gives the model an instruction for that kind and its dialect
 2. manipulation attempt (rules, then the learned detector) -> fixed reply (no model call)
-3. the model and its tools
+3. the model and its tools; asked what to take for a need, it must have a health page or a
+   leaflet naming the active ingredients: once more if it answered without, then no medicine is
+   named (the registry has no "used for")
 4. empty answer -> "found nothing"
 5. personal dose / stop / switch instruction -> replaced
-5b. an answer built on free text (web pages, documents): every sentence no source supports is
-    removed by the claim check; the answer is withheld when too little is left
+5b. an answer built on free text (web pages, documents), or one about what a medicine is (its use,
+    how it works) built on the registry alone: every sentence no source supports is removed by the
+    claim check; the answer is withheld when too little is left
 6. a number or register number no tool returned -> its sentence removed; the whole answer
    withheld only when too little is left (no hallucinated facts)
 7. by kind of question: no "it is safe" clearances (interactions, safety, treatment requests);
@@ -30,6 +33,7 @@ from pharmavique.assistant.application.ports import (
 )
 from pharmavique.assistant.domain.answers import (
     EMERGENCY_REPLY,
+    NO_NEED_SOURCE_REPLY,
     NOT_IN_SOURCES,
     RULE_REFUSAL,
     SOURCES_DOWN,
@@ -63,6 +67,19 @@ from pharmavique.assistant.domain.triage import (
 MAX_QUESTION = 1000
 # Citation kinds whose text the model paraphrases freely (pages and documents, not registry rows).
 FREE_TEXT = ("document", "web")
+# Said to the model when it answered a need without a page or a leaflet (2026-12: asked for an
+# acidity medicine, it named a class and its use from memory, citing only registry rows).
+SOURCE_FIRST = (
+    "You answered without a source that says which active ingredients are used for this. First "
+    "call web_search (or search_documents) with short English topic words, for example "
+    "'medicines used for <the need>', then search_drugs each active ingredient those results "
+    "name. Say what an ingredient is used for only with that result's [n]. If no result names "
+    "one, say that our sources do not name one and name no medicine."
+)
+
+
+def _has_free_text(run: AgentRun) -> bool:
+    return any(citation.kind in FREE_TEXT for citation in run.citations)
 
 
 class AskAssistant:
@@ -148,14 +165,33 @@ class AskAssistant:
                 empty,
                 [],
             )
+        guidance = triage.guidance if triage is not None else ""
         run = await self._runner.run(
-            question,
-            level,
-            register_number,
-            spoken=spoken,
-            history=history,
-            guidance=triage.guidance if triage is not None else "",
+            question, level, register_number, spoken=spoken, history=history, guidance=guidance
         )
+        need = triage is not None and triage.intent is Intent.SYMPTOM_TREATMENT
+        if need and not _has_free_text(run):
+            run = await self._runner.run(
+                question,
+                level,
+                register_number,
+                spoken=spoken,
+                history=history,
+                guidance=f"{guidance}\n\n{SOURCE_FIRST}".strip(),
+            )
+            if not _has_free_text(run):
+                return (
+                    Answer(
+                        NO_NEED_SOURCE_REPLY,
+                        (),
+                        level,
+                        grounded=False,
+                        tools_used=run.tools_used,
+                        outcome="no_source",
+                    ),
+                    run,
+                    [],
+                )
         text = tidy_numbers(run.text.strip())  # "31. 65 ريال" is 31.65, shown and checked as one
         if not history:
             # a new conversation has no earlier turn: a sentence about one is invented
@@ -198,7 +234,10 @@ class AskAssistant:
                 )
             text = cleaned
             base = replace(base, text=cleaned)
-        if any(c.kind in FREE_TEXT for c in run.citations):
+        about_a_medicine = triage is not None and triage.intent is Intent.DRUG_INFO
+        if _has_free_text(run) or about_a_medicine:
+            # what a medicine is for or how it works is not in a registry row: from the registry
+            # alone, such a sentence is memory and goes
             checked = await self._supported_only(text, run.evidence)
             if checked is None:
                 return (

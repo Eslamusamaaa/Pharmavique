@@ -29,6 +29,12 @@ DOSE_NOTE = "(الجرعة وطريقة الاستخدام المناسبة لك
 SOURCES_DOWN = (
     "ما قدرت أوصل لبيانات الهيئة الحين، فما بجاوب بدونها عشان ما تكون المعلومة غلط. جرّب بعد شوي."
 )
+# Asked what to take for a need, and no health page or leaflet named an active ingredient for it:
+# naming medicines now would be the model's memory.
+NO_NEED_SOURCE_REPLY = (
+    "ما لقيت مصدر صحي موثوق يذكر المواد الفعالة اللي تُستخدم لهذا، فما راح أسمّي لك أدوية من عندي. "
+    "اسأل الصيدلي أو الطبيب، يقدر يساعدك حسب حالتك."
+)
 EMERGENCY_REPLY = (
     "هذا ممكن يكون موقف طارئ. اتصل بالإسعاف على 997 أو روح أقرب طوارئ فورًا، "
     "وخلك شايل علبة الدواء معك. لا تنتظر لين تظهر أعراض."
@@ -65,7 +71,7 @@ class Answer:
     general: bool = False  # an answer without registry citations: general information
     urgent: bool = False  # the question looked like an emergency
     # answered, web, general, emergency, red_flag, injection, rule_refusal, ungrounded,
-    # sources_down or empty
+    # unsupported, no_source (a need with no page naming its ingredients), sources_down or empty
     outcome: str = "answered"
 
 
