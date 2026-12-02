@@ -7,6 +7,7 @@ A line whose name is not matched with confidence is marked `uncertain`: the app 
 to confirm among the closest names or to retake the photo, instead of guessing.
 """
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -55,6 +56,27 @@ class IdentifiedMedicine:
 
 MAX_TEXT_LINES = 120  # lines of extracted text looked at (a crowded shelf, a long prescription)
 _MIN_SHARED = 0.8  # share of a fragment's words that must be in the text
+
+
+_DIGIT = r"[0-9\u0660-\u0669]"
+# a list number before a written line: "1.", "2)", "3-" (also in Arabic-Indic digits)
+_NUMBERING = re.compile(rf"^\s*[(\[]?{_DIGIT}{{1,2}}\s*[.)\]\-:]\s*")
+# a strength as written: a number and a unit, maybe per a volume ("250mg/5ml", "0.05%", "500 ملغ")
+_UNIT = r"(?:mg|mcg|µg|g|gm|ml|iu|%|ملغ|ملجم|مجم|مغ|جم|جرام|مل|وحدة)"
+_WRITTEN_STRENGTH = re.compile(
+    rf"{_DIGIT}+(?:[.,\u066b]{_DIGIT}+)?\s*{_UNIT}(?:\s*/\s*{_DIGIT}*(?:[.,]{_DIGIT}+)?\s*{_UNIT})?"
+    r"(?![A-Za-z\u0600-\u06ff])",
+    re.IGNORECASE,
+)
+
+
+def name_part(line: str) -> str:
+    """The part of a written line that names the medicine: without the list number before it, and
+    up to the end of its first strength, since what follows is the form and the dose ("1 x 2 for
+    7 days"). A line with no strength after a name is returned whole."""
+    text = _NUMBERING.sub("", line, count=1).strip()
+    strength = _WRITTEN_STRENGTH.search(text)
+    return text[: strength.end()].strip() if strength and strength.start() > 0 else text
 
 
 def text_lines(text: str) -> list[str]:

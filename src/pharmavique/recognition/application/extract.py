@@ -10,8 +10,9 @@ answer is checked here, whatever the medicine:
 - a prescription line shows the name, strength and form only: never the written line, which can
   hold a dose (CLAUDE.md: no dosing).
 
-When the identifier is missing or fails, each extracted line is searched as it is, and only lines
-whose best registry match is strong are kept, so the scan still answers without a language model.
+When the identifier is missing or fails, each extracted line is searched by its name and strength
+(without its list number and dose), and only lines whose best registry match is strong are kept, so
+the scan still answers without a language model.
 """
 
 from dataclasses import dataclass, field
@@ -28,6 +29,7 @@ from pharmavique.recognition.domain.scans import (
     MatchCandidate,
     ScanKind,
     appears_in,
+    name_part,
     text_lines,
 )
 from pharmavique.shared_kernel.text import normalize_text
@@ -104,14 +106,17 @@ class ExtractThenIdentify:
     async def _searched_lines(self, text: str, kind: ScanKind) -> list[ExtractedLine]:
         lines = []
         for line in text_lines(text):
-            best = await self._finder.find(line, 1)
+            # the whole line with its number and dose matches a clear name only weakly (a printed
+            # prescription was "nothing read" when the identifier was busy, QA 2026-12-02)
+            written = name_part(line)
+            best = await self._finder.find(written, 1)
             if not best or best[0].score < self._min_score:
                 continue
             if kind is ScanKind.PRESCRIPTION:
-                name = best[0].trade_name_en or best[0].trade_name_ar or line
+                name = best[0].trade_name_en or best[0].trade_name_ar or written
                 lines.append(ExtractedLine(name, name, None, None))
             else:
-                lines.append(ExtractedLine(line, line, None, None))
+                lines.append(ExtractedLine(line, written, None, None))
         return lines
 
 

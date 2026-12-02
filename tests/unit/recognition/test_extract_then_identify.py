@@ -2,6 +2,7 @@
 registry search, and the identifier's answer is checked against the text and the search."""
 
 from collections.abc import Sequence
+from typing import ClassVar
 
 from pharmavique.recognition.application.extract import ExtractThenIdentify
 from pharmavique.recognition.application.ports import CandidateFinder
@@ -158,3 +159,58 @@ async def test_no_text_on_the_image_gives_no_lines_and_asks_no_model() -> None:
 
     assert await scan.read(b"IMG", "image/png", ScanKind.BOX) == []
     assert identifier.seen_text == ""
+
+
+class WrittenFinder:
+    """Like the registry search: a product's name and strength alone match strongly, the same name
+    inside a longer line (its number and dose around it) only weakly."""
+
+    KNOWN: ClassVar[dict[str, str]] = {
+        "augmentin 1 g": "AUGMENTIN 1 G TAB",
+        "panadol 500 mg": "PANADOL 500 MG TAB",
+        "بنادول ٥٠٠ ملغ": "PANADOL 500 MG TAB",  # noqa: RUF001
+    }
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+        self.queries.append(query)
+        for written, name in self.KNOWN.items():
+            if query.lower() == written:
+                return [MatchCandidate("r1", None, name, 0.95)]
+            if written in query.lower():
+                return [MatchCandidate("r1", None, name, 0.6)]
+        return []
+
+
+async def test_a_failing_identifier_still_finds_numbered_prescription_lines_with_their_dose() -> (
+    None
+):
+    text = (
+        "AL-NOKHBA CLINIC\n1. Augmentin 1 g tab 1 x 2 for 7 days\n"
+        "2) Panadol 500 mg tab 1 tab when needed\n٣- بنادول ٥٠٠ ملغ حبة عند اللزوم\nDr. Khalid"  # noqa: RUF001
+    )
+    finder = WrittenFinder()
+    scan = ExtractThenIdentify(Reader(text), Identifier(TimeoutError()), finder)
+
+    lines = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert [line.name for line in lines] == [
+        "AUGMENTIN 1 G TAB",
+        "PANADOL 500 MG TAB",
+        "PANADOL 500 MG TAB",
+    ]
+    # what follows the strength is the dose: it is never what the registry is searched with
+    assert not any("days" in q or "needed" in q or "اللزوم" in q for q in finder.queries)
+
+
+async def test_without_an_identifier_a_box_line_is_searched_up_to_its_strength() -> None:
+    scan = ExtractThenIdentify(
+        Reader("Panadol 500 mg film-coated tablets 24 tablets"), None, WrittenFinder()
+    )
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.BOX)
+
+    assert line.raw_text == "Panadol 500 mg film-coated tablets 24 tablets"
+    assert line.name == "Panadol 500 mg"
