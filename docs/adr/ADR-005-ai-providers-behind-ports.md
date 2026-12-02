@@ -16,7 +16,7 @@ and free tiers have low daily limits.
 ## Decision
 
 - Each capability is an **application-layer port** owned by the context that uses it: `LanguageModel`
-  and `WebSearch` (assistant), `VisionReader` (recognition), `Embedder` (knowledge and search),
+  and `WebSearch` (assistant), `VisionReader` (recognition; since ADR-025 `TextReader`, transcription only, plus `MedicineIdentifier`), `Embedder` (knowledge and search),
   `SpeechToText` and `TextToSpeech` (voice). Ports speak in our own types (text, lines, vectors,
   citations), never in a provider's.
 - Adapters live in `infrastructure`. Provider, base URL, model id and key come from environment

@@ -32,7 +32,7 @@ Instead the pipeline uses the **sitemaps** that shops publish for crawlers:
 |---|---|---|
 | Page check | The page text and address: every word of the brand, a `.sa` address or the word Saudi or the company, and the registry strength | `matched`, `needs_review` (no Saudi evidence, or a different strength) or rejected |
 | Not a listing page, not a shop logo | `/collections/`, `/brands/`, `logo`, `og-image`, a picture already used by 4 other drugs | rejected |
-| Box check (OCR) | The text on the picture, read in English and Arabic by the OCR built into Windows (`scripts/ocr_windows.ps1`, nothing leaves the PC) | `confirmed`, `likely`, `strength_conflict`, `not_confirmed` |
+| Box check (OCR) | The text on the picture, read in English and Arabic by the Cloudflare OCR (`pharmavique.foundation.ocr`, a vision model told to transcribe only) | `confirmed`, `likely`, `strength_conflict`, `not_confirmed` |
 
 Only `confirmed` means "the box shows this drug's name". `not_confirmed` is not "wrong": stylised
 logos, tiny pictures and some Arabic packs cannot be read. A different strength on the box

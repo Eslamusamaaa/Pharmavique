@@ -180,12 +180,16 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
 ### 4.6 Box and prescription scan
 
 1. The photo (JPEG, PNG or WebP, up to 8 MB) is sent to a vision-language model as an in-memory data URL.
-2. The model transcribes medicine names, strengths and dosage forms only, as JSON. It is told never to
-   read doses or instructions.
-3. Each line is matched against the registry with the same search used for typed text (top 3 candidates).
-4. Every line is marked for review; on prescriptions the dose is always reported as **unclear** for the
-   pharmacist to confirm. The image is never stored.
-5. Free models are often busy, so readers are tried in order until one answers.
+2. **Extraction only.** The vision model transcribes all the text it sees, line by line, as printed or
+   written. It does not decide what is a medicine, correct or search. Readers are tried in order
+   (Cloudflare Llama 4 Scout, then free OpenRouter models) until one answers.
+3. **Identification.** A language model reads that text and searches the registry as often as it needs
+   (`search_registry`), so a misread or misspelt name can still be found. Our code checks its answer:
+   the line must be in the text, a corrected name must be one the search returned, and a strength must
+   be in the text ([ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md)). Without a language model, each line
+   is searched directly.
+4. Each medicine gets the top 3 registry candidates. Every line is marked for review; on prescriptions
+   the dose is always reported as **unclear** for the pharmacist to confirm. The image is never stored.
 
 Measured on a real box photo: `nvidia/nemotron-3.5-super-vl:free` read it correctly in about 6 seconds,
 and the first registry candidate was the exact product with a score of 1.0.
@@ -234,7 +238,10 @@ the text cut into cited chunks for the assistant.
 | Prompt-injection classifier | `InjectionDetector` | `GroqPromptGuard` | Groq `meta-llama/llama-prompt-guard-2-86m` |
 | Embeddings | `Embedder` | `OpenAICompatibleEmbedder` | OpenRouter `baai/bge-m3` (1024 dimensions) |
 | Retrieval | `PassageSearch` | pgvector cosine plus trigram, fused by rank | PostgreSQL |
-| Vision OCR | `VisionReader` | `OpenAICompatibleVisionReader`, `FallbackVisionReader` | OpenRouter `nvidia/nemotron-3.5-super-vl:free`, then `google/gemma-4-31b-it:free`, then `inclusionai/ling-3.2-flash:free` |
+| Scan, stage 1: read the text | `TextReader` | `OpenAICompatibleTextReader`, `FallbackTextReader` | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then OpenRouter `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free` |
+| Scan, stage 2: find the medicines | `MedicineIdentifier` | `LlmMedicineIdentifier` (tool: `search_registry`) | the assistant's chat model chain |
+| Claim check of web and document answers | `ClaimChecker` | `ModelClaimChecker` | the assistant's chat model chain |
+| OCR of scanned documents | none (a command-line tool) | `VisionOcr` (`foundation/ocr.py`, PDF pages drawn with PDFium) | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then `@cf/mistralai/mistral-small-3.1-24b-instruct` |
 | Speech to text | `SpeechToText` | `GroqSpeechToText` | Groq `whisper-large-v3-turbo` |
 | Text to speech | `TextToSpeech` | `ElevenLabsTextToSpeech`, `GroqTextToSpeech` | ElevenLabs `eleven_v3`, or Groq `canopylabs/orpheus-arabic-saudi` |
 
@@ -482,7 +489,7 @@ text), `data/db` (database snapshot, one file per schema) and `data/exports` (a 
 | API | FastAPI, Pydantic, Uvicorn |
 | Persistence | PostgreSQL 17 with `pg_trgm` and `pgvector`, SQLAlchemy (async), Alembic |
 | Queues and cache | Redis |
-| Crawling | Playwright (headless Chromium), BeautifulSoup, pypdf, Windows OCR for scanned PDFs |
+| Crawling | Playwright (headless Chromium), BeautifulSoup, pypdf, Cloudflare vision OCR for scanned PDFs (pypdfium2 draws the pages) |
 | AI orchestration | LangGraph, LangChain Core, LangChain OpenAI (OpenAI-compatible endpoints) |
 | Model providers | Groq, OpenRouter, ElevenLabs |
 | Mobile and web app | React Native with Expo (Expo Router), TypeScript, Phosphor icons, IBM Plex Sans Arabic and Inter |
@@ -610,7 +617,9 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `PROMPT_GUARD_MODEL` | `meta-llama/llama-prompt-guard-2-86m` | Injection classifier; empty disables it |
 | `EMBEDDING_MODEL` | `baai/bge-m3` | Embedding model |
 | `EMBEDDING_DIMENSIONS` | `1024` | Vector size stored in pgvector |
-| `VISION_MODELS` | three free vision models | Tried in order for scans |
+| `VISION_MODELS` | two free vision models | Tried in order after Cloudflare to read the text of a scan |
+| `SCAN_IDENTIFY_TIMEOUT_SECONDS` | `35` | Time the language model has to find the medicines in a scan's text |
+| `OCR_MODELS` | Llama 4 Scout, Mistral Small 3.1 | Cloudflare vision models for the OCR of scanned documents, tried in order |
 | `STT_MODEL` | `whisper-large-v3-turbo` | Speech to text |
 | `TTS_PROVIDER` | `elevenlabs` | `elevenlabs` or `groq` |
 | `ELEVENLABS_MODEL` | `eleven_v3` | ElevenLabs model |
@@ -628,6 +637,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `pharmavique worker` | Run background jobs (scans, assistant) from the Redis queue; the API needs `PHARMAVIQUE_JOB_BACKEND=arq` |
 | `pharmavique cache-invalidate` | Make cached search and drug-page answers stale (the daily refresh and the relay do it) |
 | `pharmavique geocode-cities` | Find one point per city that has licensed pharmacies (OpenStreetMap, one request a second, city names only); run once, rerun when a city appears |
+| `pharmavique ai-check` | Call every configured AI model once (chat, embeddings, text readers, voice) and report which answer; exit 6 when some fail, 7 when a whole kind is down |
 | `uv run python scripts/scan_eval.py --kind shelf --synthetic 4` | Measure the box, prescription or shelf scan on drawn pictures, or on labelled photos (`--folder`) |
 | `uv run python scripts/loadtest.py --scenario mixed --concurrency 50` | Measure the read API under load (no targets are assumed) |
 | `pharmavique notify-emails` | Email each person one digest of their new alerts (confirmed addresses that allow it); the daily refresh runs it |
@@ -842,6 +852,7 @@ migrations/           Alembic environment
 | [Phase 0 report](docs/PHASE_0_REPORT.md) | The nine trust-foundation items: what was done, what the tests found, what is left |
 | [ADR-022](docs/adr/ADR-022-saved-assistant-conversations.md) | Saved assistant conversations, share links, and the encryption decision |
 | [ADR-023](docs/adr/ADR-023-password-reset-with-an-emailed-code.md) | Choosing a new password with an emailed code |
+| [ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md) | The AI audit of 2026-12: two-stage scan, claim check, Cloudflare OCR, `ai-check` |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |

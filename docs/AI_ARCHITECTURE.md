@@ -14,13 +14,13 @@ Status: **proposal, nothing built.** It follows the owner's decisions in `docs/F
 
 | Step | Done by | Never done by |
 |---|---|---|
-| Turn pixels into text lines | OCR / vision model (`VisionReader` port) | the catalog |
-| Decide which product the text means | `search`: hybrid retrieval (fuzzy lexical and semantic signals fused), scored in our code | the vision model guessing a drug from its own knowledge |
+| Turn pixels into text lines | OCR / vision model (`TextReader` port), transcription only | the catalog |
+| Decide which product the text means | a language model (`MedicineIdentifier` port) that may only pick from what `search` (hybrid retrieval, scored in our code) returned, checked in our code; without it, `search` alone | the vision model guessing a drug from its own knowledge |
 | Confirm the match | the pharmacist or patient, in the UI | any model |
 | Equivalence, price, status | `catalog` and `substitution` | the LLM |
 | Phrase an answer and pick which tool to call | the LLM (`Assistant`) | deciding facts: every fact in an answer must carry a record id |
 
-The vision model is told to **transcribe**, not to identify. Matching is ours, so a wrong guess shows up as a low match score and a confirmation prompt, not as a confident wrong drug.
+The vision model is told to **transcribe**, not to identify. Since 2026-12 ([ADR-025](adr/ADR-025-ai-audit-2026-12.md)) a second stage reads that text with a language model and the `search_registry` tool, so a misread name can still be found; our code drops any name the search did not return, any line not in the text, and any strength not in the text. A wrong guess still shows up as a low match score and a confirmation prompt, not as a confident wrong drug. (The `VisionReader` named below is now `TextReader`.)
 
 ## 3. Contexts (changes to `ARCHITECTURE.md` section 2.1)
 

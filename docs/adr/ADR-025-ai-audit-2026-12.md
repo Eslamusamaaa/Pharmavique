@@ -1,0 +1,84 @@
+# ADR-025: the AI audit of 2026-12: a two-stage scan, a claim check, Cloudflare OCR, ai-check
+
+Status: accepted, 2026-12-02. Builds on ADR-005 (providers behind ports), ADR-007 (LangGraph in
+infrastructure) and ADR-017 (web search).
+
+## Context
+
+Every AI feature was run live against the local database and the real providers. Each one worked at
+its core, but the audit measured these faults:
+
+1. A name typed with a joined Arabic article ("للبروفين", "بالبنادول") was not matched to its
+   product.
+2. Answers built from web pages or documents could add sentences the sources do not support, and
+   the web search returned clinic adverts beside official pages.
+3. Only five label sections were stored (interactions, patient information, pregnancy,
+   contraindications, nursing), so "what are its side effects?" had no source.
+4. Groq answered HTTP 429 under load and the chain moved on at once, even when the limit cleared
+   in two seconds; a model the provider had removed (404, terms not accepted) was tried on every
+   question.
+5. The Cloudflare backup (Gemma) wrote about "your previous question" in a new conversation.
+6. The scan asked one vision model to read the picture, decide what is a medicine, and correct
+   misspellings, all at once. Vision models read well but reason and search badly, so a misread
+   name became a confident wrong product or nothing.
+7. Scanned SFDA PDFs were read by the OCR built into Windows, which reversed Arabic word order,
+   read Arabic letters as noise, and only ran on a Windows PC.
+
+The owner's rule for every fix: generic, never tuned to the drug or the case that exposed it.
+
+## Decision
+
+- **Scan in two stages** (`recognition`):
+  - A `TextReader` port only transcribes every line it sees (`TRANSCRIBE` prompt). It does not
+    decide, correct or search. `FallbackTextReader` tries Cloudflare Llama 4 Scout and then the
+    free OpenRouter models.
+  - A `MedicineIdentifier` port, an LLM with a `search_registry` tool
+    (`LlmMedicineIdentifier`), reads that text, searches the registry as often as it needs, and
+    names the medicines.
+  - Our code (`ExtractThenIdentify`) checks every answer:
+    - the source line must appear in the transcription;
+    - a name that differs from the text must be one the search returned;
+    - a strength must appear in the text;
+    - a prescription never shows the written line, which can carry a dose.
+  - When the identifier fails or is not configured, each line is searched directly, and only lines
+    whose best match reaches `PHARMAVIQUE_SCAN_MIN_SCORE` are kept.
+- **Claim check.** An answer that cites a web page or a document goes through a second model call
+  (`ClaimChecker`), which lists the sentences its sources do not support. Those sentences are
+  removed; an answer left with nothing says so. A failed check keeps the answer. Each source gets
+  a fair share of the check's space (a long product list once hid the label text). The web search
+  is limited to official and reference health sites (`PHARMAVIQUE_WEB_SEARCH_DOMAINS`).
+- **Arabic articles.** `arabic_word_forms` cuts joined articles (ال، بال، كال، لل, with و or ف
+  before them) from words of more than three letters. Both the name match and the search use it.
+- **Labels.** Every safety section of an openFDA label is stored (indications, boxed warning,
+  warnings, precautions, adverse reactions, contraindications, the OTC "do not use / ask a doctor
+  / stop use" sections, pregnancy, lactation, patient information). Dosing and overdose sections
+  are never stored. A cached label records its format, so an older file is fetched again.
+- **Rate limits.**
+  - The model chain honours `retry-after`: when every model is busy and one is free within 10 s,
+    it waits once.
+  - A model that answers 404, `model_terms_required` or `model_decommissioned` is set aside for an
+    hour.
+  - Cloudflare's Gemma moves to last, after the free OpenRouter models.
+- **No invented history.** With no earlier turn, the prompt says this is a new conversation. A
+  sentence that still refers to an earlier question is removed in code.
+- **Cloudflare OCR.** `foundation/ocr.py` (`VisionOcr`) sends each picture, or each PDF page drawn
+  by PDFium (`pypdfium2`), to Cloudflare vision models with the same transcribe-only prompt. The
+  Windows OCR and its PowerShell scripts are deleted, and the text stays marked `ocr: true`.
+- **Answer length.** Both image readers send `max_tokens`: Cloudflare's own default cut a full
+  page off mid-text.
+- **`pharmavique ai-check`** calls every configured chat model, embedder, text reader and voice
+  model once, and reports each as ok or failed with the reason. Exit codes: 0 when every model
+  answers, 6 when some fail, 7 when a whole kind is down.
+
+## Consequences
+
+- A scan costs two model calls or more instead of one, and the identifier's time limit
+  (`PHARMAVIQUE_SCAN_IDENTIFY_TIMEOUT_SECONDS`, 35 s) comes out of the job's time.
+- In return, a misread or misspelt name can still be found, and the identifier cannot name a
+  product the registry search did not return.
+- An answer that cites the web or a document costs one more model call.
+- OCR now needs a Cloudflare account and token, and runs on any machine.
+- Arabic letters and word order are read correctly. Arabic-Indic digits are still sometimes
+  misread (measured on a scanned SFDA letter); that is why the text stays marked as OCR.
+- The production database needs the label refresh (`knowledge-labels`, then `knowledge-embed`)
+  before the new sections can be retrieved there.

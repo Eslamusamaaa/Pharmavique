@@ -70,8 +70,9 @@ pooled, address), `PHARMAVIQUE_JWT_SECRET` (the same value as on Vercel: it sign
 
 ## Not covered
 
-- **OCR of scanned PDFs** (`sfda-list-ocr`) uses the Windows OCR: scanned documents are added without text and
-  the step is marked skipped in the summary.
+- **OCR of scanned PDFs** (`sfda-list-ocr`, the `knowledge-ocr` step) reads the new knowledge rows'
+  scanned documents with the Cloudflare OCR, using the Cloudflare secrets the workflow already has; without
+  them it exits 8 and the documents are added without text.
 - **Pictures** of new drugs are not refreshed by this workflow.
 - Neon compute is awake for the whole run: about two hours a day is about 15 of the 100 free CU-hours a month.
 - The Windows task `PharmaviqueDailyRefresh` writes to the local database; once this workflow has run
