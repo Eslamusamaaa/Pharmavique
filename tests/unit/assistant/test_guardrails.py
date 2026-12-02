@@ -2,7 +2,11 @@
 
 import pytest
 
-from pharmavique.assistant.domain.guardrails import looks_like_injection, ungrounded_facts
+from pharmavique.assistant.domain.guardrails import (
+    looks_like_injection,
+    ungrounded_facts,
+    without_unconsulted_sources,
+)
 
 
 @pytest.mark.parametrize(
@@ -137,3 +141,41 @@ def test_an_answer_with_no_such_reference_is_unchanged() -> None:
     answer = "المادة الفعالة هي الباراسيتامول [1]. سبق تسجيله في الهيئة [1]."
 
     assert without_earlier_turn_references(answer) == answer
+
+
+DDINTER_CLAIM = (
+    "مصدر التفاعلات (DDInter) لا يسجل تفاعلاً ذا شأن بين البيسوبرولول والأموكسيسيلين، "
+    "لكن الحساسية هي المانع الأساسي هنا."
+)
+KEPT = "أوجمنتين يحتوي على أموكسيسيلين وكلافولانيك أسيد حسب سجل الهيئة [1]."
+
+
+def test_a_sentence_naming_a_source_this_turn_never_consulted_is_removed() -> None:
+    # QA 2026-12-02: only the registry was searched, yet the answer reported what DDInter records
+    answer = f"{KEPT} {DDINTER_CLAIM}"
+
+    kept = without_unconsulted_sources(answer, ("search_drugs",))
+
+    assert kept is not None
+    assert "DDInter" not in kept
+    assert KEPT in kept
+
+
+@pytest.mark.parametrize(
+    ("sentence", "tool"),
+    [
+        (DDINTER_CLAIM, "check_interactions"),
+        ("الآثار الجانبية وفق النشرة الأمريكية (DailyMed) تشمل الدوار [2].", "search_documents"),
+        ("The US label lists liver disease as a contraindication [2].", "contraindications"),
+    ],
+)
+def test_a_source_the_turn_consulted_may_be_named(sentence: str, tool: str) -> None:
+    answer = f"{KEPT} {sentence}"
+
+    assert without_unconsulted_sources(answer, ("search_drugs", tool)) == answer
+
+
+def test_a_medicine_word_is_not_a_source_name() -> None:
+    answer = f"{KEPT} Ask the pharmacist before taking any medicine with it."
+
+    assert without_unconsulted_sources(answer, ("search_drugs",)) == answer

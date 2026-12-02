@@ -54,6 +54,7 @@ from pharmavique.assistant.domain.guardrails import (
     ungrounded_facts,
     without_earlier_turn_references,
     without_listed_sentences,
+    without_unconsulted_sources,
     without_ungrounded_sentences,
 )
 from pharmavique.assistant.domain.triage import (
@@ -253,6 +254,19 @@ class AskAssistant:
                 )
             text = cleaned
             base = replace(base, text=cleaned)
+        # a source named but never consulted in this turn: removed without a model, so it goes
+        # even when the claim check below cannot run (free plans busy)
+        consulted = without_unconsulted_sources(text, run.tools_used)
+        if consulted is None:
+            return (
+                replace(
+                    base, text=UNSUPPORTED_REPLY, refused=True, general=False, outcome="unsupported"
+                ),
+                [],
+            )
+        if consulted != text:
+            text = consulted
+            base = replace(base, text=consulted)
         about_a_medicine = triage is not None and triage.intent in _CHECKED_INTENTS
         if _has_free_text(run) or about_a_medicine:
             # what a medicine is for, how it works, whether it suits someone or what it interacts

@@ -171,6 +171,35 @@ def without_listed_sentences(answer: str, flagged: Sequence[str]) -> str | None:
     return f"{rest}\n\n{UNSUPPORTED_NOTE}"
 
 
+# The sources an answer may name (in the search form) and the tools that consult them. A sentence
+# naming one when none of its tools ran in this turn reports a lookup that never happened (QA
+# 2026-12-02: "DDInter records no interaction between ..." with only the registry searched).
+_NAMED_SOURCES = (
+    (
+        re.compile(r"\bddinter\b|مصدر التفاعلات|\binteractions? (source|database)\b"),
+        ("check_interactions",),
+    ),
+    (
+        re.compile(r"\bdailymed\b|\bmedic\b|النشره الامريكيه|\bus (drug )?labels?\b"),
+        ("search_documents", "contraindications"),
+    ),
+)
+
+
+def without_unconsulted_sources(answer: str, tools_used: Sequence[str]) -> str | None:
+    """The answer without the sentences that name a source no tool of this turn consulted, plus a
+    short note; None when what is left is too short to stand as an answer."""
+    flagged = [
+        piece
+        for piece in _SENTENCE_ENDS.split(answer)
+        if any(
+            source.search(normalize_text(piece)) and not set(tools) & set(tools_used)
+            for source, tools in _NAMED_SOURCES
+        )
+    ]
+    return without_listed_sentences(answer, flagged) if flagged else answer
+
+
 # A line left with only citation marks ("[2]") once the sentence they belonged to was removed.
 _ONLY_CITATIONS = re.compile(r"\s*(?:[-*•]\s*)?(?:\[\d+\]\s*)+")
 

@@ -26,8 +26,9 @@ DOC = Citation("document:1", "Imigran leaflet", "https://www.sfda.gov.sa/x", "do
 class ObservedModel:
     """Answers with a fixed text and records the instruction it was given."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, tools: tuple[str, ...] = ("search_documents",)) -> None:
         self.text = text
+        self.tools = tools
         self.guidance: list[str] = []
 
     async def run(
@@ -41,7 +42,7 @@ class ObservedModel:
         guidance: str = "",
     ) -> AgentRun:
         self.guidance.append(guidance)
-        return AgentRun(self.text, (DOC,), ("search_documents",))
+        return AgentRun(self.text, (DOC,), self.tools)
 
 
 async def _ask(model: ObservedModel, question: str, history: Sequence[Turn] = ()) -> str:
@@ -101,7 +102,8 @@ async def test_3_panadol_with_sumatriptan_never_gets_a_clearance() -> None:
 async def test_3_what_a_source_records_is_kept() -> None:
     model = ObservedModel(
         "لا يوجد تداخل مسجّل في DDInter بين الباراسيتامول والسوماتريبتان [1]، وهذا ما يعني إنه "
-        "آمن لك."
+        "آمن لك.",
+        tools=("search_drugs", "check_interactions"),  # DDInter is what check_interactions reads
     )
 
     text = await _ask(model, "ينفع آخد بنادول مع سوماتريبتان؟")

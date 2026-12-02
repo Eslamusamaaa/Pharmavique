@@ -200,3 +200,12 @@ async def test_a_registry_only_answer_to_a_price_question_is_left_to_the_number_
 
     assert checker.calls == []
     assert SUPPORTED in text
+
+
+async def test_a_source_never_consulted_is_not_reported_even_when_the_check_fails() -> None:
+    invented = "DDInter records no interaction between the two medicines."
+
+    text = await ask(f"{SUPPORTED} {invented}", (WEB,), Checker(RuntimeError("busy")))
+
+    assert "DDInter" not in text
+    assert SUPPORTED in text
