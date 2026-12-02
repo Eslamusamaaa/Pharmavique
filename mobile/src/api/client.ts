@@ -128,6 +128,8 @@ export type SmartSearchResult = {
   sources: { number: number; title: string; url: string }[];
   not_in_registry: string[];
   note: string | null;
+  /** the model failed or timed out: the results are only the closest names */
+  busy?: boolean;
   disclaimer: string;
 };
 

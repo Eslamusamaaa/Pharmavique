@@ -313,6 +313,13 @@ export default function Search() {
               </T>
             </View>
           ) : null}
+          {smartAnswer?.busy ? (
+            <View style={styles.notice}>
+              <T size={14} color={c.ink2}>
+                البحث الذكي مشغول الحين، وهذي بس أقرب الأسماء للي كتبته. جرّب مرة ثانية بعد شوي.
+              </T>
+            </View>
+          ) : null}
           {smartShown?.note ? (
             <View style={[styles.notice, styles.noteBox, { backgroundColor: c.prs }]}>
               <T size={14}>{smartShown.note}</T>

@@ -182,6 +182,8 @@ async def test_a_smart_search_whose_model_failed_is_not_kept_in_the_shared_cache
             assert response.status_code == 200
 
     assert len(smart.asked) == asked
+    # the app says the smart search is busy rather than showing look-alikes as an answer
+    assert response.json()["busy"] is failed
 
 
 async def test_a_guest_is_asked_to_sign_in(client: httpx.AsyncClient) -> None:

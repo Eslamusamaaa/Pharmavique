@@ -157,6 +157,8 @@ class SmartSearchOut(BaseModel):
     sources: list[WebSourceOut]
     not_in_registry: list[str]  # names searched in the registry with no good match
     note: str | None  # shown above web results
+    # the model failed or timed out: the results are only the name search's look-alikes
+    busy: bool = False
     disclaimer: str = DISCLAIMER
 
 
@@ -192,7 +194,8 @@ async def smart_search(
     async def compute() -> bytes:
         nonlocal failed
         quick = await _search(q, search_backend, catalog, market, limit, False)
-        answer, failed = await _smart_or_quick(q, quick, smart, catalog, market, limit)
+        answer = await _smart_or_quick(q, quick, smart, catalog, market, limit)
+        failed = answer.busy
         return answer.model_dump_json().encode()
 
     cache: ReadCache | None = request.app.state.read_cache
@@ -209,7 +212,9 @@ async def smart_search(
     )
 
 
-def _quick_answer(q: str, quick: SearchOut, missing: tuple[str, ...]) -> SmartSearchOut:
+def _quick_answer(
+    q: str, quick: SearchOut, missing: tuple[str, ...], *, busy: bool = False
+) -> SmartSearchOut:
     results = [
         SmartHitOut(**ProductOut.model_validate(hit, from_attributes=True).model_dump(), why="name")
         for hit in quick.results
@@ -222,6 +227,7 @@ def _quick_answer(q: str, quick: SearchOut, missing: tuple[str, ...]) -> SmartSe
         sources=[],
         not_in_registry=list(missing),
         note=None,
+        busy=busy,
     )
 
 
@@ -232,10 +238,10 @@ async def _smart_or_quick(
     catalog: CatalogQueries,
     market: Market,
     limit: int,
-) -> tuple[SmartSearchOut, bool]:
-    """The answer, and whether the model failed (then it holds the name search's results)."""
+) -> SmartSearchOut:
+    """The answer; `busy` when the model failed (then it holds the name search's results)."""
     if not is_weak(quick.results):
-        return _quick_answer(q, quick, ()), False
+        return _quick_answer(q, quick, ())
     found = await smart.resolve(q, limit)
     cards = await catalog.get_cards(market, [h.register_number for h in found.hits])
     by_number = {card.register_number: card for card in cards}
@@ -250,7 +256,7 @@ async def _smart_or_quick(
         if h.register_number in by_number
     ]
     if not results:
-        return _quick_answer(q, quick, found.not_in_registry), found.failed
+        return _quick_answer(q, quick, found.not_in_registry, busy=found.failed)
     return SmartSearchOut(
         query=q,
         mode="smart",
@@ -259,7 +265,7 @@ async def _smart_or_quick(
         sources=[WebSourceOut(number=s.number, title=s.title, url=s.url) for s in found.sources],
         not_in_registry=list(found.not_in_registry),
         note=SMART_NOTE if any(r.why == "web" for r in results) else None,
-    ), False
+    )
 
 
 STRENGTH_BONUS = 0.03  # per number the person wrote that the product's name also carries
