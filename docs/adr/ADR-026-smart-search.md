@@ -85,8 +85,11 @@ Its `web_search` tool was described as only for "a medicine search_drugs did not
   a need and then search the registry by the ingredients it names.
 - In code (`AskAssistant`): a question the triage sorts as "what to take for a symptom" must be
   answered with a web page or a leaflet among its sources. Without one the model runs once more
-  with that instruction; still without one, the answer is a fixed reply that names no medicine
-  (`no_source`).
+  with that instruction. Still without one (rare: the web search almost always finds a page), the
+  model answers from general knowledge, and the answer ends with a note that no source was found
+  and that this is general information (`general_knowledge`). This is the owner's decision
+  (2026-12-02) and an exception to the rule that the model answers only from what was retrieved.
+  The hard limits still apply to it: no dose, no "stop" or "switch", no number no tool returned.
 - A question about what a medicine is (`drug_info`) answered from the registry alone now goes
   through the claim check against the registry rows, so a "used for" or "works by" sentence no
   source states is removed whatever its wording (the earlier word list missed "تعمل على تقليل").
