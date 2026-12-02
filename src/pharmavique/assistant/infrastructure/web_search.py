@@ -5,7 +5,9 @@ fields are the ones in Tavily's API reference (read 2026-11-22). Only the search
 are used: no page is ever fetched. The key goes only in the header and never in an error message.
 """
 
+from collections.abc import Sequence
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -21,19 +23,28 @@ class WebSearchError(Exception):
 
 class TavilyWebSearch:
     def __init__(
-        self, api_key: str, client: httpx.AsyncClient | None = None, timeout: float = 15.0
+        self,
+        api_key: str,
+        client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        domains: Sequence[str] = (),
     ) -> None:
+        """`domains`: when given, only pages on these sites (or their subdomains) are searched
+        and kept; none searches the open web."""
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self._client = client or async_client(timeout=timeout)
+        self._domains = tuple(d.strip().lower().lstrip(".") for d in domains if d.strip())
 
     async def search(self, query: str, limit: int) -> list[dict[str, Any]]:
-        payload = {
+        payload: dict[str, Any] = {
             "query": query,
             "search_depth": "basic",  # one credit; "advanced" costs two
             "max_results": limit,
             "topic": "general",
             "include_answer": False,
         }
+        if self._domains:
+            payload["include_domains"] = list(self._domains)
         try:
             response = await self._client.post(TAVILY_URL, json=payload, headers=self._headers)
         except httpx.TransportError as error:
@@ -53,6 +64,8 @@ class TavilyWebSearch:
         for item in results or []:
             if not isinstance(item, dict) or not item.get("url"):
                 continue
+            if not self._allowed(str(item["url"])):
+                continue
             found.append(
                 {
                     "title": str(item.get("title") or ""),
@@ -61,3 +74,9 @@ class TavilyWebSearch:
                 }
             )
         return found
+
+    def _allowed(self, url: str) -> bool:
+        if not self._domains:
+            return True
+        host = (urlsplit(url).hostname or "").lower()
+        return any(host == d or host.endswith(f".{d}") for d in self._domains)

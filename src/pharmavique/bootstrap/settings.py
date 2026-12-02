@@ -100,6 +100,24 @@ class Settings(BaseSettings):
     elevenlabs_api_key: SecretStr | None = None
     # Web search for medicines the registry does not know (ADR-017); without a key the tool is off.
     tavily_api_key: SecretStr | None = None
+    # The assistant's web search reads only these health sites (and their subdomains): regulators,
+    # public health services and drug references, never clinic adverts (AI audit 2026-12). An
+    # empty list searches the open web.
+    web_search_domains: list[str] = [
+        "sfda.gov.sa",
+        "moh.gov.sa",
+        "edaegypt.gov.eg",
+        "who.int",
+        "nih.gov",
+        "medlineplus.gov",
+        "fda.gov",
+        "cdc.gov",
+        "ema.europa.eu",
+        "nhs.uk",
+        "nice.org.uk",
+        "mayoclinic.org",
+        "drugs.com",
+    ]
     # Ask SFDA's own drug list (sfda.gov.sa) before saying a drug is not in it. No key needed.
     sfda_site_check: bool = True
     # The exported website (`mobile/dist`, from `expo export -p web`), served by the API at `/`.

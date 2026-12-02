@@ -341,7 +341,9 @@ def build_assistant(
             settings.groq_api_key.get_secret_value(), settings.prompt_guard_model
         )
     web = (
-        TavilyWebSearch(settings.tavily_api_key.get_secret_value())
+        TavilyWebSearch(
+            settings.tavily_api_key.get_secret_value(), domains=settings.web_search_domains
+        )
         if settings.tavily_api_key is not None
         else None
     )

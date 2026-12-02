@@ -87,3 +87,29 @@ async def test_an_answer_that_is_not_json_is_a_web_search_error() -> None:
 
     with pytest.raises(WebSearchError):
         await adapter(client).search("cataflam", 3)
+
+
+async def test_trusted_domains_limit_the_search_and_a_page_elsewhere_is_dropped() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"title": "ok", "url": "https://www.nhs.uk/medicines/x/", "content": "a"},
+                    {"title": "sub", "url": "https://medlineplus.gov/druginfo/y", "content": "b"},
+                    {"title": "ad", "url": "https://clinic-ads.example/z", "content": "c"},
+                    {"title": "lookalike", "url": "https://evilnhs.uk/z", "content": "d"},
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    search = TavilyWebSearch("k", client=client, domains=("nhs.uk", "medlineplus.gov"))
+
+    found = await search.search("condition treatment", 5)
+
+    assert json.loads(seen[0].content)["include_domains"] == ["nhs.uk", "medlineplus.gov"]
+    assert [f["title"] for f in found] == ["ok", "sub"]
