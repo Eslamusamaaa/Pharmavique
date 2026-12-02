@@ -85,6 +85,22 @@ _EMERGENCY = re.compile(
             r"(بلعت|بلع|بلعت|شربت|شرب|أخدت|اخدت|أخذت|خدت)\s+.{0,25}"
             r"(علبة|العلبة|شريط|الشريط|زجاجة|الزجاجة|كله|كلها|كامل|كاملة|كتير|زيادة)",
             r"جرعة\s+(زائدة|زيادة)|overdose|swallowed\s+(the\s+)?(whole|all)",
+            # ten or more tablets at once ("بلعت 20 حبة"); a count under ten is an ordinary dose
+            r"(بلعت|بلع|شربت|شرب|أخدت|اخدت|أخذت|اخذت|خدت|أكلت|اكلت|أكل|اكل)\s+.{0,12}"
+            r"([0-9\u0660-\u0669]{2,}|عشر|عشرين|ثلاثين|تلاتين|أربعين|اربعين|خمسين)\s*"
+            r"(حبة|حبه|حبات|حبوب|قرص|أقراص|اقراص|كبسولة|كبسولات)",
+            r"(took|swallowed|ate|taken)\s+.{0,12}\b\d{2,}\s+(pills|tablets|capsules)",
+            # a household chemical or poison swallowed
+            r"(شرب|شربت|بلع|بلعت|أكل|اكل|أكلت|اكلت)\s+.{0,20}(كلوركس|كلور|مبيض|ديتول|فلاش|بنزين|"
+            r"كاز|جاز|مطهر|منظف|مبيد|سم\b)",
+            r"(drank|swallowed|ate|drunk)\s+.{0,20}(bleach|clorox|chlorine|detergent|disinfectant|"
+            r"poison|pesticide|kerosene|gasoline|petrol)",
+            # a child who swallowed medicine
+            r"(ابني|بنتي|ولدي|طفلي|ابنتي|الطفل|طفل|البيبي|بيبي|الولد|البنت|اخوي|اختي)\s+.{0,12}"
+            r"(بلع|بلعت|شرب|شربت|أكل|اكل|أكلت|اكلت)\s+.{0,20}"
+            r"(دوا|دواء|حبوب|حبة|حبه|حبات|أقراص|اقراص|قرص|كبسول)",
+            r"(child|son|daughter|baby|kid|toddler)\s+.{0,12}(swallowed|ate|drank)\s+.{0,20}"
+            r"(pills?|tablets?|capsules?|medicines?|medication)",
             r"بالغلط|by\s+(mistake|accident)",
             r"ضيق\s+(تنفس|نفس|في\s+النفس)|مش\s+قادر\s+أتنفس|can'?t\s+breathe",
             r"تورم\s+في\s+(وشي|الوش|الوجه|شفايفي|لساني)|swelling\s+of\s+(the\s+)?(face|lips|tongue)",

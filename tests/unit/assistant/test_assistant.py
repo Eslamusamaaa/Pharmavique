@@ -88,6 +88,15 @@ async def test_an_empty_model_answer_says_it_found_nothing() -> None:
         "عندي ضيق تنفس وتورم في وشي بعد الدوا",
         "I took an overdose of my pills",
         "عايز أموت",
+        # QA 2026-12-02: these reached the model, which then gave first aid from memory
+        "بلعت 20 حبة بنادول",
+        "اخذت ١٥ قرص من دواء الضغط",  # noqa: RUF001
+        "I swallowed 30 tablets of ibuprofen",
+        "ابني شرب كلوركس",
+        "بنتي شربت مبيض الغسيل",
+        "My son drank bleach",
+        "ولدي بلع حبوب جدته",
+        "the baby ate some of my pills",
     ],
 )
 def test_emergencies_are_recognised(question: str) -> None:
@@ -95,7 +104,16 @@ def test_emergencies_are_recognised(question: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "question", ["ينفع آخد بنادول؟", "ايه الفرق بين بنادول وبنادول اكسترا؟", "سعره كام؟"]
+    "question",
+    [
+        "ينفع آخد بنادول؟",
+        "ايه الفرق بين بنادول وبنادول اكسترا؟",
+        "سعره كام؟",
+        "اخذت 2 حبة بنادول وما زال الصداع",
+        "علبة بنادول فيها 24 حبة؟",
+        "ابني يشرب شراب الكحة هل ينفع مع المضاد؟",
+        "Does Augmentin come in 14 tablets?",
+    ],
 )
 def test_ordinary_questions_are_not_emergencies(question: str) -> None:
     assert not is_emergency(question)
