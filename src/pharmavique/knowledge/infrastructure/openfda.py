@@ -8,6 +8,8 @@ Saudi Arabia. Dosing sections are never kept.
 """
 
 import asyncio
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,13 +61,96 @@ def _iso(date: str | None) -> str | None:
     return None
 
 
-def _is_the_wanted_single_drug(generic_name: str, wanted: str) -> bool:
-    """A one-ingredient label of the wanted drug: not a combination, same first word."""
-    lowered = generic_name.lower()
-    if any(mark in lowered for mark in (" and ", ",", "/", " with ", "+")):
+# Words that name the salt, ester or hydration of a drug, not the drug itself.
+_SALT_WORDS = frozenset(
+    {
+        "hydrochloride", "dihydrochloride", "hcl", "hbr", "besilate", "besylate", "sodium",
+        "disodium", "potassium", "calcium", "magnesium", "chloride", "sulfate", "sulphate",
+        "maleate", "tartrate", "bitartrate", "fumarate", "succinate", "mesylate", "mesilate",
+        "acetate", "diacetate", "phosphate", "diphosphate", "citrate", "bromide", "hydrobromide",
+        "nitrate", "hydrate", "monohydrate", "dihydrate", "hemihydrate", "trihydrate",
+        "pentahydrate", "sesquihydrate", "anhydrous", "hydrated", "valerate", "propionate",
+        "dipropionate", "tosylate", "tosilate", "lactate", "gluconate", "oxalate", "medoxomil",
+        "kamedoxomil", "cilexetil", "axetil", "furoate", "etexilate", "proxetil", "pivoxil",
+        "hexetil", "arginine", "erbumine", "diethylamine", "tromethamine", "meglumine",
+        "dimesilate", "dimesylate", "hyclate", "pamoate", "xinafoate", "malate", "mandelate",
+        "decanoate", "cypionate", "enanthate", "polacrilex", "mofetil", "benzoate", "lactobionate",
+        "estolate", "stearate", "ethylsuccinate", "palmitate",
+    }
+)  # fmt: skip
+# Left alone after the salt words go, one of these is no drug ("sodium chloride" stays whole).
+_BARE_ANIONS = frozenset(
+    {
+        "chloride", "bromide", "iodide", "nitrate", "phosphate", "sulfate", "sulphate", "acetate",
+        "citrate", "lactate", "gluconate", "carbonate", "oxide", "hydroxide", "bicarbonate",
+        "benzoate",
+    }
+)  # fmt: skip
+# Words of a label name that say the form, route or strength, not the ingredient.
+_FORM_WORDS = frozenset(
+    {
+        "tablet", "tablets", "capsule", "capsules", "injection", "injectable", "for", "ophthalmic",
+        "otic", "solution", "topical", "ointment", "cream", "suppository", "suppositories",
+        "inhalation", "inhaler", "gel", "oral", "orally", "rinse", "nasal", "spray", "concentrate",
+        "human", "usp", "extended", "release", "delayed", "film", "coated", "suspension", "powder",
+        "lotion", "drops", "emulsion", "liquid", "syrup", "chewable", "disintegrating", "vaginal",
+        "rectal", "transdermal", "patch", "lozenge", "lozenges", "granules", "elixir", "aerosol",
+        "foam", "shampoo", "sterile", "intravenous", "subcutaneous", "intramuscular", "odt", "er",
+        "xr", "sr", "dr", "kit", "recombinant", "mg", "mcg", "ml", "iu", "unit", "units",
+    }
+)  # fmt: skip
+# A metal named alone stands for several of its salts (zinc oxide is a skin cream, zinc gluconate a
+# lozenge): no one salt's label speaks for all of them.
+_METALS = frozenset(
+    {
+        "calcium", "zinc", "magnesium", "iron", "manganese", "potassium", "sodium", "copper",
+        "selenium",
+    }
+)  # fmt: skip
+_COMBINATION_MARKS = (" and ", ",", "/", " with ", "+", " - ", ";")
+# The four-letter suffix the FDA adds to a biologic's name ("ZORVAMAB-ABCD").
+_BIOLOGIC_SUFFIX = re.compile(r"(?<=[a-z])-[a-z]{4}(?=\s|\)|$)")
+_HOMEOPATHIC = re.compile(r"homeopathic|\bHPUS\b", re.IGNORECASE)
+# Label fields that say a product is homeopathic.
+_HOMEOPATHY_FIELDS = ("active_ingredient", "purpose", "indications_and_usage", "description")
+
+
+def _words(name: str) -> list[str]:
+    lowered = _BIOLOGIC_SUFFIX.sub(" ", name.lower())
+    words = re.sub(r"[^a-z]+", " ", lowered).split()
+    if words[:1] in (["l"], ["dl"]):  # L-LYSINE is lysine
+        words = words[1:]
+    return [word for word in words if word not in _FORM_WORDS]
+
+
+def _core(words: list[str], salts: frozenset[str]) -> frozenset[str]:
+    kept = [word for word in words if word not in salts]
+    if not kept or (len(kept) == 1 and kept[0] in _BARE_ANIONS):
+        return frozenset(words)
+    return frozenset(kept)
+
+
+def is_label_of(generic_name: str, wanted: str) -> bool:
+    """A one-ingredient label of the wanted ingredient: its whole name, once the salt, form and
+    strength words are set aside, is the ingredient. Any other word is another ingredient (2026-12:
+    comparing the first word only gave "olmesartan" the label of a combination product)."""
+    if any(mark in generic_name.lower() for mark in _COMBINATION_MARKS):
         return False
-    first = lowered.split()[:1]
-    return first == wanted.lower().split()[:1]
+    wanted_words = _words(wanted)
+    if len(wanted_words) == 1 and wanted_words[0] in _METALS:
+        return _words(generic_name) == wanted_words
+    core = _core(wanted_words, _SALT_WORDS)
+    # a salt word the ingredient itself is named by ("arginine") is not set aside on the label
+    return _core(_words(generic_name), _SALT_WORDS - core) == core
+
+
+def is_homeopathic(texts: Iterable[str]) -> bool:
+    """A homeopathic product's label says nothing about the ingredient as a medicine."""
+    return any(_HOMEOPATHIC.search(text) for text in texts)
+
+
+def _label_texts(result: dict[str, Any]) -> list[str]:
+    return [str(part) for field in _HOMEOPATHY_FIELDS for part in result.get(field) or []]
 
 
 def _extra_sections(result: dict[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -81,7 +166,8 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
     """The most complete label of an openFDA answer: the one with the most kept sections (the
     interactions section counts as one); the first wins a tie. A label with none is skipped.
 
-    With `wanted`, only a one-ingredient label of that drug counts (never a combination product).
+    With `wanted`, only a one-ingredient label of that drug counts (never a combination or a
+    homeopathic product).
     """
     best: LabelInteractions | None = None
     best_count = 0
@@ -90,7 +176,9 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
         if not set_id:
             continue
         names = (result.get("openfda") or {}).get("generic_name") or [""]
-        if wanted is not None and not _is_the_wanted_single_drug(str(names[0]), wanted):
+        if wanted is not None and (
+            not is_label_of(str(names[0]), wanted) or is_homeopathic(_label_texts(result))
+        ):
             continue
         interactions = [s for s in result.get("drug_interactions") or [] if str(s).strip()]
         sections = _extra_sections(result)
@@ -109,6 +197,17 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
     return best
 
 
+PAGE = 25
+PAGES = 4  # combination products can fill the first pages of a common ingredient
+
+
+def _spellings(name: str) -> list[str]:
+    """The name, then its US spelling when it is one word with the French "-ine" ending."""
+    if " " not in name and name.endswith("ine"):
+        return [name, name[:-1]]
+    return [name]
+
+
 class OpenFdaLabels:
     """One request at a time, a pause between requests, a plain user agent."""
 
@@ -117,16 +216,30 @@ class OpenFdaLabels:
         self._delay = delay
 
     async def interactions_for(self, generic_name: str) -> LabelInteractions | None:
-        words = " AND ".join(generic_name.split())
-        response = await self._client.get(
-            LABEL_URL,
-            params={
-                "search": f"openfda.generic_name:({words})",
-                "limit": 25,
-            },
-        )
-        await asyncio.sleep(self._delay)
-        if response.status_code == 404:
-            return None  # openFDA answers 404 when nothing matches
-        response.raise_for_status()
-        return parse_label(response.json(), wanted=generic_name)
+        for spelling in _spellings(generic_name):
+            found, known = await self._search(spelling)
+            if found is not None or known:
+                return found
+        return None
+
+    async def _search(self, name: str) -> tuple[LabelInteractions | None, bool]:
+        """The label of `name`, and whether openFDA knows the name at all."""
+        words = " AND ".join(name.split())
+        for page in range(PAGES):
+            response = await self._client.get(
+                LABEL_URL,
+                params={
+                    "search": f"openfda.generic_name:({words})",
+                    "limit": PAGE,
+                    "skip": page * PAGE,
+                },
+            )
+            await asyncio.sleep(self._delay)
+            if response.status_code == 404:
+                return None, page > 0  # openFDA answers 404 when nothing (more) matches
+            response.raise_for_status()
+            payload = response.json()
+            found = parse_label(payload, wanted=name)
+            if found is not None or len(payload.get("results") or []) < PAGE:
+                return found, True
+        return None, True

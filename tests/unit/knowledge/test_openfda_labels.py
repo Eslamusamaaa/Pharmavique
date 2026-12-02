@@ -162,3 +162,107 @@ def test_the_most_complete_label_of_the_wanted_drug_is_chosen() -> None:
 
     assert found is not None
     assert found.set_id == "full"
+
+
+# Which label stands for an ingredient (2026-12: "olmesartan" took the label of an olmesartan and
+# hydrochlorothiazide product, "zinc" that of zinc oxide, "calcium" that of calcium acetate, because
+# only the first word was compared). Invented names: nothing here knows a real medicine.
+
+
+def named(generic_name: str, set_id: str = "a", **fields: Any) -> dict[str, Any]:
+    return label(
+        set_id=set_id,
+        drug_interactions=["Interactions."],
+        openfda={"generic_name": [generic_name]},
+        **fields,
+    )
+
+
+def test_the_whole_name_must_be_the_ingredient_not_only_its_first_word() -> None:
+    from pharmavique.knowledge.infrastructure.openfda import is_label_of
+
+    assert is_label_of("ZORVASTATIN", "zorvastatin")
+    assert is_label_of("ZORVASTATIN MEDOXOMIL", "zorvastatin")  # a salt or ester word
+    assert is_label_of("ZORVASTATIN TABLETS 20 MG", "zorvastatin")  # a form or a strength
+    assert is_label_of("ZORVASTATIN HYCLATE", "zorvastatin hyclate")
+    assert is_label_of("ZORVASTATIN", "zorvastatin hyclate")
+    # another word is another ingredient, however it is joined
+    assert not is_label_of("ZORVASTATIN MEDOXOMIL-PLENAZIDE", "zorvastatin")
+    assert not is_label_of("ZORVASTATIN HYDROCHLORIDE PLENOLOL MALEATE", "zorvastatin")
+    assert not is_label_of("ZORVASTATIN 1% QUIMBA 0.5% MIRACLE BALM", "zorvastatin")
+    assert not is_label_of("ZORVA - QUIMBA - PLENOL", "zorva")
+    assert not is_label_of("ZORVASTATIN COMPLEX", "zorvastatin")
+
+
+def test_a_salt_named_alone_keeps_its_partner_word() -> None:
+    from pharmavique.knowledge.infrastructure.openfda import is_label_of
+
+    assert is_label_of("SODIUM GLUCONATE", "sodium gluconate")
+    assert not is_label_of("SODIUM FERRIC GLUCONATE COMPLEX IN SUCROSE", "sodium gluconate")
+    assert is_label_of("ARGININE HYDROCHLORIDE", "arginine")
+    assert is_label_of("SODIUM ACETATE", "acetate sodium")  # word order differs
+
+
+def test_a_metal_alone_needs_the_same_name_not_any_of_its_salts() -> None:
+    from pharmavique.knowledge.infrastructure.openfda import is_label_of
+
+    # the registry key "zinc" stands for several zinc salts: none of them speaks for all
+    assert not is_label_of("ZINC OXIDE", "zinc")
+    assert not is_label_of("ZINC SULFATE", "zinc")
+    assert not is_label_of("CALCIUM ACETATE", "calcium")
+    assert is_label_of("ZINC", "zinc")
+
+
+def test_the_us_suffix_of_a_biologic_and_an_l_prefix_are_the_same_ingredient() -> None:
+    from pharmavique.knowledge.infrastructure.openfda import is_label_of
+
+    assert is_label_of("ZORVAMAB-ABCD", "zorvamab")
+    assert is_label_of("L-ZORVINE", "zorvine")
+    assert is_label_of("ZORVINOGEN (HUMAN)", "human zorvinogen")
+
+
+def test_a_combination_or_a_homeopathic_label_is_never_chosen() -> None:
+    combo = named("ZORVASTATIN MEDOXOMIL-PLENAZIDE", "combo")
+    homeopathic = named("ZORVASTATIN", "homeo", active_ingredient=["Zorvastatin 30C HPUS"])
+    homeopathic_use = named("ZORVASTATIN", "homeo2", purpose=["Homeopathic remedy."])
+
+    assert parse_label({"results": [combo, homeopathic, homeopathic_use]}, "zorvastatin") is None
+
+
+async def test_more_results_are_read_when_the_first_page_holds_only_combinations() -> None:
+    import httpx
+
+    from pharmavique.knowledge.infrastructure.openfda import OpenFdaLabels
+
+    combos = [named(f"ZORVASTATIN AND PLENOL {i}", f"c{i}") for i in range(25)]
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        skip = int(request.url.params.get("skip", "0"))
+        asked.append(str(skip))
+        page = combos if skip == 0 else [named("ZORVASTATIN", "single")]
+        return httpx.Response(200, json={"results": page})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        found = await OpenFdaLabels(client, delay=0).interactions_for("zorvastatin")
+
+    assert found is not None
+    assert found.set_id == "single"
+    assert asked == ["0", "25"]
+
+
+async def test_a_french_ine_spelling_is_tried_as_the_us_in_spelling() -> None:
+    import httpx
+
+    from pharmavique.knowledge.infrastructure.openfda import OpenFdaLabels
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "zorvacine" in request.url.params["search"]:
+            return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
+        return httpx.Response(200, json={"results": [named("ZORVACIN HYDROCHLORIDE")]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        found = await OpenFdaLabels(client, delay=0).interactions_for("zorvacine")
+
+    assert found is not None
+    assert found.generic_name == "ZORVACIN HYDROCHLORIDE"
