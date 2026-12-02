@@ -96,3 +96,69 @@ def test_the_other_label_sections_of_the_same_label_come_along_by_name() -> None
         "lactation": "Lactation text.",
         "information_for_patients": "Take with food.",
     }
+
+
+def test_side_effects_warnings_and_uses_are_kept_and_never_dosing() -> None:
+    payload = {
+        "results": [
+            label(
+                indications_and_usage=["Uses text."],
+                adverse_reactions=["Adverse text."],
+                warnings_and_cautions=["Warnings text."],
+                boxed_warning=["Boxed text."],
+                dosage_and_administration=["Never kept: dosing."],
+                overdosage=["Never kept: amounts."],
+            )
+        ]
+    }
+
+    found = parse_label(payload)
+
+    assert found is not None
+    assert found.text == ""  # a label without an interactions section still counts
+    assert dict(found.sections) == {
+        "indications_and_usage": "Uses text.",
+        "boxed_warning": "Boxed text.",
+        "warnings_and_cautions": "Warnings text.",
+        "adverse_reactions": "Adverse text.",
+    }
+
+
+def test_an_otc_label_brings_its_own_warning_sections() -> None:
+    payload = {
+        "results": [
+            label(
+                purpose=["Pain reliever."],
+                warnings=["Liver warning."],
+                do_not_use=["With other products containing the same ingredient."],
+                stop_use=["If redness or swelling is present."],
+                ask_doctor=["If you have liver disease."],
+            )
+        ]
+    }
+
+    found = parse_label(payload)
+
+    assert found is not None
+    assert set(dict(found.sections)) == {
+        "purpose",
+        "warnings",
+        "do_not_use",
+        "stop_use",
+        "ask_doctor",
+    }
+
+
+def test_the_most_complete_label_of_the_wanted_drug_is_chosen() -> None:
+    thin = label(set_id="thin", drug_interactions=["Interactions."])
+    full = label(
+        set_id="full",
+        drug_interactions=["Interactions."],
+        adverse_reactions=["Adverse."],
+        warnings=["Warnings."],
+    )
+
+    found = parse_label({"results": [thin, full]}, wanted="warfarin")
+
+    assert found is not None
+    assert found.set_id == "full"

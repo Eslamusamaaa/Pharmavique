@@ -8,6 +8,7 @@ DailyMed page as its source. Safe to repeat: ingredients already saved are not a
 
 import argparse
 import asyncio
+import hashlib
 import json
 import sys
 from datetime import UTC, datetime
@@ -20,8 +21,7 @@ from pharmavique.bootstrap.settings import get_settings
 from pharmavique.catalog.application.queries import ReadProductCardsHandler
 from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProductReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
-from pharmavique.interactions.domain.names import base_key, candidate_keys
-from pharmavique.interactions.infrastructure.postgres import PostgresInteractionStore
+from pharmavique.interactions.domain.names import base_key
 from pharmavique.knowledge.domain.chunks import SourceDocument, chunk_document
 from pharmavique.knowledge.infrastructure.openfda import OpenFdaLabels
 from pharmavique.knowledge.infrastructure.postgres import PostgresChunkStore
@@ -35,8 +35,21 @@ USER_AGENT = "DrugRegistrySync/0.1 (polite research crawler; throttled)"
 
 SECTION_TITLES = {
     "drug_interactions": "drug interactions",
+    "indications_and_usage": "indications and usage",
+    "purpose": "purpose",
+    "boxed_warning": "boxed warning",
+    "warnings_and_cautions": "warnings and precautions",
+    "warnings": "warnings",
+    "precautions": "precautions",
+    "adverse_reactions": "side effects (adverse reactions)",
     "contraindications": "contraindications",
+    "do_not_use": "do not use",
+    "ask_doctor": "ask a doctor before use",
+    "ask_doctor_or_pharmacist": "ask a doctor or pharmacist before use",
+    "stop_use": "stop use and ask a doctor",
+    "when_using": "when using this product",
     "pregnancy": "pregnancy",
+    "pregnancy_or_breast_feeding": "pregnancy or breastfeeding",
     "nursing_mothers": "nursing mothers",
     "lactation": "lactation",
     "information_for_patients": "information for patients",
@@ -71,8 +84,28 @@ async def _ingredient_registers(engine: Any) -> Registers:
         after = page.next_after
 
 
+# The kept label sections changed in format 2 (side effects, warnings, uses, OTC sections): files
+# saved in an older format are fetched again.
+LABEL_FORMAT = 2
+
+
+def is_current(path: Path) -> bool:
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(saved, dict) and saved.get("format") == LABEL_FORMAT
+
+
+_MAX_STEM = 80  # Windows refuses long paths; nutrition mixes list dozens of ingredients
+
+
 def _cache_path(folder: Path, key: str) -> Path:
-    return folder / (key.replace(" ", "-") + ".json")
+    stem = key.replace(" ", "-")
+    if len(stem) > _MAX_STEM:
+        digest = hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
+        stem = f"{stem[:60]}-{digest}"
+    return folder / (stem + ".json")
 
 
 def _documents(folder: Path, by_key: Registers) -> list[SourceDocument]:
@@ -84,6 +117,8 @@ def _documents(folder: Path, by_key: Registers) -> list[SourceDocument]:
             continue
         parts = {"drug_interactions": label["text"], **label.get("sections", {})}
         for field, body in parts.items():
+            if not body or not body.strip():
+                continue  # a label without that section (often the interactions of OTC labels)
             documents.append(
                 SourceDocument(
                     list_name=LABELS_LIST,
@@ -107,7 +142,7 @@ async def _fetch_missing(wanted: list[str], folder: Path, delay: float) -> int:
         source = OpenFdaLabels(client, delay)
         for key in wanted:
             path = _cache_path(folder, key)
-            if path.exists():
+            if is_current(path):
                 continue
             label = await source.interactions_for(key)
             record = (
@@ -123,7 +158,9 @@ async def _fetch_missing(wanted: list[str], folder: Path, delay: float) -> int:
                     "fetched_at": datetime.now(UTC).isoformat(),
                 }
             )
-            body = json.dumps({"key": key, "label": record}, ensure_ascii=False)
+            body = json.dumps(
+                {"key": key, "label": record, "format": LABEL_FORMAT}, ensure_ascii=False
+            )
             await asyncio.to_thread(path.write_text, body, "utf-8")
             fetched += 1
     return fetched
@@ -140,9 +177,9 @@ async def labels(args: argparse.Namespace) -> int:
     try:
         session_factory = create_session_factory(engine)
         by_key = await _ingredient_registers(engine)
-        every_candidate = {c for name, _ in by_key.values() for c in candidate_keys(name)}
-        known = await PostgresInteractionStore(session_factory).known(every_candidate)
-        wanted = sorted(k for k in by_key if set(candidate_keys(by_key[k][0])) & known)
+        # every registered ingredient: side effects and warnings matter for all of them, not
+        # only for those with a recorded interaction
+        wanted = sorted(by_key)
         if args.limit:
             wanted = wanted[: args.limit]
         fetched = await _fetch_missing(wanted, folder, args.delay)
@@ -154,7 +191,7 @@ async def labels(args: argparse.Namespace) -> int:
     finally:
         await engine.dispose()
     print(
-        f"{len(wanted)} ingredients wanted, {fetched} fetched now, {len(documents)} labels with "
-        f"an interactions section, {len(chunks)} chunks"
+        f"{len(wanted)} ingredients wanted, {fetched} fetched now, "
+        f"{len(documents)} label sections, {len(chunks)} chunks"
     )
     return EXIT_OK
