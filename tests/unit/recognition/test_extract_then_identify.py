@@ -214,3 +214,49 @@ async def test_without_an_identifier_a_box_line_is_searched_up_to_its_strength()
 
     assert line.raw_text == "Panadol 500 mg film-coated tablets 24 tablets"
     assert line.name == "Panadol 500 mg"
+
+
+AMOXIL_125 = "AMOXIL POWDER FOR ORAL SUSPENSION 125MG-5ML"
+AMOXIL_LINE = "Amoxil 250mg/5ml susp 5ml tds x 5/7"
+
+
+async def test_a_registry_name_with_another_strength_than_the_one_written_is_not_kept() -> None:
+    # QA 2026-12-02: "Amoxil 250mg/5ml" was named as the 125 mg/5 ml suspension, marked confident
+    scan = ExtractThenIdentify(
+        Reader(f"Rx\n{AMOXIL_LINE}"),
+        Identifier(
+            [IdentifiedMedicine(AMOXIL_LINE, AMOXIL_125, None, "suspension")], search_for="Amoxil"
+        ),
+        Finder((AMOXIL_125, "AMOXIL POWDER FOR ORAL SUSPENSION FORTE 250MG-5ML")),
+    )
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert "125" not in line.name
+    assert line.name == "Amoxil 250mg/5ml"
+    assert "tds" not in line.raw_text  # never the written line, which holds the dose
+
+
+async def test_a_name_change_the_registry_did_not_return_keeps_only_the_written_name_part() -> None:
+    scan = ExtractThenIdentify(
+        Reader(f"Rx\n{AMOXIL_LINE}"),
+        Identifier([IdentifiedMedicine(AMOXIL_LINE, "Amoxicillin suspension", None, None)]),
+        Finder(),
+    )
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert line.name == "Amoxil 250mg/5ml"
+    assert "tds" not in line.raw_text
+
+
+async def test_the_plain_search_never_names_a_product_of_another_strength() -> None:
+    other = MatchCandidate("r1", None, AMOXIL_125, 0.95, strength_differs=True)
+
+    class OtherStrength:
+        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+            return [other]
+
+    scan = ExtractThenIdentify(Reader(f"Rx\n{AMOXIL_LINE}"), None, OtherStrength())
+
+    assert await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION) == []

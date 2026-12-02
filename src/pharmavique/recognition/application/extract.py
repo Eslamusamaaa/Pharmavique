@@ -6,7 +6,8 @@ answer is checked here, whatever the medicine:
 
 - a medicine whose source line is not in the extracted text is dropped (never added by the model);
 - a name the model changed is kept only when the registry search returned that name during the
-  run (a misread letter corrected by the registry), otherwise the name stays as it was read;
+  run (a misread letter corrected by the registry) and it carries no other strength than the one
+  written; otherwise the name stays as it was read, up to its strength;
 - a prescription line shows the name, strength and form only: never the written line, which can
   hold a dose (CLAUDE.md: no dosing).
 
@@ -30,6 +31,7 @@ from pharmavique.recognition.domain.scans import (
     ScanKind,
     appears_in,
     name_part,
+    other_strength,
     text_lines,
 )
 from pharmavique.shared_kernel.text import normalize_text
@@ -92,8 +94,14 @@ class ExtractThenIdentify:
         if not medicine.name.strip() or not appears_in(medicine.source_text, text):
             return None  # not on the image: the model added it
         name = medicine.name.strip()
-        if not appears_in(name, text) and not search.returned(name):
-            name = medicine.source_text.strip()  # a change the registry did not confirm
+        if search.returned(name) and not other_strength(name, medicine.source_text):
+            pass  # how the registry spells what was written
+        elif appears_in(name, text):
+            name = name_part(name)  # as written, up to its strength: never the dose after it
+        else:
+            # a change the registry did not confirm, or a product of another strength than the
+            # one written: the name as written
+            name = name_part(medicine.source_text)
         strength = _kept(medicine.strength, text)
         form = medicine.form.strip() if medicine.form and medicine.form.strip() else None
         raw = (
@@ -110,8 +118,8 @@ class ExtractThenIdentify:
             # prescription was "nothing read" when the identifier was busy, QA 2026-12-02)
             written = name_part(line)
             best = await self._finder.find(written, 1)
-            if not best or best[0].score < self._min_score:
-                continue
+            if not best or best[0].score < self._min_score or best[0].strength_differs:
+                continue  # never the name of a product of another strength than the one written
             if kind is ScanKind.PRESCRIPTION:
                 name = best[0].trade_name_en or best[0].trade_name_ar or written
                 lines.append(ExtractedLine(name, name, None, None))
