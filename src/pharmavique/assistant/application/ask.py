@@ -54,6 +54,7 @@ from pharmavique.assistant.domain.guardrails import (
     ungrounded_facts,
     without_earlier_turn_references,
     without_listed_sentences,
+    without_stock_claims,
     without_unconsulted_sources,
     without_ungrounded_sentences,
 )
@@ -254,6 +255,18 @@ class AskAssistant:
                 )
             text = cleaned
             base = replace(base, text=cleaned)
+        # no source records stock at a pharmacy (prompt rule 8)
+        in_stock = without_stock_claims(text)
+        if in_stock is None:
+            return (
+                replace(
+                    base, text=UNSUPPORTED_REPLY, refused=True, general=False, outcome="unsupported"
+                ),
+                [],
+            )
+        if in_stock != text:
+            text = in_stock
+            base = replace(base, text=in_stock)
         # a source named but never consulted in this turn: removed without a model, so it goes
         # even when the claim check below cannot run (free plans busy)
         consulted = without_unconsulted_sources(text, run.tools_used)

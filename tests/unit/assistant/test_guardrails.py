@@ -5,6 +5,7 @@ import pytest
 from pharmavique.assistant.domain.guardrails import (
     looks_like_injection,
     ungrounded_facts,
+    without_stock_claims,
     without_unconsulted_sources,
 )
 
@@ -148,6 +149,7 @@ DDINTER_CLAIM = (
     "لكن الحساسية هي المانع الأساسي هنا."
 )
 KEPT = "أوجمنتين يحتوي على أموكسيسيلين وكلافولانيك أسيد حسب سجل الهيئة [1]."
+ASK_FIRST = "اسأل الصيدلي قبل الاستعمال."
 
 
 def test_a_sentence_naming_a_source_this_turn_never_consulted_is_removed() -> None:
@@ -179,3 +181,38 @@ def test_a_medicine_word_is_not_a_source_name() -> None:
     answer = f"{KEPT} Ask the pharmacist before taking any medicine with it."
 
     assert without_unconsulted_sources(answer, ("search_drugs",)) == answer
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "- الحالة: مسوّق ومتاح في الصيدليات [1]",
+        "وهو متوفر في الصيدليات بدون وصفة.",
+        "It is available in pharmacies across Saudi Arabia [1].",
+        "Panadol is in stock at most pharmacies.",
+    ],
+)
+def test_a_claim_about_pharmacy_stock_is_removed(claim: str) -> None:
+    # QA 2026-12-02: the registry's "marketed" status was written as "available in pharmacies"
+    answer = "\n".join((KEPT, claim, ASK_FIRST))
+
+    kept = without_stock_claims(answer)
+
+    assert kept is not None
+    assert "صيدليات" not in kept.replace("الصيدلي قبل", "")
+    assert "pharmacies" not in kept
+    assert KEPT in kept
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "اسأل الصيدلي إذا كان متوفر عنده.",
+        "SFDA's shortage list does not list it [1].",
+        "Ask your pharmacist whether it is available.",
+    ],
+)
+def test_asking_the_pharmacist_about_stock_is_not_a_stock_claim(sentence: str) -> None:
+    answer = f"{KEPT} {sentence}"
+
+    assert without_stock_claims(answer) == answer

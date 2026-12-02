@@ -200,6 +200,24 @@ def without_unconsulted_sources(answer: str, tools_used: Sequence[str]) -> str |
     return without_listed_sentences(answer, flagged) if flagged else answer
 
 
+# A sentence saying a product is in stock at pharmacies (in the search form). No source records
+# stock (prompt rule 8): the registry's "marketed" status was written as "available in pharmacies"
+# (QA 2026-12-02). Asking the pharmacist whether it is available is not such a claim.
+_STOCK_CLAIM = re.compile(
+    r"(متاح|متاحه|متوفر|متوفره|موجود|موجوده)\s+(في|بال|بكل|بكل ال)\s*(ال)?صيدليات"
+    r"|\b(available|sold|stocked)\s+(in|at)\s+(most\s+|all\s+|the\s+)?pharmacies\b"
+    r"|\bin stock\b"
+)
+
+
+def without_stock_claims(answer: str) -> str | None:
+    """The answer without the sentences that say a product is in stock at pharmacies, plus a short
+    note; None when what is left is too short to stand as an answer."""
+    pieces = _SENTENCE_ENDS.split(answer)
+    flagged = [piece for piece in pieces if _STOCK_CLAIM.search(normalize_text(piece))]
+    return without_listed_sentences(answer, flagged) if flagged else answer
+
+
 # A line left with only citation marks ("[2]") once the sentence they belonged to was removed.
 _ONLY_CITATIONS = re.compile(r"\s*(?:[-*•]\s*)?(?:\[\d+\]\s*)+")
 

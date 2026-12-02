@@ -501,3 +501,15 @@ def test_text_without_use_claims_is_unchanged() -> None:
     text = "السعر المسجل 5.8 ريال سعودي (افتراضي) [1]."
 
     assert without_unsupported_use_claims(text) == text
+
+
+async def test_a_claim_that_a_product_is_in_pharmacies_is_not_shown() -> None:
+    # QA 2026-12-02: the registry's "marketed" status came out as "available in pharmacies"
+    runner = FakeRunner(
+        "أموكسيل فورت مسجل كمسحوق لتحضير مستعلق للفم [1].\n- الحالة: مسوّق ومتاح في الصيدليات [1]"
+    )
+
+    answer = await AskAssistant(runner).ask("اموكسسلين شراب للاطفال موجود؟", Level.PATIENT, None)
+
+    assert "متاح في الصيدليات" not in answer.text
+    assert "مسحوق لتحضير مستعلق" in answer.text
