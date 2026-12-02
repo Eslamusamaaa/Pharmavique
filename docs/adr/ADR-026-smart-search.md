@@ -130,3 +130,6 @@ six tool calls and the claim check), against 6.5 seconds when it skipped the loo
   model's name picks were all dropped ("nexuim", "panadool" fell back to the quick results after
   40 to 50 seconds) and every name it searched was reported as not in the registry ("بروفن" for
   BRUFEN). It now reads the similarity, as the quick search route does.
+- When the model failed, the app showed the quick results (look-alikes such as "Mextine" for
+  "مكمل حديد") as if they were the answer. The route now says `busy: true` then, and the app tells
+  the person the smart search is busy, that these are only the closest names, and to try again.
