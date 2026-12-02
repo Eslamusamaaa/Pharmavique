@@ -11,6 +11,7 @@ from pharmavique.recognition.domain.scans import (
     MatchCandidate,
     ScanKind,
     assess,
+    other_strength,
 )
 
 
@@ -194,3 +195,32 @@ def test_a_candidate_found_only_by_its_ingredient_never_makes_a_line_confident()
 
     assert assess((ingredient,), 0.9) is LineConfidence.UNCERTAIN
     assert assess((ingredient, name), 0.9) is LineConfidence.CONFIDENT
+
+
+def test_a_candidate_of_another_strength_than_the_one_written_never_makes_a_line_confident() -> (
+    None
+):
+    other = MatchCandidate("r1", None, "AMOXIL ... 125MG-5ML", 1.0, strength_differs=True)
+    written = MatchCandidate("r2", None, "AMOXIL ... FORTE 250MG-5ML", 0.95)
+
+    assert assess((other,), 0.9) is LineConfidence.UNCERTAIN
+    assert assess((other, written), 0.9) is LineConfidence.CONFIDENT
+
+
+@pytest.mark.parametrize(
+    ("name", "written", "differs"),
+    [
+        ("AMOXIL ... 125MG-5ML", "Amoxil 250mg/5ml", True),  # the volume is shared, not the dose
+        ("AMOXIL ... FORTE 250MG-5ML", "Amoxil 250mg/5ml", False),
+        ("AUGMENTIN 1 G TAB", "Augmentin 1000 mg", False),
+        ("AUGMENTIN 1 G TAB", "أوجمنتين ١غم", False),
+        ("AUGMENTIN 625 MG TAB", "أوجمنتين ١ غرام", True),  # noqa: RUF001
+        ("PANADOL 500 MG TAB", "بانادول ٥٠٠ ملغ", False),  # noqa: RUF001
+        ("PANADOL EXTRA TAB", "Panadol 500 mg", False),  # no strength in the name: nothing to say
+        ("PANADOL 500 MG TAB", "Panadol", False),
+    ],
+)
+def test_another_strength_is_told_apart_from_the_same_one_written_another_way(
+    name: str, written: str, differs: bool
+) -> None:
+    assert other_strength(name, written) is differs

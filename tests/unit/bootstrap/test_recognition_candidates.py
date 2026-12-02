@@ -1,7 +1,8 @@
 """Scan candidates: among products of one brand the strength and form read decide the order."""
 
 from collections.abc import Sequence
-from typing import Any, cast
+from dataclasses import replace
+from typing import Any, ClassVar, cast
 
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.catalog.contracts.queries import ProductCard
@@ -98,3 +99,50 @@ async def test_a_line_that_names_only_the_ingredient_marks_its_candidates() -> N
     assert all(candidate.by_ingredient for candidate in by_ingredient)
     assert not any(candidate.by_ingredient for candidate in by_name)
     assert not any(candidate.by_ingredient for candidate in misread)
+
+
+class AmoxilSearch:
+    """The plain name scores best on the 125 mg suspension; FORTE has a word that was not read."""
+
+    async def search(self, query: Any) -> SearchResult:
+        scores = {"125": 1.0, "250": 0.79}
+        return SearchResult(
+            tuple(
+                SearchMatch(Market.SA, n, s, False, (MatchReason("fuzzy_core", 1, s),))
+                for n, s in scores.items()
+            )
+        )
+
+
+class AmoxilCatalog:
+    NAMES: ClassVar[dict[str, str]] = {
+        "125": "AMOXIL POWDER FOR ORAL SUSPENSION 125MG-5ML",
+        "250": "AMOXIL POWDER FOR ORAL SUSPENSION FORTE 250MG-5ML",
+    }
+
+    async def get_cards(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> tuple[ProductCard, ...]:
+        return tuple(
+            replace(card("1"), register_number=n, trade_name_en=self.NAMES[n])
+            for n in register_numbers
+        )
+
+
+async def test_the_strength_written_outweighs_a_better_name_and_a_shared_volume() -> None:
+    # QA 2026-12-02: "Amoxil 250mg/5ml" gave the 125 mg/5 ml suspension first and confident: the
+    # 5 ml both carry counted as the strength read
+    finder = SearchCandidateFinder(AmoxilSearch(), cast(Any, AmoxilCatalog()))
+
+    found = await finder.find("Amoxil 250mg/5ml", 2)
+
+    assert [c.register_number for c in found] == ["250", "125"]
+    assert [c.strength_differs for c in found] == [False, True]
+
+
+async def test_a_line_without_a_strength_conflicts_with_no_product() -> None:
+    finder = SearchCandidateFinder(AmoxilSearch(), cast(Any, AmoxilCatalog()))
+
+    found = await finder.find("Amoxil suspension", 2)
+
+    assert not any(c.strength_differs for c in found)

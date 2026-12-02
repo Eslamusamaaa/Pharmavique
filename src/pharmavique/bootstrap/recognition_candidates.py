@@ -4,7 +4,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
-from pharmavique.recognition.domain.scans import MatchCandidate
+from pharmavique.recognition.domain.scans import MatchCandidate, other_strength
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import brand_words
@@ -32,6 +32,8 @@ def _amounts(text: str) -> set[Decimal]:
             value = Decimal(number.replace(",", "."))
         except InvalidOperation:
             continue
+        if unit.lower() == "ml":
+            continue  # a volume: two suspensions "per 5 ml" share it whatever their strength
         found.add((value * _TO_MG.get(unit.lower(), Decimal(1))).normalize())
     return found
 
@@ -41,14 +43,20 @@ def _form(text: str) -> str | None:
     return next((name for name, spelled in _FORMS if words & set(spelled)), None)
 
 
+def _name(card: ProductCard) -> str:
+    return f"{card.trade_name_en or ''} {card.trade_name_ar or ''}"
+
+
 def _fit(query: str, card: ProductCard) -> float:
     """How well the strength and form read fit a product: a strength in its name that was read
     counts most, a strength in its name that was not read counts against it."""
-    name = f"{card.trade_name_en or ''} {card.trade_name_ar or ''}"
+    name = _name(card)
     read, ours = _amounts(query), _amounts(name)
     fit = 0.0
     if read and ours:
-        fit += 0.1 if read & ours else -0.1
+        # another strength outweighs a plainer name: "Amoxil 250mg/5ml" scored 1.0 on the 125 mg
+        # suspension's name and 0.79 on "AMOXIL ... FORTE 250MG-5ML"
+        fit += 0.1 if read & ours else -0.25
     wanted, theirs = _form(query), _form(f"{name} {card.dosage_form_en or ''}")
     if wanted and theirs:
         fit += 0.08 if wanted == theirs else -0.08
@@ -95,6 +103,7 @@ class SearchCandidateFinder:
                 card.trade_name_en,
                 score,
                 by_ingredient=_by_ingredient(query, card),
+                strength_differs=other_strength(_name(card), query),
             )
             for _, _, card, score in ranked[:limit]
         ]

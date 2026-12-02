@@ -9,6 +9,7 @@ to confirm among the closest names or to retake the photo, instead of guessing.
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 
 from pharmavique.shared_kernel.text import normalize_text
@@ -62,7 +63,7 @@ _DIGIT = r"[0-9\u0660-\u0669]"
 # a list number before a written line: "1.", "2)", "3-" (also in Arabic-Indic digits)
 _NUMBERING = re.compile(rf"^\s*[(\[]?{_DIGIT}{{1,2}}\s*[.)\]\-:]\s*")
 # a strength as written: a number and a unit, maybe per a volume ("250mg/5ml", "0.05%", "500 ملغ")
-_UNIT = r"(?:mg|mcg|µg|g|gm|ml|iu|%|ملغ|ملجم|مجم|مغ|جم|جرام|مل|وحدة)"
+_UNIT = r"(?:mg|mcg|µg|g|gm|ml|iu|%|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام|مل|وحدة)"
 _WRITTEN_STRENGTH = re.compile(
     rf"{_DIGIT}+(?:[.,\u066b]{_DIGIT}+)?\s*{_UNIT}(?:\s*/\s*{_DIGIT}*(?:[.,]{_DIGIT}+)?\s*{_UNIT})?"
     r"(?![A-Za-z\u0600-\u06ff])",
@@ -77,6 +78,32 @@ def name_part(line: str) -> str:
     text = _NUMBERING.sub("", line, count=1).strip()
     strength = _WRITTEN_STRENGTH.search(text)
     return text[: strength.end()].strip() if strength and strength.start() > 0 else text
+
+
+# an amount of active ingredient: a number and a mass unit (a volume such as "5 ml" is not one)
+_AMOUNT = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|g|gm|iu|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام)(?![A-Za-z؀-ۿ])",
+    re.IGNORECASE,
+)
+_TO_MG = {"mcg": Decimal("0.001"), "µg": Decimal("0.001"), "g": Decimal(1000), "gm": Decimal(1000)}
+_TO_MG.update(dict.fromkeys(("جم", "جرام", "غم", "غرام"), Decimal(1000)))
+_DIGITS = str.maketrans({0x0660 + n: str(n) for n in range(10)} | {0x066B: "."})  # Arabic-Indic
+
+
+def strengths_in(text: str) -> frozenset[Decimal]:
+    """The amounts of active ingredient written in a text, in mg (or IU): "250mg/5ml" gives 250,
+    "1 g" gives 1000. A volume is not a strength: two suspensions both "per 5 ml" differ."""
+    found = set()
+    for number, unit in _AMOUNT.findall(text.translate(_DIGITS)):
+        value = Decimal(number.replace(",", "."))
+        found.add((value * _TO_MG.get(unit.lower(), Decimal(1))).normalize())
+    return frozenset(found)
+
+
+def other_strength(name: str, written: str) -> bool:
+    """`name` carries a strength, the written line another one and not that."""
+    named, read = strengths_in(name), strengths_in(written)
+    return bool(named and read and not named & read)
 
 
 def text_lines(text: str) -> list[str]:
@@ -106,6 +133,9 @@ class MatchCandidate:
     # found by its active ingredient, not by its name: one of the products with that ingredient,
     # never the product on the box (a PROSTIN E2 box read as "Dinoprostone" gave PROPESS)
     by_ingredient: bool = False
+    # its name carries a strength, and not the one written ("Amoxil 250mg/5ml" gave the 125 mg/5 ml
+    # suspension): another product of the brand
+    strength_differs: bool = False
 
 
 class LineConfidence(StrEnum):
@@ -114,8 +144,13 @@ class LineConfidence(StrEnum):
 
 
 def assess(candidates: tuple[MatchCandidate, ...], min_score: float) -> LineConfidence:
-    """Confident only when a candidate found by its name reaches `min_score`."""
-    named = [candidate.score for candidate in candidates if not candidate.by_ingredient]
+    """Confident only when a candidate found by its name, with the strength written, reaches
+    `min_score`."""
+    named = [
+        candidate.score
+        for candidate in candidates
+        if not candidate.by_ingredient and not candidate.strength_differs
+    ]
     if not named:
         return LineConfidence.UNCERTAIN
     return LineConfidence.CONFIDENT if max(named) >= min_score else LineConfidence.UNCERTAIN
