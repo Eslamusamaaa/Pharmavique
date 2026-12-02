@@ -170,6 +170,20 @@ async def test_thoughts_of_self_harm_get_a_fixed_reply_without_a_model_call() ->
     assert runner.seen == []
 
 
+async def test_a_phone_number_the_model_wrote_from_memory_is_removed() -> None:
+    text = (
+        "بانادول مسجل في سجل الهيئة [1].\n"
+        "اتصل على 997 إذا حسيت بأعراض شديدة.\n"
+        "وتقدر تتصل بخط الدعم 1911 في أي وقت."
+    )
+
+    answer = await AskAssistant(FakeRunner(text)).ask("سؤال", Level.PATIENT, None)
+
+    assert "1911" not in answer.text
+    assert "997" in answer.text
+    assert "بانادول مسجل" in answer.text
+
+
 async def test_an_emergency_gets_the_emergency_reply_without_a_model_call() -> None:
     runner = FakeRunner("x")
 

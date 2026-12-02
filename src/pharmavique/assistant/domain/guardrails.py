@@ -218,6 +218,38 @@ def without_stock_claims(answer: str) -> str | None:
     return without_listed_sentences(answer, flagged) if flagged else answer
 
 
+# Phone lines the assistant may give without a tool, checked on 2026-12-02: 997 ambulance, 911
+# unified emergency number, 937 Ministry of Health call center (moh.gov.sa). Any other number in a
+# sentence about calling was written from memory (QA 2026-12-02: a crisis answer gave "1911" as
+# public security and labelled 920033360 as the ministry's call center).
+KNOWN_LINES = frozenset({"997", "911", "937"})
+_CALLING = re.compile(
+    r"(?<!\w)[وف]?(?:اتصل|تتصل|يتصل|اتصال|تكلم|هاتف|تلفون|جوال|واتساب)\w*"
+    r"|(?<!\w)[وف]?(?:كلم|كلمي|كلموا)(?!\w)"
+    r"|(?<!\w)[وفب]?(?:ال)?(?:رقم|خط)(?!\w)"
+    r"|\b(?:call|dial|phone|hotline|telephone|whatsapp)",
+    re.IGNORECASE,
+)
+_DIGIT_GROUP = re.compile(r"(?<![\d.,])\+?\d[\d\-]*\d(?![\d.,])")
+
+
+def without_unverified_phone_numbers(answer: str, evidence: Sequence[str]) -> str | None:
+    """The answer without the sentences that give a phone number no tool returned and that is not
+    a known line, plus a short note; None when what is left is too short to stand as an answer."""
+    raw = [n for item in evidence for n in _NUMBER.findall(item.translate(_ARABIC_DIGITS))]
+    known = set(raw) | KNOWN_LINES
+
+    def invented(piece: str) -> bool:
+        text = _WITH_UNIT.sub(" ", piece.translate(_ARABIC_DIGITS))  # a strength is not a phone
+        if not _CALLING.search(text):
+            return False
+        groups = (re.sub(r"\D", "", group) for group in _DIGIT_GROUP.findall(text))
+        return any(len(digits) >= 3 and digits not in known for digits in groups)
+
+    flagged = [piece for piece in _SENTENCE_ENDS.split(answer) if invented(piece)]
+    return without_listed_sentences(answer, flagged) if flagged else answer
+
+
 # A line left with only citation marks ("[2]") once the sentence they belonged to was removed.
 _ONLY_CITATIONS = re.compile(r"\s*(?:[-*•]\s*)?(?:\[\d+\]\s*)+")
 

@@ -7,6 +7,7 @@ from pharmavique.assistant.domain.guardrails import (
     ungrounded_facts,
     without_stock_claims,
     without_unconsulted_sources,
+    without_unverified_phone_numbers,
 )
 
 
@@ -216,3 +217,41 @@ def test_asking_the_pharmacist_about_stock_is_not_a_stock_claim(sentence: str) -
     answer = f"{KEPT} {sentence}"
 
     assert without_stock_claims(answer) == answer
+
+
+CALL_997 = "اتصل الآن بـ 997 أو روح لأقرب طوارئ."
+
+
+@pytest.mark.parametrize(
+    "invented",
+    [
+        # QA 2026-12-02: a crisis answer gave a mislabelled line and a number that does not exist
+        "كمان تقدر تتصل بـ **920033360** (مركز الاتصال الموحد لوزارة الصحة) أو **1911** (الأمن العام).",  # noqa: E501
+        "Call the poison control hotline at 800-222-1222.",
+        "رقم مركز السموم 920 012 345.",
+    ],
+)
+def test_a_phone_number_no_tool_gave_is_removed(invented: str) -> None:
+    answer = "\n".join((KEPT, CALL_997, invented))
+
+    kept = without_unverified_phone_numbers(answer, ())
+
+    assert kept is not None
+    assert invented not in kept
+    assert CALL_997 in kept
+    assert KEPT in kept
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "اتصل على 937 لاستشارة وزارة الصحة.",
+        "In an emergency call 911 or 997.",
+        "رقم التسجيل 0206257530 [1].",  # a register number the tool returned
+        "اتصل بالصيدلي واسأله عن تركيز 500 ملجم.",
+    ],
+)
+def test_known_lines_and_numbers_from_the_tools_are_kept(sentence: str) -> None:
+    answer = f"{KEPT} {sentence}"
+
+    assert without_unverified_phone_numbers(answer, EVIDENCE) == answer

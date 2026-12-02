@@ -60,6 +60,7 @@ from pharmavique.assistant.domain.guardrails import (
     without_stock_claims,
     without_unconsulted_sources,
     without_ungrounded_sentences,
+    without_unverified_phone_numbers,
 )
 from pharmavique.assistant.domain.triage import (
     RED_FLAG_REPLY,
@@ -282,6 +283,20 @@ class AskAssistant:
         if consulted != text:
             text = consulted
             base = replace(base, text=consulted)
+        # Numbers from the tools, the question and earlier turns count as known.
+        known = (*run.evidence, question, *(turn.text for turn in history))
+        # a phone number written from memory (QA 2026-12-02: invented crisis lines)
+        lines = without_unverified_phone_numbers(text, known)
+        if lines is None:
+            return (
+                replace(
+                    base, text=UNSUPPORTED_REPLY, refused=True, general=False, outcome="unsupported"
+                ),
+                [],
+            )
+        if lines != text:
+            text = lines
+            base = replace(base, text=lines)
         about_a_medicine = triage is not None and triage.intent in _CHECKED_INTENTS
         if _has_free_text(run) or about_a_medicine:
             # what a medicine is for, how it works, whether it suits someone or what it interacts
@@ -308,9 +323,8 @@ class AskAssistant:
             if unsupported is not None and unsupported != text:
                 text = unsupported
                 base = replace(base, text=unsupported)
-        # Numbers from earlier answers in this conversation count as known, so a follow-up
+        # Numbers from earlier answers in this conversation count as known (above), so a follow-up
         # that repeats them is not withheld.
-        known = (*run.evidence, question, *(turn.text for turn in history))
         missing = ungrounded_facts(text, known)
         if missing:
             # Only the sentences with a number no tool returned go; the rest of a good answer
