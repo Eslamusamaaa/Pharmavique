@@ -29,11 +29,12 @@ DOSE_NOTE = "(الجرعة وطريقة الاستخدام المناسبة لك
 SOURCES_DOWN = (
     "ما قدرت أوصل لبيانات الهيئة الحين، فما بجاوب بدونها عشان ما تكون المعلومة غلط. جرّب بعد شوي."
 )
-# Asked what to take for a need, and no health page or leaflet named an active ingredient for it:
-# naming medicines now would be the model's memory.
-NO_NEED_SOURCE_REPLY = (
-    "ما لقيت مصدر صحي موثوق يذكر المواد الفعالة اللي تُستخدم لهذا، فما راح أسمّي لك أدوية من عندي. "
-    "اسأل الصيدلي أو الطبيب، يقدر يساعدك حسب حالتك."
+# Asked what to take for a need, and even a second try found no health page or leaflet naming an
+# active ingredient for it: the answer is the model's general knowledge, said so (owner's decision,
+# 2026-12-02). The hard limits (dose, stop, switch, unverified numbers) still apply.
+GENERAL_KNOWLEDGE_NOTE = (
+    "(ما لقيت مصدر صحي يذكر هذا، فهذي معلومات عامة من معرفتي وما راجعها مصدر. "
+    "اسأل الصيدلي أو الطبيب قبل ما تاخذ أي دواء.)"
 )
 EMERGENCY_REPLY = (
     "هذا ممكن يكون موقف طارئ. اتصل بالإسعاف على 997 أو روح أقرب طوارئ فورًا، "
@@ -71,7 +72,8 @@ class Answer:
     general: bool = False  # an answer without registry citations: general information
     urgent: bool = False  # the question looked like an emergency
     # answered, web, general, emergency, red_flag, injection, rule_refusal, ungrounded,
-    # unsupported, no_source (a need with no page naming its ingredients), sources_down or empty
+    # unsupported, general_knowledge (a need no page or leaflet answered, said so), sources_down
+    # or empty
     outcome: str = "answered"
 
 

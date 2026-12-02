@@ -33,7 +33,7 @@ from pharmavique.assistant.application.ports import (
 )
 from pharmavique.assistant.domain.answers import (
     EMERGENCY_REPLY,
-    NO_NEED_SOURCE_REPLY,
+    GENERAL_KNOWLEDGE_NOTE,
     NOT_IN_SOURCES,
     RULE_REFUSAL,
     SOURCES_DOWN,
@@ -74,8 +74,11 @@ SOURCE_FIRST = (
     "call web_search (or search_documents) with short English topic words, for example "
     "'medicines used for <the need>', then search_drugs each active ingredient those results "
     "name. Say what an ingredient is used for only with that result's [n]. If no result names "
-    "one, say that our sources do not name one and name no medicine."
+    "one, answer from general medical knowledge and say plainly that it is general information "
+    "without a source; still never a dose."
 )
+# Outcomes that are an answer (the triage's closing notes are added to them).
+ANSWERED = ("answered", "web", "general", "general_knowledge")
 
 
 def _has_free_text(run: AgentRun) -> bool:
@@ -127,7 +130,7 @@ class AskAssistant:
             answer, run, missing = await self._answer(
                 question, level, register_number, spoken, turns, triage
             )
-            if triage is not None and answer.outcome in ("answered", "web", "general"):
+            if triage is not None and answer.outcome in ANSWERED:
                 answer = replace(answer, text=finish(triage, answer.text))
         except Exception:
             self._record("error", level, spoken, run, started, len(question), 0)
@@ -170,6 +173,7 @@ class AskAssistant:
             question, level, register_number, spoken=spoken, history=history, guidance=guidance
         )
         need = triage is not None and triage.intent is Intent.SYMPTOM_TREATMENT
+        knowledge = False
         if need and not _has_free_text(run):
             run = await self._runner.run(
                 question,
@@ -179,19 +183,32 @@ class AskAssistant:
                 history=history,
                 guidance=f"{guidance}\n\n{SOURCE_FIRST}".strip(),
             )
-            if not _has_free_text(run):
-                return (
-                    Answer(
-                        NO_NEED_SOURCE_REPLY,
-                        (),
-                        level,
-                        grounded=False,
-                        tools_used=run.tools_used,
-                        outcome="no_source",
-                    ),
-                    run,
-                    [],
-                )
+            # still no page or leaflet: general knowledge, said so (owner's decision, 2026-12-02)
+            knowledge = not _has_free_text(run)
+        answer, missing = await self._guarded(
+            question, level, history, triage, run, knowledge=knowledge
+        )
+        if knowledge and answer.outcome in ANSWERED:
+            answer = replace(
+                answer,
+                text=f"{answer.text}\n\n{GENERAL_KNOWLEDGE_NOTE}",
+                general=True,
+                outcome="general_knowledge",
+            )
+        return answer, run, missing
+
+    async def _guarded(
+        self,
+        question: str,
+        level: Level,
+        history: tuple[Turn, ...],
+        triage: Triage | None,
+        run: AgentRun,
+        *,
+        knowledge: bool = False,
+    ) -> tuple[Answer, list[str]]:
+        """The model's text through every check after the model. `knowledge`: the answer is
+        general knowledge by the owner's decision, so its use sentences are kept (labelled)."""
         text = tidy_numbers(run.text.strip())  # "31. 65 ريال" is 31.65, shown and checked as one
         if not history:
             # a new conversation has no earlier turn: a sentence about one is invented
@@ -212,11 +229,10 @@ class AskAssistant:
             # from the model's memory, which is how drugs get misidentified.
             return (
                 replace(base, text=SOURCES_DOWN, general=False, outcome="sources_down"),
-                run,
                 [],
             )
         if not text:
-            return replace(base, text=NOT_IN_SOURCES, general=False, outcome="empty"), run, []
+            return replace(base, text=NOT_IN_SOURCES, general=False, outcome="empty"), []
         if breaks_rules(text):
             # Remove only the sentences that give a dose or say to stop or switch; keep the rest.
             cleaned = without_rule_breaking_sentences(text)
@@ -229,7 +245,6 @@ class AskAssistant:
                         general=False,
                         outcome="rule_refusal",
                     ),
-                    run,
                     [],
                 )
             text = cleaned
@@ -248,13 +263,12 @@ class AskAssistant:
                         general=False,
                         outcome="unsupported",
                     ),
-                    run,
                     [],
                 )
             if checked != text:
                 text = checked
                 base = replace(base, text=checked)
-        if not any(c.kind in FREE_TEXT for c in run.citations):
+        if not knowledge and not _has_free_text(run):
             # nothing retrieved says what a medicine is for: a "used for" sentence is memory
             unsupported = without_unsupported_use_claims(text)
             if unsupported is not None and unsupported != text:
@@ -277,11 +291,10 @@ class AskAssistant:
                         general=False,
                         outcome="ungrounded",
                     ),
-                    run,
                     missing,
                 )
-            return replace(base, text=kept), run, missing
-        return base, run, []
+            return replace(base, text=kept), missing
+        return base, []
 
     async def _supported_only(self, text: str, evidence: Sequence[str]) -> str | None:
         """`text` without the sentences no source supports (None: too little left). A check that

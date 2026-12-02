@@ -1,6 +1,7 @@
 """What a medicine is for is not in the registry. When someone asks what to take for a need, the
 active ingredients must come from a health page or a leaflet, cited; then the registry products with
-them. Without such a source the assistant names no medicine from memory. When someone asks what a
+them. Only when a second try still finds no such source does the assistant answer from general
+knowledge, saying so (owner's decision, 2026-12-02). When someone asks what a
 medicine is for and only the registry was read, every sentence the registry does not support goes.
 
 Generic: the fakes use invented medicines, and nothing here knows a condition.
@@ -10,7 +11,7 @@ from collections.abc import Sequence
 
 from pharmavique.assistant.application.ask import SOURCE_FIRST, AskAssistant
 from pharmavique.assistant.application.ports import AgentRun
-from pharmavique.assistant.domain.answers import NO_NEED_SOURCE_REPLY, Citation, Level
+from pharmavique.assistant.domain.answers import GENERAL_KNOWLEDGE_NOTE, Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 
 WEB = Citation("web:1", "page", "https://health.example.gov/a", "web", None)
@@ -72,14 +73,25 @@ async def test_a_need_answered_from_memory_is_asked_again_for_a_source() -> None
     assert "reduces stomach acid" not in answer.text
 
 
-async def test_a_need_with_no_source_after_the_second_try_names_no_medicine() -> None:
+async def test_with_no_source_after_the_second_try_it_answers_from_general_knowledge() -> None:
     runner = Runner(run(FROM_MEMORY, REG), run(FROM_MEMORY, REG))
 
     answer = await AskAssistant(runner, checker=Checker([])).ask(NEED, Level.PATIENT, None)
 
-    assert answer.text == NO_NEED_SOURCE_REPLY
-    assert answer.outcome == "no_source"
-    assert answer.citations == ()
+    # the use sentence stays, labelled as general knowledge without a source
+    assert "Zorvastatin reduces stomach acid." in answer.text
+    assert GENERAL_KNOWLEDGE_NOTE in answer.text
+    assert answer.outcome == "general_knowledge"
+    assert answer.general
+
+
+async def test_general_knowledge_still_never_gives_a_dose() -> None:
+    dose = f"{FROM_MEMORY} خذ حبتين كل ٨ ساعات."
+    runner = Runner(run(dose, REG), run(dose, REG))
+
+    answer = await AskAssistant(runner, checker=Checker([])).ask(NEED, Level.PATIENT, None)
+
+    assert "حبتين" not in answer.text
 
 
 async def test_a_need_answered_from_a_page_or_a_leaflet_runs_once() -> None:
