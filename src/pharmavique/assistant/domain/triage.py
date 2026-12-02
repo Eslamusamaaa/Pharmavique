@@ -157,6 +157,13 @@ _DRUG_SAFETY = _rx(
     r"\b(risks?|dangers?) of\b|\bis it (safe|dangerous)\b",
     r"(مخاطر|اضرار|خطوره)\b",
 )
+# "can I take X?" or "I'm allergic to X": whether a medicine suits the person asking. Looked at
+# after the treatment request, so "what can I take for my allergy" stays a treatment question.
+_SUITS_ME = _rx(
+    r"\b(ينفع|يصلح|اقدر|بقدر|ممكن|مسموح|يجوز)\s+(اخد|اخذ|ناخد|ناخذ|استعمل|استخدم|اشرب)\b",
+    r"حساسيه\s+((من|ضد|على|عل)\b|لل?\S)",
+    r"\bcan i (take|use|have)\b|\bis it (ok|okay|fine) (to|if i) (take|use)\b|\ballerg(ic|y) to\b",
+)
 _SYMPTOMS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("headache", _rx(r"صداع|شقيقه|وجع (في )?(الراس|راسي|دماغي)|headache|migraine")),
     ("stomach", _rx(r"مغص|معدتي|بطني|حموضه|stomach|abdominal|heartburn")),
@@ -281,6 +288,8 @@ def _intent(text: str, symptoms: tuple[str, ...]) -> Intent:
         return Intent.DRUG_SAFETY
     if _TREATMENT_REQUEST.search(text) and (symptoms or not _DRUG_INFO.search(text)):
         return Intent.SYMPTOM_TREATMENT
+    if _SUITS_ME.search(text):
+        return Intent.DRUG_SAFETY
     if _DRUG_INFO.search(text):
         return Intent.DRUG_INFO
     return Intent.OTHER

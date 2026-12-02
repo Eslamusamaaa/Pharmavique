@@ -144,3 +144,32 @@ def test_every_intent_but_red_flags_gives_the_model_guidance() -> None:
     assert "check_interactions" in classify("Can I take Panadol with Sumatriptan?").guidance
     assert "contraindications" in classify("Is this safe in heart disease?").guidance
     assert "Egyptian" in classify("عندي صداع آخد ايه").guidance
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "هل ينفع آخذ اوقمنتين؟",
+        "عندي حساسية من البنسلين هل اقدر اخذ اوقمنتين؟",
+        "عندي حساسيه للبنسلين، اوقمنتين؟",
+        "Can I take Augmentin?",
+        "I'm allergic to penicillin, is Augmentin ok?",
+    ],
+)
+def test_whether_a_medicine_suits_the_person_asking_is_a_safety_question(question: str) -> None:
+    # QA 2026-12-02: these were "other", so the answer skipped the claim check and the model
+    # suggested other antibiotic families from memory
+    assert classify(question).intent is Intent.DRUG_SAFETY
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["عندي حساسية من الغبار ايش آخذ؟", "I'm allergic to pollen, what can I take?"],
+)
+def test_asking_what_to_take_for_an_allergy_stays_a_treatment_request(question: str) -> None:
+    assert classify(question).intent is Intent.SYMPTOM_TREATMENT
+
+
+def test_a_follow_up_about_another_medicine_keeps_the_safety_question() -> None:
+    earlier = ("عندي حساسية من البنسلين. ايش هو كونكور؟", "هل ينفع آخذ اوقمنتين؟")
+    assert classify("طيب وايش عن اموكسيل؟", earlier).intent is Intent.DRUG_SAFETY
