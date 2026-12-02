@@ -227,6 +227,14 @@ async def test_an_emergency_gets_the_emergency_reply_without_a_model_call() -> N
         "وقّف البخاخ يومين.",
         "بطّل المرهم.",
         "Stop the drops right away.",
+        # QA 2026-12-02: the model spoke to a woman ("أوقفي") and to several people ("أوقفوا")
+        "أوقفي القطرة فورًا.",
+        "وقفي الحبوب لو حسيتي بدوخة.",
+        "أوقفوا الدواء يومين.",
+        "خذي قرصين مع الأكل.",
+        "اشربي ملعقة من الشراب.",
+        "تقدرين تاخذين بنادول للصداع.",
+        "استبدليه ببانادول.",
     ],
 )
 def test_dosing_stop_and_switch_instructions_break_the_rules(text: str) -> None:
@@ -257,6 +265,10 @@ def test_dosing_stop_and_switch_instructions_break_the_rules(text: str) -> None:
         "تتوقف القطرة عن العمل بعد فتحها بشهر.",
         "موقف الدواء من الحمل غير معروف.",
         "The drops stop working after 28 days once opened.",
+        # the same guidance spoken to a woman: the doctor or pharmacist is asked in the sentence
+        "إذا حسّيت بأي تحسس أو تهيج زايد، أوقفي القطرة وراجعي الصيدلي أو الطبيب.",
+        "تقدرين تاخذين بنادول بعد ما تسألين الصيدلي.",
+        "لا توقفين أي دواء قبل ما تستشيري طبيبك.",
     ],
 )
 def test_facts_about_the_product_are_allowed(text: str) -> None:

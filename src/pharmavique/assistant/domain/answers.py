@@ -164,7 +164,7 @@ _PER_UNIT = (
     r"tablets?|capsules?|mg|g|ml)"
 )
 _DOSE_RULES = (
-    r"(خذ|خدي|خد|تناول|اشرب|استخدم)\s+(\d+|قرص|قرصين|حبة|حبتين|ملعقة|ملعقتين|كبسولة|نقطة)",
+    r"(خذ|خدي|خد|تناول|اشرب|استخدم)(ي|وا|و)?\s+(\d+|قرص|قرصين|حبة|حبتين|ملعقة|ملعقتين|كبسولة|نقطة)",
     r"(\d+|مرة|مرتين|ثلاث|تلات|أربع)\s*(مرات|مرة)\s*(في\s+)?(اليوم|يوميا|يوميًا|يومياً)",
     rf"كل\s*\d+(?:\s*{_DASH}\s*\d+)?\s*(ساعات|ساعة)",
     r"\btake\s+(\d+|one|two)\b",
@@ -179,7 +179,7 @@ _DOSE_RULES = (
 )
 # Saying which medicine a person should take for their symptom is a recommendation, not a fact.
 _RECOMMEND_RULES = (
-    r"(يمكنك|يمكنكِ|تقدر|تقدري|ممكن|يُفضَّل|يفضل|أنصحك|انصحك|أنصح|أوصي|يُنصح|ينصح)\s+"
+    r"(يمكنك|يمكنكِ|يمكنكم|تقدرين|تقدرون|تقدروا|تقدر|تقدري|ممكن|يُفضَّل|يفضل|أنصحك|انصحك|أنصح|أوصي|يُنصح|ينصح)\s+"
     r"(ب|بأن\s+)?(أخذ|اخذ|تناول|تاخد|تاخذ|تتناول|تأخذ|تستخدم|استخدام|استعمال)"
     r"(?!\s+(ال)?(تطبيق|موقع|بحث))",
     r"\byou\s+(can|could|may|should)\s+(take|use)\b(?!\s+(the\s+)?(app|search))",
@@ -199,8 +199,9 @@ _STOPPED = (
 _STOP_SWITCH_RULES = (
     # the verb starts its word (و or ف may join it): "يتوقف الدواء عن العمل" says what the
     # medicine does, and "موقف الدواء" is the medicine's position
-    r"(?<![\wً-ْ])[وف]?(توقف|توقّف|أوقف|اوقف|بطّل|بطل|ابطل|وقّف|وقف|قف)\s+" + _STOPPED,
-    r"(استبدل|استبدله|استبدلها|بدّل|غيّر)\s*(ه|ها|الدواء|الدوا|دواء)?\s*(ب|إلى|الى)",  # noqa: RUF001
+    r"(?<![\wً-ْ])[وف]?(توقف|توقّف|أوقف|اوقف|بطّل|بطل|ابطل|وقّف|وقف|قف)(ي|وا|و)?\s+" + _STOPPED,
+    r"(استبدل|استبدله|استبدلها|بدّل|غيّر)(ي|يه|يها|وا|وه|وها)?\s*(ه|ها|الدواء|الدوا|دواء)?\s*"  # noqa: RUF001
+    r"(ب|إلى|الى)",
     r"\b(stop|discontinue|quit)\s+(taking|using)\b",
     r"\b(stop|discontinue)\s+(the|your|this)\s+(drops|tablets|pills|capsules|inhaler|spray|cream|"
     r"ointment|medicine|medication|treatment|injections?)\b",
@@ -209,7 +210,7 @@ _STOP_SWITCH_RULES = (
 )
 # A sentence that sends the person to a doctor or pharmacist is guidance, not an instruction.
 _CONSULT = re.compile(
-    r"(اسأل|إسأل|تسأل|تسال|استشر|تستشير|استشارة|كلم|تكلم|راجع|تراجع)\s+(ال)?(دكتور|طبيب|الطبيب|صيدلي|الصيدلي|دكتورك|طبيبك)"
+    r"(اسأل|إسأل|تسأل|تسال|استشر|استشيري|تستشير|استشارة|كلم|تكلم|راجع|تراجع)(ي|ين|وا|ون|و)?\s+(ال)?(دكتور|طبيب|الطبيب|صيدلي|الصيدلي|دكتورك|طبيبك)"
     r"|اتصل\s+بالطبيب|الطوارئ|ask\s+(your|a)\s+(doctor|pharmacist)|consult|call\s+your\s+doctor"
     r"|emergency",
     re.IGNORECASE,
@@ -220,7 +221,8 @@ _RECOMMEND = re.compile("|".join(f"(?:{r})" for r in _RECOMMEND_RULES), re.IGNOR
 _FOR_YOU = re.compile("|".join(f"(?:{r})" for r in _FOR_YOU_RULES), re.IGNORECASE)
 # switching to another product is the doctor's or pharmacist's decision even with "ask" beside it
 _SWITCH_TO = re.compile(
-    r"(استبدل|استبدله|استبدلها|بدّل|بدل)\s*(ه|ها)?\s+\S+\s+(ب|إلى|الى)|\bswitch\s+to\b",  # noqa: RUF001
+    r"(استبدل|استبدله|استبدلها|بدّل|بدل)(ي|يه|يها|وا|وه|وها)?\s*(ه|ها)?\s+\S+\s+(ب|إلى|الى)"  # noqa: RUF001
+    r"|\bswitch\s+to\b",
     re.IGNORECASE,
 )
 # sentence ends: a line break, ! ? ؟ ؛, or a full stop followed by a space (never inside 26.6)
