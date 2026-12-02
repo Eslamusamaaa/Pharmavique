@@ -104,16 +104,32 @@ def has_chat_model(settings: Settings) -> bool:
 
 
 def build_chat_model(settings: Settings) -> Any | None:
-    """A LangChain chat model with tool calling, over an OpenAI-compatible endpoint.
+    """The chain of `chat_models` as one model: a plain model when there is only one, else a
+    `FallbackChatModel`; None without any key."""
+    from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
 
-    Every free model that has a key is in the chain, in order: Groq (or OpenRouter), then Gemma on
-    Cloudflare, then the free OpenRouter models of `llm_backup_models`. Groq's free plan allows
-    8,000 tokens a minute, about one answer, so the backups carry the rest.
+    models = chat_models(settings)
+    if not models:
+        return None
+    if len(models) == 1:
+        alone: Any = models[0]
+        alone.max_retries = 4  # alone, wait out short limits instead of failing
+        return alone
+    return FallbackChatModel(*models)
+
+
+def chat_models(settings: Settings) -> list[Any]:
+    """Every chat model that has a key, in the order they are asked: LangChain chat models with
+    tool calling, over OpenAI-compatible endpoints.
+
+    Every free model that has a key is in the chain, larger models first: Groq (or OpenRouter),
+    then the free OpenRouter models of `llm_backup_models`, then Gemma on Cloudflare as the last
+    resort (its 4B active parameters invented names in the AI audit, 2026-12-02). Groq's free plan
+    allows 8,000 tokens a minute, about one answer, so the backups carry the rest.
     """
     from langchain_openai import ChatOpenAI  # imported here: only the API process needs it
 
     from pharmavique.assistant.infrastructure.cloudflare_chat import CloudflareChatOpenAI
-    from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
 
     if settings.llm_provider == "groq":
         key, base_url = settings.groq_api_key, GROQ_BASE_URL
@@ -143,6 +159,19 @@ def build_chat_model(settings: Settings) -> Any | None:
                     max_retries=0,
                 )
             )
+    if settings.openrouter_api_key is not None:
+        models.extend(
+            ChatOpenAI(
+                model=name,
+                base_url=OPENROUTER_BASE_URL,
+                api_key=settings.openrouter_api_key,
+                temperature=0,
+                timeout=60,
+                max_retries=0,
+            )
+            for name in settings.llm_backup_models
+            if name != settings.llm_model
+        )
     cloudflare_url = settings.cloudflare_base_url
     if cloudflare_url is not None:
         models.append(
@@ -158,26 +187,7 @@ def build_chat_model(settings: Settings) -> Any | None:
                 },
             )
         )
-    if settings.openrouter_api_key is not None:
-        models.extend(
-            ChatOpenAI(
-                model=name,
-                base_url=OPENROUTER_BASE_URL,
-                api_key=settings.openrouter_api_key,
-                temperature=0,
-                timeout=60,
-                max_retries=0,
-            )
-            for name in settings.llm_backup_models
-            if name != settings.llm_model
-        )
-    if not models:
-        return None
-    if len(models) == 1:
-        alone: Any = models[0]
-        alone.max_retries = 4  # alone, wait out short limits instead of failing
-        return alone
-    return FallbackChatModel(*models)
+    return models
 
 
 class _LazyNameExtractor:

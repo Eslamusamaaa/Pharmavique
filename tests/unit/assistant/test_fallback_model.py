@@ -176,3 +176,106 @@ async def test_when_every_model_rests_they_are_still_tried() -> None:
 def test_a_fallback_needs_a_backup() -> None:
     with pytest.raises(ValueError, match="backup"):
         FallbackChatModel(Model("a", AIMessage("x")))
+
+
+def rate_limit_for(seconds: float) -> openai.RateLimitError:
+    request = httpx2.Request("POST", "https://x.test")
+    response = httpx2.Response(429, request=request, headers={"retry-after": str(seconds)})
+    return openai.RateLimitError("limit", response=response, body=None)
+
+
+class Sequenced(Model):
+    """Gives its replies in order, one per call (the last one repeats)."""
+
+    def __init__(self, name: str, *replies: AIMessage | Exception) -> None:
+        super().__init__(name, replies[0])
+        self.replies = list(replies)
+
+    async def ainvoke(self, messages: list[BaseMessage]) -> AIMessage:
+        self.reply = self.replies[min(self.calls, len(self.replies) - 1)]
+        return await super().ainvoke(messages)
+
+
+async def test_a_model_rests_as_long_as_its_provider_says() -> None:
+    now = [0.0]
+    first, backup = Model("a", rate_limit_for(5)), Model("b", AIMessage("from b"))
+    model = FallbackChatModel(first, backup, clock=lambda: now[0])
+
+    await ask(model)
+    now[0] = 4.0
+    await ask(model)
+    assert first.calls == 1  # still resting
+    now[0] = 6.0
+    await ask(model)
+    assert first.calls == 2  # 5 s, not a whole minute
+
+
+async def test_when_every_model_is_busy_a_short_wait_is_waited_out_once() -> None:
+    now = [0.0]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    first = Sequenced("a", rate_limit_for(3), AIMessage("from a after the wait"))
+    backup = Model("b", rate_limit_for(40))
+    model = FallbackChatModel(first, backup, clock=lambda: now[0], sleep=sleep)
+
+    answer = await ask(model)
+
+    assert answer.content == "from a after the wait"
+    assert slept == [3.0]
+
+
+async def test_a_long_wait_is_not_waited_the_busy_error_comes_at_once() -> None:
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    first, backup = Model("a", rate_limit_for(30)), Model("b", rate_limit_for(40))
+    model = FallbackChatModel(first, backup, clock=lambda: 0.0, sleep=sleep)
+
+    with pytest.raises(openai.RateLimitError):
+        await ask(model)
+    assert slept == []
+
+
+def gone(code: int, error_code: str | None) -> openai.APIStatusError:
+    request = httpx2.Request("POST", "https://x.test")
+    # the OpenAI client keeps the inner "error" object of the reply as the body
+    body = {"code": error_code} if error_code else None
+    cls = openai.NotFoundError if code == 404 else openai.BadRequestError
+    return cls("gone", response=httpx2.Response(code, request=request), body=body)
+
+
+@pytest.mark.parametrize(
+    ("code", "error_code"),
+    [(404, None), (400, "model_terms_required"), (400, "model_decommissioned")],
+)
+async def test_a_model_that_is_gone_is_set_aside_for_an_hour(
+    code: int, error_code: str | None
+) -> None:
+    now = [0.0]
+    first, backup = Model("a", gone(code, error_code)), Model("b", AIMessage("from b"))
+    model = FallbackChatModel(first, backup, clock=lambda: now[0])
+
+    await ask(model)
+    now[0] = 600.0
+    await ask(model)
+    assert first.calls == 1
+    now[0] = 3601.0
+    await ask(model)
+    assert first.calls == 2
+
+
+async def test_a_plain_bad_request_is_not_taken_for_a_gone_model() -> None:
+    # Groq answers 400 for a broken tool call written by the model: the next question retries it
+    now = [0.0]
+    first, backup = Model("a", status_error(400)), Model("b", AIMessage("from b"))
+    model = FallbackChatModel(first, backup, clock=lambda: now[0])
+
+    await ask(model)
+    await ask(model)
+    assert first.calls == 2

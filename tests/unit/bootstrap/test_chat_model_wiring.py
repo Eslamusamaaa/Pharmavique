@@ -124,11 +124,11 @@ def test_every_free_model_with_a_key_joins_the_chain(monkeypatch: pytest.MonkeyP
     assert model.model_names == [
         "openai/gpt-oss-120b",
         "openai/gpt-oss-20b",
-        "@cf/google/gemma-4-26b-a4b-it",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "google/gemma-4-31b-it:free",
+        "@cf/google/gemma-4-26b-a4b-it",
     ]
-    assert all(name.endswith(":free") for name in model.model_names[3:])
+    assert all(name.endswith(":free") for name in model.model_names[2:4])
 
 
 def test_the_embedder_has_openrouter_as_its_backup(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -167,3 +167,30 @@ def test_voice_has_a_backup_for_listening_and_speaking(monkeypatch: pytest.Monke
 
     assert [type(s) for s in build_stt(env)] == [GroqSpeechToText, CloudflareSpeechToText]
     assert [type(v) for v in build_tts(env)] == [ElevenLabsTextToSpeech, GroqTextToSpeech]
+
+
+def test_the_larger_models_answer_before_the_small_cloudflare_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Gemma 4 26B-A4B (4B active) invented drug names and earlier turns in the AI audit
+    # (2026-12-02): it stays as the last resort, after every larger model with a key.
+    model = build_chat_model(
+        settings(
+            monkeypatch,
+            {
+                "GROQ_API_KEY": "g",
+                "OPENROUTER_API_KEY": "o",
+                "CLOUDFLARE_API_TOKEN": "t",
+                "CLOUDFLARE_ACCOUNT_ID": "abc123",
+                "LLM_BACKUP_MODELS": '["big/model:free"]',
+            },
+        )
+    )
+
+    assert isinstance(model, FallbackChatModel)
+    assert model.model_names == [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "big/model:free",
+        "@cf/google/gemma-4-26b-a4b-it",
+    ]
