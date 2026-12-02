@@ -110,9 +110,18 @@ _METALS = frozenset(
 _COMBINATION_MARKS = (" and ", ",", "/", " with ", "+", " - ", ";")
 # The four-letter suffix the FDA adds to a biologic's name ("ZORVAMAB-ABCD").
 _BIOLOGIC_SUFFIX = re.compile(r"(?<=[a-z])-[a-z]{4}(?=\s|\)|$)")
-_HOMEOPATHIC = re.compile(r"homeopathic|\bHPUS\b", re.IGNORECASE)
-# Label fields that say a product is homeopathic.
-_HOMEOPATHY_FIELDS = ("active_ingredient", "purpose", "indications_and_usage", "description")
+_HOMEOPATHIC = re.compile(r"hom(?:o?e)?opathic|\bHPUS\b", re.IGNORECASE)  # "HOMOPATHIC" is seen too
+# A homeopathic dilution in the active ingredient line: "Zorvine 6X", "30C".
+_POTENCY = re.compile(r"\b\d+ ?[XC]\b")
+# Label fields besides the kept sections that can say a product is homeopathic.
+_HOMEOPATHY_FIELDS = (
+    "active_ingredient",
+    "description",
+    "spl_unclassified_section",
+    "package_label_principal_display_panel",
+    "drug_interactions",
+    *EXTRA_SECTIONS,
+)
 
 
 def _words(name: str) -> list[str]:
@@ -149,8 +158,10 @@ def is_homeopathic(texts: Iterable[str]) -> bool:
     return any(_HOMEOPATHIC.search(text) for text in texts)
 
 
-def _label_texts(result: dict[str, Any]) -> list[str]:
-    return [str(part) for field in _HOMEOPATHY_FIELDS for part in result.get(field) or []]
+def _is_homeopathic_result(result: dict[str, Any]) -> bool:
+    texts = [str(part) for field in _HOMEOPATHY_FIELDS for part in result.get(field) or []]
+    potencies = (str(part) for part in result.get("active_ingredient") or [])
+    return is_homeopathic(texts) or any(_POTENCY.search(text) for text in potencies)
 
 
 def _extra_sections(result: dict[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -177,7 +188,7 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
             continue
         names = (result.get("openfda") or {}).get("generic_name") or [""]
         if wanted is not None and (
-            not is_label_of(str(names[0]), wanted) or is_homeopathic(_label_texts(result))
+            not is_label_of(str(names[0]), wanted) or _is_homeopathic_result(result)
         ):
             continue
         interactions = [s for s in result.get("drug_interactions") or [] if str(s).strip()]

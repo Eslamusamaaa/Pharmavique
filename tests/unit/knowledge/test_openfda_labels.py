@@ -266,3 +266,19 @@ async def test_a_french_ine_spelling_is_tried_as_the_us_in_spelling() -> None:
 
     assert found is not None
     assert found.generic_name == "ZORVACIN HYDROCHLORIDE"
+
+
+def test_a_homeopathic_dilution_or_package_text_marks_a_label_homeopathic() -> None:
+    potency = named("L-ZORVINE", "dilution", active_ingredient=["ACTIVE INGREDIENT: L-Zorvine 6X."])
+    package = named(
+        "ZORVINE",
+        "package",
+        package_label_principal_display_panel=["ZORVINE 6X HOMOPATHIC 1 FL OZ"],
+    )
+    warning = named("ZORVINE 30", "warning", warnings=["This homeopathic product is not tested."])
+    medicine = named("ZORVINE", "medicine", active_ingredient=["Zorvine 500 mg"])
+
+    found = parse_label({"results": [potency, package, warning, medicine]}, "zorvine")
+
+    assert found is not None
+    assert found.set_id == "medicine"
