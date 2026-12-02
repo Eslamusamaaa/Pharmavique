@@ -62,8 +62,18 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   same ingredient, up to four pages of results are read when combinations fill the first, and a
   one-word French "-ine" spelling is tried without its "e". A label of before that the rule still
   accepts is kept unchanged (its chunks and their vectors stay); any other is fetched again.
-  Limit: one label per ingredient, so the eye-drop label can speak for an injection of the same
-  ingredient.
+- **A label for each use** (2026-12-02, the owner's request). One label per ingredient let the
+  label of one use speak for another: a cosmetic serum's label for hyaluronic acid eye drops, an
+  eye procedure's label for riboflavin vitamins. Products are now grouped by the use their
+  registered dosage form names (`knowledge/domain/label_routes.py`: oral, eye, ear, nose,
+  inhalation, injection, skin, rectal, vaginal, mouth, dialysis, irrigation, bladder; "Eye
+  ointment" is an eye product, "Gel for injection" an injection). Each group gets a label whose
+  openFDA routes are that group's (`OPENFDA_ROUTES`), cached as `<key>@<group>.json`. A group with
+  no such label gets none rather than another use's. A form that does not say its use
+  ("Solution", "Drops", 294 of 9,265 products) keeps the label of any use. Two groups with the
+  same label share its chunks; the label of before keeps its row key, so its chunks and vectors
+  stay. A chunk title names the label's routes ("US label for ophthalmic use"), so a search
+  without a product still tells the uses apart.
 - **Rate limits.**
   - The model chain honours `retry-after`: when every model is busy and one is free within 10 s,
     it waits once.
