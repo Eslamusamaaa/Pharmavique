@@ -12,17 +12,32 @@ import {
   XIcon,
 } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { displayName, fold, friendlyError, searchDrugs, type SearchHit } from '@/api/client';
+import {
+  displayName,
+  fold,
+  friendlyError,
+  isWeak,
+  searchDrugs,
+  smartSearch,
+  type Product,
+  type SearchHit,
+  type SmartHit,
+  type SmartSearchResult,
+} from '@/api/client';
 import { DrugPicture } from '@/components/DrugPicture';
 import { Card, DisclaimerBar, Loading, Message, Pill, Row, T } from '@/components/ui';
+import { useAccount } from '@/state/auth';
 import { useRecentActions, useRecents } from '@/state/recents';
 import { cardShadow, fonts, radius, useTheme } from '@/theme';
 
 type Results = { kind: 'idle' } | { kind: 'loading' } | { kind: 'done'; hits: SearchHit[] } | { kind: 'error'; detail: string };
 type FilterKey = 'form' | 'company' | 'legal';
+// A result of either search: the smart one adds why it was found
+type Hit = Product & Partial<Pick<SmartHit, 'why' | 'ingredient' | 'source'>>;
+type Smart = 'idle' | 'loading' | SmartSearchResult;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'form', label: 'الشكل الدوائي' },
@@ -32,7 +47,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 
 const LEGAL_AR: Record<string, string> = { OTC: 'بدون روشتة طبية', Prescription: 'بروشتة طبية' };
 
-function valueOf(hit: SearchHit, key: FilterKey): string | null {
+function valueOf(hit: Product, key: FilterKey): string | null {
   if (key === 'form') return hit.dosage_form_ar ?? hit.dosage_form_en;
   if (key === 'company') return hit.marketing_company;
   return hit.legal_status ? LEGAL_AR[hit.legal_status] ?? hit.legal_status : null;
@@ -64,6 +79,8 @@ export default function Search() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const recents = useRecents();
   const { add, remove } = useRecentActions();
+  const { account } = useAccount();
+  const [smart, setSmart] = useState<Smart>('idle');
 
   useEffect(() => {
     if (params.q) {
@@ -110,6 +127,20 @@ export default function Search() {
     return () => controller.abort();
   }, [submitted]);
 
+  // When the name search finds nothing good, a signed-in person gets the smart search: health
+  // sites name the active ingredients for a need or a foreign brand, then the registry is searched
+  // by them. A failure keeps the quick results.
+  useEffect(() => {
+    setSmart('idle');
+    if (results.kind !== 'done' || !account || !isWeak(results.hits)) return;
+    const controller = new AbortController();
+    setSmart('loading');
+    smartSearch(submitted.trim(), controller.signal, 20)
+      .then((r) => !controller.signal.aborted && setSmart(r))
+      .catch(() => !controller.signal.aborted && setSmart('idle'));
+    return () => controller.abort();
+  }, [results, account, submitted]);
+
   const submit = (q: string) => {
     const query = q.trim();
     if (!query) return;
@@ -120,7 +151,7 @@ export default function Search() {
     add({ ar: query, en: null, register: null, query });
   };
 
-  const openDrug = (hit: SearchHit) => {
+  const openDrug = (hit: Product) => {
     if (params.compareWith) {
       if (params.compareWith === hit.register_number) return; // a drug is not compared with itself
       router.replace({ pathname: '/compare', params: { a: params.compareWith, b: hit.register_number } });
@@ -130,12 +161,16 @@ export default function Search() {
     router.push({ pathname: '/drug/[register]', params: { register: hit.register_number } });
   };
 
-  const hits = results.kind === 'done' ? results.hits : [];
+  const quickHits = results.kind === 'done' ? results.hits : [];
+  const smartAnswer = typeof smart === 'object' ? smart : null;
+  const smartShown = smartAnswer?.mode === 'smart' ? smartAnswer : null;
+  const hits: Hit[] = smartShown ? smartShown.results : quickHits;
+  const weakAsGuest = results.kind === 'done' && account === null && isWeak(quickHits);
   const shown = useMemo(
     () => hits.filter((h) => (Object.keys(filters) as FilterKey[]).every((k) => valueOf(h, k) === filters[k])),
     [hits, filters],
   );
-  const suggestion = results.kind === 'done' ? didYouMean(hits, submitted) : null;
+  const suggestion = results.kind === 'done' && !smartShown ? didYouMean(quickHits, submitted) : null;
   const typing = focused && text.trim().length > 0;
   const showRecents = focused && !text.trim();
 
@@ -257,10 +292,36 @@ export default function Search() {
               })}
             </View>
           ) : null}
+          {smart === 'loading' ? (
+            <View style={styles.notice}>
+              <T size={14} color={c.ink2}>
+                نبحث لك بطريقة أذكى في المصادر الصحية وسجل الهيئة…
+              </T>
+            </View>
+          ) : null}
+          {weakAsGuest ? (
+            <Pressable onPress={() => router.push('/sign-in')} style={styles.notice}>
+              <T size={14} color={c.pr} weight={600}>
+                ما لقيت اللي تبيه؟ سجّل دخولك ونبحث لك حسب الاستخدام أو باسم دواء من برّا.
+              </T>
+            </Pressable>
+          ) : null}
+          {smartAnswer?.not_in_registry.length ? (
+            <View style={styles.notice}>
+              <T size={14} color={c.ink2}>
+                {`ما لقينا ${smartAnswer.not_in_registry.map((n) => `«${n}»`).join('، ')} في سجل هيئة الغذاء والدواء.`}
+              </T>
+            </View>
+          ) : null}
+          {smartShown?.note ? (
+            <View style={[styles.notice, styles.noteBox, { backgroundColor: c.prs }]}>
+              <T size={14}>{smartShown.note}</T>
+            </View>
+          ) : null}
           {results.kind === 'loading' && <Loading />}
           {results.kind === 'error' && <Message title="حصلت مشكلة" detail={results.detail} />}
           {results.kind === 'idle' && <Message title="اكتب اسم الدواء" />}
-          {results.kind === 'done' && hits.length === 0 && (
+          {results.kind === 'done' && hits.length === 0 && smart !== 'loading' && (
             <Message title="ما فيه نتائج" detail="جرّب الاسم العلمي أو اكتبه بطريقة ثانية." />
           )}
           {results.kind === 'done' && hits.length > 0 && (
@@ -283,6 +344,22 @@ export default function Search() {
                 </Row>
               }
               renderItem={({ item }) => <ResultCard hit={item} onPress={() => openDrug(item)} />}
+              ListFooterComponent={
+                smartShown?.sources.length ? (
+                  <View style={{ gap: 6, paddingTop: 8 }}>
+                    <T size={13} color={c.ink2}>
+                      المصادر
+                    </T>
+                    {smartShown.sources.map((s) => (
+                      <Pressable key={s.number} onPress={() => Linking.openURL(s.url)}>
+                        <T size={13} color={c.pr} numberOfLines={2}>
+                          {`[${s.number}] ${s.title || s.url}`}
+                        </T>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : undefined
+              }
             />
           )}
         </>
@@ -356,7 +433,7 @@ export default function Search() {
   }
 }
 
-function ResultCard({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
+function ResultCard({ hit, onPress }: { hit: Hit; onPress: () => void }) {
   const { c } = useTheme();
   const meta = [hit.dosage_form_ar ?? hit.dosage_form_en, hit.marketing_company].filter(Boolean).join(' · ');
   return (
@@ -379,6 +456,11 @@ function ResultCard({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
             <T size={14} color={c.ink2}>
               {meta}
             </T>
+            {hit.why === 'web' && hit.ingredient ? (
+              <T size={13} color={c.ink2}>
+                {`مادته الفعالة (${hit.ingredient}) مذكورة في المصدر [${hit.source}]`}
+              </T>
+            ) : null}
             {hit.listing_status !== 'listed' ? <Pill label="غير مدرج حاليًا" tone="rd" /> : null}
           </View>
         </Row>
@@ -413,6 +495,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   list: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+  notice: { paddingHorizontal: 16, paddingTop: 10 },
+  noteBox: { marginHorizontal: 16, padding: 12, borderRadius: radius.md },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, padding: 20, gap: 8, paddingBottom: 34 },
   sheetRow: { minHeight: 48, justifyContent: 'center' },

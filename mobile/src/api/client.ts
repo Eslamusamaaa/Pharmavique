@@ -95,10 +95,10 @@ export class ApiError extends Error {
 /** Why a request never got an answer, short enough to show on screen. */
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 160);
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function getJson<T>(path: string, signal?: AbortSignal, headers: Record<string, string> = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { signal, headers: { Accept: 'application/json' } });
+    response = await fetch(`${API_URL}${path}`, { signal, headers: { Accept: 'application/json', ...headers } });
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
     throw new ApiError('network', null, reason(error));
@@ -110,6 +110,32 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 export function searchDrugs(q: string, signal?: AbortSignal, limit = 20): Promise<SearchResult> {
   const params = new URLSearchParams({ q, limit: String(limit) });
   return getJson<SearchResult>(`/v1/search?${params.toString()}`, signal);
+}
+
+/** The name search did not find what was typed: nothing, or only look-alikes (the server's rule). */
+export const STRONG_SCORE = 0.8;
+export const isWeak = (hits: SearchHit[]): boolean =>
+  !hits.length || (!hits.some((h) => h.exact) && Math.max(...hits.map((h) => h.score)) < STRONG_SCORE);
+
+/** "web": a health site (`source`) names the product's active ingredient (`ingredient`). */
+export type SmartHit = Product & { why: 'name' | 'web'; ingredient: string | null; source: number | null };
+
+export type SmartSearchResult = {
+  query: string;
+  mode: 'quick' | 'smart';
+  count: number;
+  results: SmartHit[];
+  sources: { number: number; title: string; url: string }[];
+  not_in_registry: string[];
+  note: string | null;
+  disclaimer: string;
+};
+
+/** For a need ("دواء للحموضة") or a foreign brand: a model reads health sites for the active
+ * ingredients and searches the registry by them. Needs a signed-in account. */
+export async function smartSearch(q: string, signal?: AbortSignal, limit = 20): Promise<SmartSearchResult> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return getJson<SmartSearchResult>(`/v1/search/smart?${params.toString()}`, signal, await authHeader());
 }
 
 export function getDrugPage(registerNumber: string, signal?: AbortSignal): Promise<DrugPage> {
