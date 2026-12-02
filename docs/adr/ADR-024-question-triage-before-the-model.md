@@ -54,3 +54,13 @@ with no headache red flags.
   those three kinds of question; that costs a sentence, never a wrong reassurance.
 - Contraindication and interaction *data* are unchanged: their gaps (no Saudi label sections,
   DDInter coverage) remain and are planned in the audit's later batches.
+
+## Amended after the full QA run (2026-12-02)
+
+- "Can I take X?" ("ينفع آخذ اوقمنتين؟") and "I'm allergic to X" are `drug_safety` questions. The
+  rule is looked at after the treatment request, so "what can I take for my allergy" stays a
+  treatment request. Before, both were `other`: the answer skipped the safety guidance and the
+  claim check, and the model suggested other antibiotic families from memory.
+- The emergency check (before any model) now also catches ten or more tablets taken at once
+  ("بلعت 20 حبة بنادول"), a household chemical or poison swallowed ("ابني شرب كلوركس"), and a child
+  who swallowed medicine. These reached the model, which added first aid from memory.

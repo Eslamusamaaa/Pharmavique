@@ -103,3 +103,27 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   misread (measured on a scanned SFDA letter); that is why the text stays marked as OCR.
 - The production database needs the label refresh (`knowledge-labels`, then `knowledge-embed`)
   before the new sections can be retrieved there.
+
+## Checked again in the full QA run (2026-12-02)
+
+- **The scan's plain search reads the name part of a line.** With the identifier busy, a clean
+  printed prescription came back "nothing read": each whole line ("1. Augmentin 1 g tab 1 x 2 for 7
+  days") matched its product at 0.55 to 0.75, under the 0.9 bar. The plain search now drops the
+  list number and everything after the first strength (`name_part`), which matches at 0.95; a line
+  with no strength is searched whole, so nothing weak is let through.
+- **The identifier's last answer is asked with no tools bound**, as the smart search's is (ADR-026):
+  a model still searching could call one more tool instead of answering, and the scan then fell
+  back to the plain search.
+- **The claim check also runs on safety and interaction answers**, not only on information answers
+  and answers with free text: "can I take Augmentin?" was answered from registry rows alone with an
+  interaction "not recorded" that was never looked up, and with other antibiotic families to take.
+- **A source the turn never consulted is not reported.** A sentence that names DDInter (or "the
+  interactions source") without `check_interactions`, or a US label, DailyMed or MeDIC without
+  `search_documents` or `contraindications`, is removed in code before the claim check, so it goes
+  even when the claim check cannot run (free plans busy).
+- **No alternative to a medicine that does not suit.** The prompt now says to report what the
+  sources record about an allergy, condition or interaction and never to name another medicine,
+  ingredient or class to use instead: the doctor or pharmacist chooses.
+- **No pharmacy stock claim.** A sentence saying a product is available, sold or in stock at
+  pharmacies is removed in code: the registry's "marketed" status came out as "متاح في الصيدليات",
+  and no source records stock (prompt rule 8).
