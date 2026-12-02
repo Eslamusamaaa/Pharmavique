@@ -53,6 +53,7 @@ class LabelInteractions:
     text: str
     source_ref: str
     sections: tuple[tuple[str, str], ...] = ()  # (field name, text) of the extra sections
+    routes: tuple[str, ...] = ()  # openFDA's routes of the labelled product (ORAL, ...)
 
 
 def _iso(date: str | None) -> str | None:
@@ -173,12 +174,14 @@ def _extra_sections(result: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return tuple(found)
 
 
-def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInteractions | None:
+def parse_label(
+    payload: dict[str, Any], wanted: str | None = None, routes: tuple[str, ...] = ()
+) -> LabelInteractions | None:
     """The most complete label of an openFDA answer: the one with the most kept sections (the
     interactions section counts as one); the first wins a tie. A label with none is skipped.
 
     With `wanted`, only a one-ingredient label of that drug counts (never a combination or a
-    homeopathic product).
+    homeopathic product). With `routes`, only a label for one of those routes counts.
     """
     best: LabelInteractions | None = None
     best_count = 0
@@ -187,6 +190,9 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
         if not set_id:
             continue
         names = (result.get("openfda") or {}).get("generic_name") or [""]
+        label_routes = tuple(str(r) for r in (result.get("openfda") or {}).get("route") or [])
+        if routes and not set(label_routes) & set(routes):
+            continue
         if wanted is not None and (
             not is_label_of(str(names[0]), wanted) or _is_homeopathic_result(result)
         ):
@@ -204,9 +210,36 @@ def parse_label(payload: dict[str, Any], wanted: str | None = None) -> LabelInte
             text="\n\n".join(str(s).strip() for s in interactions),
             source_ref=f"{DAILYMED_PAGE}{set_id}",
             sections=sections,
+            routes=label_routes,
         )
     return best
 
+
+# The openFDA routes of each group of uses (`knowledge.domain.label_routes`).
+OPENFDA_ROUTES: dict[str, tuple[str, ...]] = {
+    "oral": ("ORAL", "SUBLINGUAL", "BUCCAL", "ENTERAL"),
+    "eye": (
+        "OPHTHALMIC", "INTRAVITREAL", "INTRAOCULAR", "CONJUNCTIVAL", "SUBCONJUNCTIVAL",
+        "INTRACAMERAL", "RETROBULBAR", "SUPRACHOROIDAL",
+    ),
+    "ear": ("AURICULAR (OTIC)",),
+    "nose": ("NASAL",),
+    "inhalation": ("RESPIRATORY (INHALATION)", "ENDOTRACHEAL", "INTRABRONCHIAL"),
+    "injection": (
+        "INTRAVENOUS", "INTRAMUSCULAR", "SUBCUTANEOUS", "INFILTRATION", "PERINEURAL", "EPIDURAL",
+        "INTRA-ARTICULAR", "INTRALESIONAL", "INTRACAUDAL", "SOFT TISSUE", "INTRATHECAL",
+        "PARENTERAL", "INTRA-ARTERIAL", "INTRAVASCULAR", "INTRADERMAL", "INTRASYNOVIAL",
+        "INTRACAVERNOUS", "INTRACARDIAC", "INTRAVENTRICULAR", "SUBARACHNOID", "INTRACAVITARY",
+        "INTRAPLEURAL",
+    ),
+    "skin": ("TOPICAL", "CUTANEOUS", "TRANSDERMAL", "PERCUTANEOUS", "INTRAEPIDERMAL"),
+    "rectal": ("RECTAL",),
+    "vaginal": ("VAGINAL", "INTRAUTERINE"),
+    "mouth": ("DENTAL", "OROPHARYNGEAL", "PERIODONTAL", "SUBGINGIVAL", "TRANSMUCOSAL", "BUCCAL"),
+    "dialysis": ("HEMODIALYSIS", "EXTRACORPOREAL", "INTRAPERITONEAL"),
+    "irrigation": ("IRRIGATION",),
+    "bladder": ("INTRAVESICAL",),
+}  # fmt: skip
 
 PAGE = 25
 PAGES = 4  # combination products can fill the first pages of a common ingredient
@@ -226,21 +259,30 @@ class OpenFdaLabels:
         self._client = client
         self._delay = delay
 
-    async def interactions_for(self, generic_name: str) -> LabelInteractions | None:
+    async def interactions_for(
+        self, generic_name: str, group: str | None = None
+    ) -> LabelInteractions | None:
+        """The label of `generic_name`; with `group`, a label for that group's routes only."""
+        routes = OPENFDA_ROUTES[group] if group is not None else ()
         for spelling in _spellings(generic_name):
-            found, known = await self._search(spelling)
+            found, known = await self._search(spelling, routes)
             if found is not None or known:
                 return found
         return None
 
-    async def _search(self, name: str) -> tuple[LabelInteractions | None, bool]:
+    async def _search(
+        self, name: str, routes: tuple[str, ...]
+    ) -> tuple[LabelInteractions | None, bool]:
         """The label of `name`, and whether openFDA knows the name at all."""
         words = " AND ".join(name.split())
+        search = f"openfda.generic_name:({words})"
+        if routes:
+            search += " AND (" + " OR ".join(f'openfda.route:"{r}"' for r in routes) + ")"
         for page in range(PAGES):
             response = await self._client.get(
                 LABEL_URL,
                 params={
-                    "search": f"openfda.generic_name:({words})",
+                    "search": search,
                     "limit": PAGE,
                     "skip": page * PAGE,
                 },
@@ -250,7 +292,7 @@ class OpenFdaLabels:
                 return None, page > 0  # openFDA answers 404 when nothing (more) matches
             response.raise_for_status()
             payload = response.json()
-            found = parse_label(payload, wanted=name)
+            found = parse_label(payload, wanted=name, routes=routes)
             if found is not None or len(payload.get("results") or []) < PAGE:
                 return found, True
         return None, True

@@ -169,13 +169,13 @@ def test_the_most_complete_label_of_the_wanted_drug_is_chosen() -> None:
 # only the first word was compared). Invented names: nothing here knows a real medicine.
 
 
-def named(generic_name: str, set_id: str = "a", **fields: Any) -> dict[str, Any]:
-    return label(
-        set_id=set_id,
-        drug_interactions=["Interactions."],
-        openfda={"generic_name": [generic_name]},
-        **fields,
-    )
+def named(
+    generic_name: str, set_id: str = "a", routes: list[str] | None = None, **fields: Any
+) -> dict[str, Any]:
+    openfda: dict[str, Any] = {"generic_name": [generic_name]}
+    if routes is not None:
+        openfda["route"] = routes
+    return label(set_id=set_id, drug_interactions=["Interactions."], openfda=openfda, **fields)
 
 
 def test_the_whole_name_must_be_the_ingredient_not_only_its_first_word() -> None:
@@ -282,3 +282,43 @@ def test_a_homeopathic_dilution_or_package_text_marks_a_label_homeopathic() -> N
 
     assert found is not None
     assert found.set_id == "medicine"
+
+
+def test_with_routes_only_a_label_for_that_use_is_chosen() -> None:
+    injection = named(
+        "ZORVAMYCIN",
+        "injection",
+        routes=["INTRAVENOUS"],
+    )
+    drops = named("ZORVAMYCIN", "drops", routes=["OPHTHALMIC"])
+    unknown = named("ZORVAMYCIN", "unknown")
+
+    found = parse_label({"results": [injection, unknown, drops]}, "zorvamycin", ("OPHTHALMIC",))
+
+    assert found is not None
+    assert found.set_id == "drops"
+    assert found.routes == ("OPHTHALMIC",)
+    assert parse_label({"results": [injection]}, "zorvamycin", ("OPHTHALMIC",)) is None
+
+
+async def test_the_search_asks_for_the_routes_of_the_group() -> None:
+    import httpx
+
+    from pharmavique.knowledge.infrastructure.openfda import OPENFDA_ROUTES, OpenFdaLabels
+
+    searches: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        searches.append(request.url.params["search"])
+        drops = named("ZORVAMYCIN", "drops", routes=["OPHTHALMIC"])
+        return httpx.Response(200, json={"results": [drops]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        found = await OpenFdaLabels(client, delay=0).interactions_for("zorvamycin", "eye")
+
+    assert found is not None
+    assert len(searches) == 1
+    assert searches[0].startswith("openfda.generic_name:(zorvamycin) AND (")
+    assert 'openfda.route:"OPHTHALMIC"' in searches[0]
+    assert 'openfda.route:"INTRAVENOUS"' not in searches[0]
+    assert set(OPENFDA_ROUTES) >= {"oral", "eye", "injection", "skin", "inhalation", "nose"}
