@@ -125,5 +125,6 @@ class LlmMedicineIdentifier:
                 output = await search_registry.ainvoke(call["args"])
                 messages.append(ToolMessage(str(output), tool_call_id=call["id"]))
         messages.append(HumanMessage("Answer now with the JSON only."))
-        final = await model.ainvoke(messages)
+        # without tools: a model still searching could otherwise call one more instead of answering
+        final = await self._model.ainvoke(messages)
         return parse_medicines(final.content if isinstance(final.content, str) else "")

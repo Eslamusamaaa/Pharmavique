@@ -77,3 +77,39 @@ async def test_the_model_searches_the_registry_then_answers() -> None:
     tool_reply = model.seen[1][-1].content
     assert "AUGMENTIN 1 G TAB" in tool_reply
     assert "Batch 1" in model.seen[0][1].content  # the model got the whole text
+
+
+async def test_after_the_last_search_round_the_answer_is_asked_without_tools() -> None:
+    """A model that keeps searching gets its last question with no tools bound, so it can only
+    answer (bound, it called one more search and the scan fell back to the plain search)."""
+
+    class Searching:
+        def __init__(self) -> None:
+            self.unbound_calls = 0
+
+        def bind_tools(self, tools: Any) -> "Bound":
+            return Bound()
+
+        async def ainvoke(self, messages: Any) -> AIMessage:
+            self.unbound_calls += 1
+            return AIMessage(
+                '{"medicines": [{"source_text": "Augmentn 1 g", "name": "AUGMENTIN 1 G TAB"}]}'
+            )
+
+    class Bound:
+        def __init__(self) -> None:
+            self.turns = 0
+
+        async def ainvoke(self, messages: Any) -> AIMessage:
+            self.turns += 1
+            call = {"name": "search_registry", "args": {"names": ["x"]}, "id": f"c{self.turns}"}
+            return AIMessage("", tool_calls=[call])
+
+    model = Searching()
+
+    found = await LlmMedicineIdentifier(model).identify(
+        "Augmentn 1 g", ScanKind.PRESCRIPTION, Finder()
+    )
+
+    assert found == [IdentifiedMedicine("Augmentn 1 g", "AUGMENTIN 1 G TAB", None, None)]
+    assert model.unbound_calls == 1
