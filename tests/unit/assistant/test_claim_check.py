@@ -1,8 +1,11 @@
-"""Answers built on free text (web pages, documents) are checked against what the tools returned:
-any sentence that states something no source says is removed, whatever the medicine, the model or
-the question. Registry-only answers are left to the number check."""
+"""Answers built on free text (web pages, documents), and answers about what a medicine is, whether
+it suits someone or what it interacts with, are checked against what the tools returned: any
+sentence that states something no source says is removed, whatever the medicine, the model or the
+question. Other registry-only answers (a price, a company) are left to the number check."""
 
 from collections.abc import Sequence
+
+import pytest
 
 from pharmavique.assistant.application.ask import AskAssistant
 from pharmavique.assistant.application.ports import AgentRun
@@ -170,3 +173,30 @@ def test_a_citation_whose_sentence_went_does_not_stay_on_a_line_of_its_own() -> 
     assert kept is not None
     assert "\n[2]\n" not in kept
     assert "- Serious skin reactions: stop and seek medical help. [2]" in kept
+
+
+@pytest.mark.parametrize("question", ["هل ينفع آخذ اوقمنتين؟", "هل يتعارض كونكور مع الاسبرين؟"])
+async def test_a_registry_only_answer_to_a_safety_or_interaction_question_is_checked(
+    question: str,
+) -> None:
+    # QA 2026-12-02: "can I take Augmentin?" was answered from the registry rows alone, with an
+    # interaction "not recorded" that was never looked up and other antibiotic families to use
+    invented = "مصدر التفاعلات لا يسجل تفاعلاً بينهما، ويمكن استخدام الماكروليدات بدلاً منه."
+    checker = Checker([invented])
+    assistant = AskAssistant(Runner(f"{SUPPORTED} {invented}", (REG,)), checker=checker)
+
+    text = (await assistant.ask(question, Level.PATIENT, None)).text
+
+    assert len(checker.calls) == 1
+    assert "الماكروليدات" not in text
+    assert SUPPORTED in text
+
+
+async def test_a_registry_only_answer_to_a_price_question_is_left_to_the_number_check() -> None:
+    checker = Checker([SUPPORTED])
+    assistant = AskAssistant(Runner(SUPPORTED, (REG,)), checker=checker)
+
+    text = (await assistant.ask("كم سعر بانادول؟", Level.PATIENT, None)).text
+
+    assert checker.calls == []
+    assert SUPPORTED in text

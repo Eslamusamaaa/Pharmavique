@@ -79,6 +79,10 @@ SOURCE_FIRST = (
 )
 # Outcomes that are an answer (the triage's closing notes are added to them).
 ANSWERED = ("answered", "web", "general", "general_knowledge")
+# Questions whose answer is checked against the sources even when only registry rows came back:
+# a registry row says nothing about uses, safety or interactions (QA 2026-12-02: "can I take
+# Augmentin?" got an interaction "not recorded" that was never looked up).
+_CHECKED_INTENTS = (Intent.DRUG_INFO, Intent.DRUG_SAFETY, Intent.INTERACTION)
 
 
 def _has_free_text(run: AgentRun) -> bool:
@@ -249,10 +253,11 @@ class AskAssistant:
                 )
             text = cleaned
             base = replace(base, text=cleaned)
-        about_a_medicine = triage is not None and triage.intent is Intent.DRUG_INFO
+        about_a_medicine = triage is not None and triage.intent in _CHECKED_INTENTS
         if _has_free_text(run) or about_a_medicine:
-            # what a medicine is for or how it works is not in a registry row: from the registry
-            # alone, such a sentence is memory and goes
+            # what a medicine is for, how it works, whether it suits someone or what it interacts
+            # with is not in a registry row: from the registry alone, such a sentence is memory
+            # and goes
             checked = await self._supported_only(text, run.evidence)
             if checked is None:
                 return (
