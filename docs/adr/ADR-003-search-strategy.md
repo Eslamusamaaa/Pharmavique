@@ -79,3 +79,17 @@ Negative / risks:
 - Trigram and vector indexes increase storage and write cost; bulk ingestion must account for index maintenance (batching, possibly deferring index builds on full reloads).
 - Postgres is shared by OLTP and search; contention is possible. Mitigations: read replicas, caching, index tuning, and the exit triggers above.
 - The data-size assumption may be wrong; the Phase 1 data profile will confirm or correct it.
+
+## Update 2026-12-02: Arabic names typed with other long vowels
+
+A foreign brand is written in Arabic with or without its long vowels (ا و ي): BRUFEN is "بروفين" in
+the registry and "بروفن" as people type it; PANADOL "بانادول" or "بنادول"; CONCOR "كونكور" or
+"كونكر". The trigram score of such a spelling is about 0.45, so the quick search called it weak,
+the smart search ran, and it then said BRUFEN was not in the registry. Each index hit now carries
+the indexed term that matched best, and a hit whose name the query spells with long vowels left
+out or added (in order, the other letters the same) scores 0.85 (`arabic_spelling`): found (0.8
+and above), never confident on a scan (0.9). The same consonants with other vowels ("بارافون",
+PARAFON, for "بروفن") are another name and get nothing. Nothing is added to the index, so no
+reindex or migration is needed. Measured on 400 real Arabic brands with one long vowel dropped
+(local copy of the registry): first result right 376 → 392, found (0.8 and above) 0 → 380. The 8
+wrong first results are spellings that fit two brands ("بكتل" for "بكتول" and "بكتال"); both show.

@@ -125,3 +125,8 @@ six tool calls and the claim check), against 6.5 seconds when it skipped the loo
   because the brand is spelled "دواء". That answer was then kept in the shared cache for ten
   minutes, so the same search kept the look-alikes after the models were back. A search whose model
   failed is now served but not kept, and the next request tries the model again.
+- The smart search judged the names it searched by the name search's fused rank score (about
+  0.016) instead of their similarity, which the API already used. No name ever looked found: a
+  model's name picks were all dropped ("nexuim", "panadool" fell back to the quick results after
+  40 to 50 seconds) and every name it searched was reported as not in the registry ("بروفن" for
+  BRUFEN). It now reads the similarity, as the quick search route does.
