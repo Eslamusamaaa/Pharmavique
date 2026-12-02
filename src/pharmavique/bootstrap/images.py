@@ -16,10 +16,7 @@ import asyncio
 import csv
 import json
 import logging
-import shutil
-import subprocess
 import sys
-import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -144,7 +141,7 @@ def add_arguments(commands: Any) -> None:
 
     verify = commands.add_parser(
         "sfda-images-verify",
-        help="read the text on each stored picture (Windows OCR) and check it is the right drug",
+        help="read the text on each stored picture (Cloudflare OCR) and check it is the right drug",
     )
     verify.add_argument("--products", default=DEFAULT_PRODUCTS)
     verify.add_argument("--out", default="data/media")
@@ -514,32 +511,17 @@ async def sync_images(args: argparse.Namespace) -> int:
 
 
 OcrReader = Callable[[list[Path]], dict[Path, str | None]]
-_OCR_SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ocr_windows.ps1"
 
 
-def windows_ocr(paths: list[Path]) -> dict[Path, str | None]:
-    """Read the text of pictures with the OCR engine built into Windows; None when one fails."""
-    shell = shutil.which("powershell.exe")
-    if shell is None:
-        raise RuntimeError("the Windows OCR needs powershell.exe, which was not found")
-    with tempfile.TemporaryDirectory() as folder:
-        listing = Path(folder) / "files.txt"
-        output = Path(folder) / "out.jsonl"
-        listing.write_text("\n".join(str(p.resolve()) for p in paths), encoding="utf-8")
-        subprocess.run(  # noqa: S603 - fixed command, our own script, paths from our own files
-            [
-                shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", str(_OCR_SCRIPT), "-List", str(listing), "-Out", str(output),
-            ],
-            check=True,
-            capture_output=True,
-        )  # fmt: skip
-        found: dict[Path, str | None] = {}
-        if output.is_file():
-            for line in output.read_text(encoding="utf-8-sig").splitlines():
-                row = json.loads(line)
-                found[Path(row["file"]).resolve()] = None if row.get("error") else row["text"]
-    return {p: found.get(p.resolve()) for p in paths}
+def cloud_ocr(paths: list[Path]) -> dict[Path, str | None]:
+    """Read the text of pictures with the Cloudflare OCR (`build_ocr`); None for one that fails."""
+    from pharmavique.bootstrap.ai import build_ocr
+    from pharmavique.bootstrap.settings import get_settings
+
+    ocr = build_ocr(get_settings())
+    if ocr is None:
+        raise RuntimeError("the OCR needs a Cloudflare account id and API token")
+    return ocr.read_files(paths)
 
 
 def _jsonl(path: Path) -> list[dict[str, Any]]:
@@ -599,12 +581,12 @@ def verify_pictures(
 
 def run_verify(args: argparse.Namespace) -> int:
     products = Path(args.products)
-    if not products.is_file() or not _OCR_SCRIPT.is_file():
-        print("needs the products file and scripts/ocr_windows.ps1", file=sys.stderr)
+    if not products.is_file():
+        print("needs the products file", file=sys.stderr)
         return EXIT_NO_INPUT
     out = Path(args.out)
     _configure_logging(out)
-    counts = verify_pictures(products, out, windows_ocr, batch_size=args.batch_size)
+    counts = verify_pictures(products, out, cloud_ocr, batch_size=args.batch_size)
     print("verified now: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     return EXIT_OK
 

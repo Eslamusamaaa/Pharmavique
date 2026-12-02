@@ -24,6 +24,7 @@ dependencies = [
     "pillow>=13.0.0",
     "defusedxml>=0.7.1",
     "sentry-sdk[fastapi]>=2.20,<3",
+    "pypdfium2>=4.30",
 ]
 
 [project.optional-dependencies]
@@ -108,9 +109,10 @@ warn_redundant_casts = true
 check_untyped_defs = true
 no_implicit_optional = true
 
-# Locust (`--group load`) and Playwright (`--extra scraper`) are not in CI's type check.
+# Locust (`--group load`) and Playwright (`--extra scraper`) are not in CI's type check; pypdfium2
+# ships no type information.
 [[tool.mypy.overrides]]
-module = ["locust", "locust.*", "playwright", "playwright.*"]
+module = ["locust", "locust.*", "playwright", "playwright.*", "pypdfium2", "pypdfium2.*"]
 ignore_missing_imports = true
 
 # Strict where the brief requires it: domain and application, plus the published language.

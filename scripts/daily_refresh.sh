@@ -20,8 +20,8 @@
 # Every step is polite (one request at a time per site, robots.txt, stops on a block) and safe to
 # repeat. A failing step is logged and the next step still runs; the exit code is 1 if any step
 # failed. Logs and a summary: data/refresh/<date>/. What could not be checked is in
-# data/refresh/ATTENTION.md. Not part of this script: the pictures (they need a place to be kept) and
-# the OCR of scanned PDFs (it uses the Windows OCR, so scanned documents are added without text).
+# data/refresh/ATTENTION.md. Not part of this script: the pictures (they need a place to be kept).
+# Scanned PDFs of new knowledge rows are read with the Cloudflare OCR (`sfda-list-ocr`).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -216,7 +216,8 @@ if has_step lists; then
           step knowledge-details 0 sfda-list-details --list-run-id "$into" --lists "$kcsv"
           step knowledge-files 0 sfda-list-files --list-run-id "$into" --lists "$kcsv"
           step knowledge-texts 0 sfda-list-texts --list-run-id "$into" --lists "$kcsv"
-          echo "| knowledge-ocr | skipped: the OCR is Windows only, scanned PDFs get no text | |" >> "$summary"
+          # scanned PDFs and pictures get their text from the Cloudflare OCR (exit 8: no account)
+          step knowledge-ocr 0,8 sfda-list-ocr --list-run-id "$into" --lists "$kcsv"
           step knowledge-build 0 knowledge-build --run-id "$into" --lists "$kcsv" --additive
           step knowledge-embed 0 knowledge-embed
         fi

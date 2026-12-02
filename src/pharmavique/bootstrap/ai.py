@@ -56,6 +56,7 @@ from pharmavique.voice.infrastructure.elevenlabs_speech import ElevenLabsTextToS
 from pharmavique.voice.infrastructure.groq_speech import GroqSpeechToText, GroqTextToSpeech
 
 if TYPE_CHECKING:
+    from pharmavique.foundation.ocr import VisionOcr
     from pharmavique.voice.infrastructure.llm_name import LlmDrugNameExtractor
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
@@ -290,6 +291,19 @@ def build_voice(settings: Settings) -> tuple[Transcribe | None, Speak | None]:
     return (
         Transcribe(*listeners) if listeners else None,
         Speak(*voices) if voices else None,
+    )
+
+
+def build_ocr(settings: Settings) -> "VisionOcr | None":
+    """The OCR of documents and pictures: Cloudflare vision models that only transcribe; None
+    without a Cloudflare account and token."""
+    from pharmavique.foundation.ocr import VisionOcr
+
+    cloudflare_url = settings.cloudflare_base_url
+    if cloudflare_url is None or settings.cloudflare_api_token is None or not settings.ocr_models:
+        return None
+    return VisionOcr(
+        cloudflare_url, settings.cloudflare_api_token.get_secret_value(), settings.ocr_models
     )
 
 

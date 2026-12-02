@@ -87,10 +87,6 @@ from pharmavique.ingestion.infrastructure.connectors.sfda_web.mapping import (
     LabelCheck,
     check_required_labels,
 )
-from pharmavique.ingestion.infrastructure.connectors.sfda_web.pdf_ocr_windows import (
-    windows_image_ocr,
-    windows_pdf_ocr,
-)
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.pdf_text import (
     extract_all,
     ocr_empty_texts,
@@ -140,6 +136,7 @@ EXIT_PARTIAL = 2
 EXIT_STOPPED = 3
 EXIT_NO_BASELINE = 4
 EXIT_SOURCE_CHANGED = 5  # the pages no longer carry a required label: nothing was loaded
+EXIT_NO_OCR = 8  # the OCR has no Cloudflare account configured
 
 
 def _add_fetch_options(parser: argparse.ArgumentParser, default_out: str = "data/sfda") -> None:
@@ -226,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ocr = commands.add_parser(
         "sfda-list-ocr",
-        help="read scanned PDFs (no text layer) with the Windows OCR; no network, safe to repeat",
+        help="read scanned PDFs and pictures (no text layer) with Cloudflare OCR; safe to repeat",
     )
     ocr.add_argument("--out", default="data/lists")
     ocr.add_argument("--lists", default="dhpc")
@@ -713,6 +710,15 @@ def _sfda_list_texts(args: argparse.Namespace) -> int:
 
 
 def _sfda_list_ocr(args: argparse.Namespace) -> int:
+    from pharmavique.bootstrap.ai import build_ocr
+
+    ocr = build_ocr(get_settings())
+    if ocr is None:
+        print(
+            "the OCR needs PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID and PHARMAVIQUE_CLOUDFLARE_API_TOKEN",
+            file=sys.stderr,
+        )
+        return EXIT_NO_OCR
     for name in args.lists.split(","):
         run_dir = Path(args.out) / name / args.list_run_id
         texts = run_dir / "texts.jsonl"
@@ -721,11 +727,11 @@ def _sfda_list_ocr(args: argparse.Namespace) -> int:
                 f"{name}: no extracted texts at {texts}; run sfda-list-texts first", file=sys.stderr
             )
             continue
-        counts = ocr_empty_texts(texts, run_dir / "files", windows_pdf_ocr)
+        counts = ocr_empty_texts(texts, run_dir / "files", ocr.read_file)
         print(f"{name} scanned PDFs: {counts}")
         index = run_dir / "files.jsonl"
         if index.exists():
-            pictures = ocr_image_texts(index, run_dir / "files", texts, windows_image_ocr)
+            pictures = ocr_image_texts(index, run_dir / "files", texts, ocr.read_file)
             print(f"{name} pictures: {pictures}")
     return EXIT_OK
 
