@@ -219,7 +219,7 @@ class SmartSearch:
             resolution = await self._resolver.resolve(query, tools)
         except Exception:
             # a model that fails or times out leaves the name search's own results
-            return SmartResult((), (), ())
+            return SmartResult((), (), (), failed=True)
         return _checked(resolution, tools, limit)
 
 

@@ -206,6 +206,7 @@ async def test_without_a_web_search_the_tool_says_so_and_nothing_is_invented() -
 
     assert resolver.results == [[]]
     assert result.hits == ()
+    assert result.failed is False
 
 
 async def test_a_failing_model_gives_an_empty_result_not_an_error() -> None:
@@ -216,6 +217,7 @@ async def test_a_failing_model_gives_an_empty_result_not_an_error() -> None:
     result = await smart(Broken()).resolve("q", 10)
 
     assert result.hits == ()
+    assert result.failed is True  # not "found nothing": the answer must not be kept as one
 
 
 async def test_the_result_is_cut_to_the_limit() -> None:

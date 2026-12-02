@@ -148,6 +148,19 @@ async def test_a_failing_computation_is_not_stored(store: MemoryStore) -> None:
     assert compute.calls == 1
 
 
+async def test_an_answer_the_caller_says_not_to_keep_is_served_but_not_stored(
+    store: MemoryStore,
+) -> None:
+    cache = ReadCache(store)
+    compute = Computer(b"model busy")
+
+    first = await cache.fetch("search", ["q"], compute, keep=lambda body: body != b"model busy")
+    second = await cache.fetch("search", ["q"], compute, keep=lambda body: body != b"model busy")
+
+    assert first == second == (b"model busy", False)
+    assert compute.calls == 2
+
+
 async def test_a_crowd_for_one_key_computes_once(store: MemoryStore) -> None:
     cache = ReadCache(store)
     compute = Computer()

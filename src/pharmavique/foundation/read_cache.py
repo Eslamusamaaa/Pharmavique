@@ -8,7 +8,7 @@ read; other instances notice a bump within `version_cache_seconds`.
 Safe to lose: if the store is down the answer is computed from the database and nothing fails.
 One computation per key runs at a time in a process, so a popular entry expiring does not send a
 crowd to the database. Only answers that were computed successfully are stored (never a 404 or
-an error).
+an error, nor one the caller says was made while something it needed failed).
 """
 
 import asyncio
@@ -71,8 +71,11 @@ class ReadCache:
         namespace: str,
         parts: Sequence[str],
         compute: Callable[[], Awaitable[bytes]],
+        *,
+        keep: Callable[[bytes], bool] | None = None,
     ) -> tuple[bytes, bool]:
-        """The cached bytes for this request and whether they came from the cache."""
+        """The cached bytes for this request and whether they came from the cache. `keep`: whether
+        a computed answer may be stored (one made while a dependency failed is served, not kept)."""
         try:
             key = self._key(await self._current_version(), namespace, parts)
             cached = await self._store.get(key)
@@ -86,13 +89,20 @@ class ReadCache:
 
         pending = self._inflight.get(key)
         if pending is None:
-            pending = asyncio.ensure_future(self._fill(key, compute))
+            pending = asyncio.ensure_future(self._fill(key, compute, keep))
             self._inflight[key] = pending
             pending.add_done_callback(lambda _: self._inflight.pop(key, None))
         return await asyncio.shield(pending), False
 
-    async def _fill(self, key: str, compute: Callable[[], Awaitable[bytes]]) -> bytes:
+    async def _fill(
+        self,
+        key: str,
+        compute: Callable[[], Awaitable[bytes]],
+        keep: Callable[[bytes], bool] | None,
+    ) -> bytes:
         value = await compute()
+        if keep is not None and not keep(value):
+            return value
         ttl = max(1, int(self._ttl * random.uniform(0.9, 1.1)))  # noqa: S311 - spreads expiries
         with contextlib.suppress(StoreUnavailable):  # the answer is still good, just not stored
             await self._store.set(key, value, ttl)

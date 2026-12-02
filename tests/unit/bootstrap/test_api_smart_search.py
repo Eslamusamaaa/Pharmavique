@@ -8,9 +8,10 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from pharmavique.bootstrap.api import create_app
+from pharmavique.bootstrap.api import create_app, use_shared_store
 from pharmavique.bootstrap.rate_limit import HEAVY_PREFIXES
 from pharmavique.catalog.contracts.queries import CardPage, ProductCard
+from pharmavique.foundation.kv import MemoryStore
 from pharmavique.identity.infrastructure.tokens import JwtAccessTokens
 from pharmavique.search.application.handlers import SearchProductsHandler
 from pharmavique.search.domain.documents import ProductKey, ProductToIndex, build_document
@@ -73,7 +74,10 @@ def signed_in() -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def _client(smart: FakeSmart | None) -> AsyncIterator[httpx.AsyncClient]:
+async def _client(
+    smart: FakeSmart | None, *, shared: bool = False
+) -> AsyncIterator[httpx.AsyncClient]:
+    """`shared`: with the read cache every API instance shares (production)."""
     index = InMemorySearchIndex()
     await index.upsert(
         [
@@ -98,6 +102,8 @@ async def _client(smart: FakeSmart | None) -> AsyncIterator[httpx.AsyncClient]:
         rate_limit_per_minute=0,
         heavy_rate_limit_per_minute=0,
     )
+    if shared:
+        use_shared_store(app, MemoryStore(), 600)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -160,6 +166,22 @@ async def test_when_the_smart_search_finds_nothing_the_quick_results_stay() -> N
     assert body["not_in_registry"] == ["Zorvex"]
     assert body["sources"] == []
     assert body["note"] is None
+
+
+@pytest.mark.parametrize(("failed", "asked"), [(True, 2), (False, 1)])
+async def test_a_smart_search_whose_model_failed_is_not_kept_in_the_shared_cache(
+    failed: bool, asked: int
+) -> None:
+    # QA 2026-12-02: a lookup made while the models were busy was served to everyone for minutes
+    smart = FakeSmart(SmartResult((), (), (), failed=failed))
+    async for client in _client(smart, shared=True):
+        for _ in range(2):
+            response = await client.get(
+                "/v1/search/smart", params={"q": "مسكن لألم الأسنان"}, headers=signed_in()
+            )
+            assert response.status_code == 200
+
+    assert len(smart.asked) == asked
 
 
 async def test_a_guest_is_asked_to_sign_in(client: httpx.AsyncClient) -> None:

@@ -185,18 +185,23 @@ async def smart_search(
     """The quick name search first. Only when it finds nothing good does a model look the text up
     on health sites and search the registry by the active ingredients they name. Every product is
     a real registry product the tools returned. The answer is the same for everyone, so it is kept
-    in the shared cache, but never in a browser or CDN: the route needs an account."""
+    in the shared cache, but never in a browser or CDN: the route needs an account. An answer made
+    while the model failed is not kept, so the next request tries the model again."""
+    failed = False
 
     async def compute() -> bytes:
+        nonlocal failed
         quick = await _search(q, search_backend, catalog, market, limit, False)
-        answer = await _smart_or_quick(q, quick, smart, catalog, market, limit)
+        answer, failed = await _smart_or_quick(q, quick, smart, catalog, market, limit)
         return answer.model_dump_json().encode()
 
     cache: ReadCache | None = request.app.state.read_cache
     if cache is None:
         body = await compute()
     else:
-        body, _ = await cache.fetch("smart-search", [q, market.value, str(limit)], compute)
+        body, _ = await cache.fetch(
+            "smart-search", [q, market.value, str(limit)], compute, keep=lambda _: not failed
+        )
     return Response(
         content=body,
         media_type="application/json",
@@ -227,9 +232,10 @@ async def _smart_or_quick(
     catalog: CatalogQueries,
     market: Market,
     limit: int,
-) -> SmartSearchOut:
+) -> tuple[SmartSearchOut, bool]:
+    """The answer, and whether the model failed (then it holds the name search's results)."""
     if not is_weak(quick.results):
-        return _quick_answer(q, quick, ())
+        return _quick_answer(q, quick, ()), False
     found = await smart.resolve(q, limit)
     cards = await catalog.get_cards(market, [h.register_number for h in found.hits])
     by_number = {card.register_number: card for card in cards}
@@ -244,7 +250,7 @@ async def _smart_or_quick(
         if h.register_number in by_number
     ]
     if not results:
-        return _quick_answer(q, quick, found.not_in_registry)
+        return _quick_answer(q, quick, found.not_in_registry), found.failed
     return SmartSearchOut(
         query=q,
         mode="smart",
@@ -253,7 +259,7 @@ async def _smart_or_quick(
         sources=[WebSourceOut(number=s.number, title=s.title, url=s.url) for s in found.sources],
         not_in_registry=list(found.not_in_registry),
         note=SMART_NOTE if any(r.why == "web" for r in results) else None,
-    )
+    ), False
 
 
 STRENGTH_BONUS = 0.03  # per number the person wrote that the product's name also carries

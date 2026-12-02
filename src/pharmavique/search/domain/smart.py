@@ -60,3 +60,4 @@ class SmartResult:
     hits: tuple[SmartHit, ...]
     sources: tuple[WebSource, ...]  # only the sources a kept hit rests on
     not_in_registry: tuple[str, ...]  # names searched in the registry with no good match
+    failed: bool = False  # the model failed or timed out: nothing was looked up, unlike "none"
