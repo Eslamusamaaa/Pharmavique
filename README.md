@@ -697,6 +697,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/ready` | Readiness: database and shared store reachable (200 or 503) |
 | GET | `/metrics` | Prometheus metrics |
 | GET | `/v1/search?q=&limit=&include_withdrawn=` | Find drugs by name, ingredient or register number |
+| GET | `/v1/search/smart?q=&limit=` | Signed in: the name search, and when it finds nothing good, a model reads health sites for the active ingredients of a need or a foreign brand and searches the registry by them, with sources (ADR-026) |
 | GET | `/v1/products/{register_number}` | Product card |
 | GET | `/v1/products/{register_number}/details` | Drug page: every field with provenance |
 | GET | `/v1/products/{register_number}/same-ingredient` | Same ingredient set, cheapest first, with verdict |

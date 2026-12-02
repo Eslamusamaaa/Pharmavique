@@ -106,6 +106,8 @@ Images live in object storage (`ObjectStorage` port), encrypted at rest, keyed b
 
 The agentic layer (section 7) sits on top: the assistant decides *which* retrieval tool to call and how to combine results across several calls (search, then details, then equivalents), but each tool call is this same hybrid retrieval or a deterministic query.
 
+**Smart search (2026-12, [ADR-026](adr/ADR-026-smart-search.md)).** When the name search finds nothing good ("medicine for acidity", a foreign brand), `GET /v1/search/smart` gives a model three tools: the name search, a web search limited to health sites, and the registry search by active ingredient. The web says which ingredients fit; the registry is searched by them; our code keeps only products a tool returned and, for a web product, only when its source page names the product's ingredient.
+
 Every assistant answer is assembled **from records the tools returned**. Each claim carries the record's id, source and snapshot (our existing provenance). If a tool returns nothing, the answer says so; there is no fallback to the model's own memory.
 
 ## 7. The assistant loop (agentic RAG)

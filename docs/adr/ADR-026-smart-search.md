@@ -1,0 +1,75 @@
+# ADR-026: smart search: the web names the active ingredients, the registry is searched by them
+
+Status: accepted, 2026-12-02. Builds on ADR-003 (search strategy), ADR-005 (providers behind ports)
+and ADR-017 (web search).
+
+## Context
+
+The name search (trigram similarity over trade names and ingredients, ADR-003) scores 98% on typed
+and misspelt names. It cannot answer what is not a registry name. Measured live on the local
+registry before this change:
+
+- "حبوب ضغط" (blood pressure pills) and "مضاد حيوي للحلق" (an antibiotic for the throat): nothing.
+- "دواء الحموضة" (an acidity medicine): acyclovir, because "دواء" looks like the maker "Dawaa".
+- "مسكن للصداع" (a headache painkiller): sugammadex.
+- "ليبيتور" (Lipitor, not registered in Saudi Arabia): Lipicure, a look-alike name.
+
+The owner asked for an agent that searches the registry, and asked that it learn the active
+ingredients from the web, not from the leaflets: the leaflets cover only some of the products.
+
+## Decision
+
+`GET /v1/search/smart` runs the quick name search first. When that finds what was typed (an exact
+match, or a best score of 0.8 or more) it answers at once, and no model is called. When it is
+weak, a chat model gets three tools:
+
+- `search_names`: the registry name search, with several spellings at once (Arabic and Latin).
+- `web_lookup`: Tavily limited to official and reference health sites (`web_search_domains`).
+- `products_with_ingredient`: registry products whose ingredient names contain every active word
+  of the asked ingredient (salt words ignored, a named metal required), one-ingredient products
+  first.
+
+The model is told never to use its memory for what a medicine contains or treats. Our code then
+checks its answer (`search/application/smart.py`):
+
+- a "name" product must be one `search_names` returned;
+- a "web" product must be one `products_with_ingredient` returned, its source number must exist,
+  and that page's title or snippet must name the product's active ingredient;
+- a name is reported as not in the registry only when it was searched and nothing scored 0.8,
+  and never when the model says the text is a need rather than a name.
+
+A model that fails or times out (60 seconds) leaves the quick results. Web results carry a Saudi
+note that the pharmacist or doctor decides, the sources are listed, and the general disclaimer
+stays. The route needs an account (`signed_in_for_ai`), counts as a heavy request for the rate
+limit, is kept for an hour in the shared server cache but never in a browser or CDN, and can be
+switched off with `PHARMAVIQUE_FEATURE_SMART_SEARCH=false`. The app's search screen calls it only
+when its quick results are weak and the person is signed in; a guest sees an invitation to sign
+in.
+
+The search context owns the use case, its ports and the model adapter. Bootstrap adapts the catalog
+cards (`ProductFactsReader`) and the assistant's Tavily search (`WebLookup`), so no context imports
+another.
+
+## Consequences
+
+Measured live after the change (local registry, the configured model chain and Tavily):
+
+| Typed | Found |
+| --- | --- |
+| حبوب ضغط | amlodipine, lisinopril, enalapril (fda.gov, DailyMed) |
+| مضاد حيوي للحلق | benzathine penicillin, azithromycin, cephalexin (drugs.com) |
+| دواء الحموضة | Gaviscon, Maalox and other antacids (drugs.com) |
+| مسكن للصداع | paracetamol, ibuprofen and aspirin products (DailyMed) |
+| ليبيتور | atorvastatin generics; "Lipitor" reported as not in the registry |
+| دواء للسكر | metformin, canagliflozin, dapagliflozin (MedlinePlus) |
+| بخاخ للربو | budesonide and fluticasone inhalers |
+| Nexium, Tylenol | the quick search, no model call |
+
+- The tools take under two seconds; most answers take 5 to 7 seconds. When the first model is busy
+  the chain hands over, and an answer took up to 40 seconds.
+- Each smart search costs one to three model turns and one or two Tavily credits. The quick-first
+  rule, the login, the heavy rate limit and the one-hour cache keep that down.
+- The web pages are in English. Ingredient names match the registry's English names; an Arabic-only
+  page would name nothing the check can confirm, so its products are dropped rather than guessed.
+- The products shown for a need are those whose ingredient a health site names for it, not a
+  recommendation. The order is the model's; the pharmacist or doctor decides.
