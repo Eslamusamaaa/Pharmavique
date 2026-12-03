@@ -96,3 +96,42 @@ async def test_an_additive_build_with_nothing_new_touches_nothing() -> None:
     assert report.documents == 0
     assert store.added == {}
     assert store.saved == {}
+
+
+class RowProducts:
+    def __init__(self, by_row: dict[str, tuple[str, ...]]) -> None:
+        self.by_row = by_row
+        self.asked: list[str] = []
+
+    async def register_numbers(self, list_name: str) -> dict[str, tuple[str, ...]]:
+        self.asked.append(list_name)
+        return self.by_row
+
+
+async def test_each_chunk_carries_the_products_its_list_row_concerns() -> None:
+    # evaluation 2026-12-03, root cause C: no SFDA list chunk carried a register number, so a
+    # product's own safety letter was never found when searching for that product
+    store = Store()
+    products = RowProducts({"a#1": ("1111", "2222")})
+    use_case = BuildChunks(
+        Source([doc("a#1", "Letter about X."), doc("b#2", "Letter about Y.")]), store, products
+    )
+
+    await use_case.run("dhpc")
+
+    numbers = {c.row_key: c.register_numbers for c in store.saved["dhpc"]}
+    assert numbers == {"a#1": ("1111", "2222"), "b#2": ()}
+    assert products.asked == ["dhpc"]
+
+
+async def test_numbers_a_document_already_carries_are_kept() -> None:
+    store = Store()
+    labelled = SourceDocument(
+        list_name="dhpc", row_key="a#1", title="t", text="Letter.", source_ref="https://x",
+        snapshot_id="s", fetched_at=None, trust="official", ocr=False,
+        register_numbers=("3333",),
+    )  # fmt: skip
+
+    await BuildChunks(Source([labelled]), store, RowProducts({"a#1": ("1111",)})).run("dhpc")
+
+    assert store.saved["dhpc"][0].register_numbers == ("1111", "3333")

@@ -1,6 +1,6 @@
 """Ports of the knowledge application layer; adapters live in `infrastructure` (ADR-005, 006)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from pharmavique.knowledge.domain.chunks import Chunk, SourceDocument
@@ -26,6 +26,13 @@ class ChunkStore(Protocol):
     async def row_keys(self, list_name: str) -> set[str]:
         """The row keys of `list_name` that have at least one stored chunk."""
         ...
+
+
+class RowProducts(Protocol):
+    """The products each row of an official list concerns (from the catalog, through its
+    contract): what puts a safety letter on its product's page."""
+
+    async def register_numbers(self, list_name: str) -> Mapping[str, Sequence[str]]: ...
 
 
 class Embedder(Protocol):

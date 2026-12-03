@@ -9,11 +9,14 @@ knowledge-new-rows  from a daily list run, write a small run with only the rows 
 
 import argparse
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from pharmavique.bootstrap.ai import build_embedder
 from pharmavique.bootstrap.settings import get_settings
+from pharmavique.catalog.contracts.queries import CatalogListRowProducts
+from pharmavique.catalog.infrastructure.persistence.list_items import SqlAlchemyListItemReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
 from pharmavique.knowledge.application.build_chunks import BuildChunks
@@ -21,6 +24,7 @@ from pharmavique.knowledge.application.embed_chunks import EmbedChunks
 from pharmavique.knowledge.application.new_rows import new_rows
 from pharmavique.knowledge.infrastructure.list_documents import StoredListDocuments
 from pharmavique.knowledge.infrastructure.postgres import PostgresChunkStore, PostgresChunkVectors
+from pharmavique.shared_kernel.market import Market
 
 EXIT_OK = 0
 EXIT_NO_DATABASE = 4
@@ -60,6 +64,17 @@ def add_arguments(commands: Any) -> None:
     embed.add_argument("--limit", type=int, help="embed at most N chunks (for a trial)")
 
 
+class CatalogRowProducts:
+    """The knowledge `RowProducts` port over the catalog's list links (its contract)."""
+
+    def __init__(self, items: CatalogListRowProducts, market: Market = Market.SA) -> None:
+        self._items = items
+        self._market = market
+
+    async def register_numbers(self, list_name: str) -> Mapping[str, Sequence[str]]:
+        return await self._items.products_by_row(self._market, list_name)
+
+
 async def build(args: argparse.Namespace) -> int:
     secret = get_settings().database_url
     if secret is None:
@@ -71,9 +86,11 @@ async def build(args: argparse.Namespace) -> int:
     names = args.lists.split(",") if args.lists else list(KNOWLEDGE_LISTS)
     engine = create_engine(secret.get_secret_value())
     try:
+        factory = create_session_factory(engine)
         use_case = BuildChunks(
             StoredListDocuments(Path(args.root), args.run_id),
-            PostgresChunkStore(create_session_factory(engine)),
+            PostgresChunkStore(factory),
+            CatalogRowProducts(SqlAlchemyListItemReader(factory)),
         )
         for name in names:
             report = await (use_case.run_additive(name) if args.additive else use_case.run(name))
