@@ -281,6 +281,43 @@ infusion reactions (kept, was cut), the Erwinase price and the XYLO-MEPHA shorta
   the US labels. They name their brands, so the tool returns the ingredient and its passages,
   whatever the model decides to do next.
 
+**Built (2026-12-03).** Nothing in it names a medicine or a list row, so a product or document
+added or removed needs no change.
+
+- **Word search.** Each chunk has a stored `tsvector` (migration `knowledge_0003`, reversible):
+  title above text, with both the English and the Arabic stemmer, because part of the SFDA lists is
+  Arabic. A GIN index serves it. A question is not a phrase, so its words are joined by OR, and
+  `ts_rank_cd` ranks first the passages that hold more of them, closer together.
+- **Vector search.** The HNSW index stopped at its first 40 candidates, which lost the right
+  passage behind other models' vectors. `hnsw.ef_search` is now 200.
+- **Arabic questions.** `search_documents` asks the model for English search words. The user's own
+  question is searched by meaning beside them, and the three rankings are fused. The word search
+  counts half: at equal weight it pushed the right passage out of the first 6 for one English
+  question in ten.
+- **SFDA lists.** `knowledge-build` gives each list chunk the register numbers its row is linked
+  to, through the catalog's contract. A link counts when it names the product, or names its
+  substance by name ("letter names metformin"). A link that may be another brand is left out. Now
+  numbered: DHPC 773 of 819 chunks, safety alerts 1,370 of 1,739, RMM 349 of 584, safety
+  labeling 108 of 241. Circulars have none, because all their links are uncertain.
+- **Facts on the product.** `drug_details` returns `sfda_notices`: the rows of the RMM, safety
+  labeling, DHPC, safety-alert and circular lists linked to the product. Each row's cells come
+  with its source, and `about` says whether it concerns "this product" or "its active
+  ingredient". Product rows come first, at most 12.
+- **A name the registry does not have.** When no `search_drugs` row matches the name (`exact` or
+  `longer_name`), the tool looks up the name's brand part as a whole phrase in the documents. It
+  returns up to 3 passages, each marked as naming a medicine that is not registered under that
+  name. AZILECT now returns three rasagiline label passages in the same tool call.
+
+Retrieval, hit@6 on the same questions (two marked wrong are left out):
+
+| search | before | after |
+|---|---|---|
+| vector, English | 77% | 83% |
+| text, English | 20% | 31% |
+| text, Arabic | 3% | 16% |
+| fusion, English | 76% | 79% |
+| fusion, Arabic question with the model's English words | 62% | 78% (hit@20 89%) |
+
 ### D. Equivalence (symptom 7)
 
 1. **Units.** Use the unit table of A:

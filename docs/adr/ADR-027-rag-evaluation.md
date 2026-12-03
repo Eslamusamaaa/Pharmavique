@@ -124,6 +124,21 @@ The table of how each registry form reads (`docs/DOSAGE_FORMS.md`) is a pharmace
 a pharmacist to review. Until then this is a proof of concept, as the owner decided. Details are
 in the report, root cause D.
 
+## Addition, same day: retrieval for the documents we have
+
+The retrieval changed in four ways:
+
+- The trigram text search is replaced by a stored English and Arabic full-text vector with a
+  GIN index (`knowledge_0003`).
+- The HNSW scan reads 200 candidates.
+- The model's English search words are searched beside the user's own question.
+- The SFDA list chunks carry the register numbers their rows are linked to (by product, or by
+  substance name).
+
+`drug_details` returns the linked SFDA notices as facts. `search_drugs` returns the passages that
+name a medicine the registry does not have. On the same questions, Arabic hit@6 went from 62% to
+78%. Details are in the report, root cause C.
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before
