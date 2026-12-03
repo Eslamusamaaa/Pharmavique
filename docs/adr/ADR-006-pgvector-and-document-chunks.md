@@ -38,3 +38,18 @@ is already installed in our Postgres 17.
 - One database to run, back up and secure; joins inside the `knowledge` schema only.
 - At our size an HNSW index on a few thousand vectors is small; ADR-004 still applies if it grows.
 - OCR chunks are marked so the assistant can say the quoted text was read from a scan.
+
+## Update 2026-12-03: the HNSW index
+
+The index was described above but never built: every question compared the query with all 36,000
+vectors, 19 seconds measured on Neon. Migration `knowledge_0002` builds
+`ix_chunk_embedding_hnsw` (`vector_cosine_ops`, the `<=>` the retrieval orders by), single-process
+with 256 MB of working memory, since Docker caps the shared memory a parallel build needs at 64 MB.
+Locally the vector query went from 319 ms to 5 ms.
+
+The retrieval filters by model and register numbers, and pgvector applies those filters after the
+index scan, so a plain scan can return fewer rows than asked, or none. The query therefore runs with
+`SET LOCAL hnsw.iterative_scan = strict_order` (pgvector 0.8, on both Docker and Neon), which keeps
+scanning until enough rows pass the filters. A test makes the wanted rows the farthest from the
+query and checks they are still found.
+
