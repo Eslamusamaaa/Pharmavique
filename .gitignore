@@ -62,5 +62,7 @@ Thumbs.db
 .vercel
 
 # Real photos used to measure the scans stay on this machine (they can show people).
-/data/eval/
+# The RAG evaluation (questions written from our own public chunks, and its scores) is kept.
+/data/eval/*
+!/data/eval/rag/
 /data/loadtest/
