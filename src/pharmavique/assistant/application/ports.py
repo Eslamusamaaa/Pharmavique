@@ -73,8 +73,11 @@ class DrugFacts(Protocol):
     async def same_ingredient(self, register_number: str, limit: int) -> list[dict[str, Any]]: ...
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int
-    ) -> list[dict[str, Any]]: ...
+        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+    ) -> list[dict[str, Any]]:
+        """Passages for `query` (English search words: the documents are English) and for
+        `question`, the user's own words in any language."""
+        ...
 
     async def contraindications(self, register_number: str) -> list[dict[str, Any]]:
         """Conditions the product's ingredients are recorded as contraindicated with (source and

@@ -244,9 +244,9 @@ class ContractDrugFacts:
         return rows
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
     ) -> list[dict[str, Any]]:
-        passages = await self._passages.search(query, register_numbers, limit)
+        passages = await self._passages.search(query, register_numbers, limit, question=question)
         return [
             {
                 "chunk_id": p.chunk_id,

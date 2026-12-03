@@ -193,9 +193,11 @@ class ToolBox:
         citations: _Citations,
         web: WebSearch | None = None,
         site: SfdaSiteLookup | None = None,
+        question: str = "",
     ) -> None:
         self._facts = facts
         self._citations = citations
+        self._question = question  # the user's own words, searched beside the English query
         self._web = web
         self._site = site
         self._web_searches = 0
@@ -273,13 +275,17 @@ class ToolBox:
             return await self._call("same_ingredient", work, register_number=register_number)
 
         async def search_documents(query: str, register_number: str = "") -> str:
-            """Search official SFDA documents (safety alerts, DHPC letters, recalls and
-            circulars, labeling updates, risk minimization materials). Optionally for one
-            product."""
+            """Search official documents: US drug labels (uses, warnings, side effects,
+            interactions) and SFDA safety alerts, DHPC letters, recalls and circulars, labeling
+            updates, risk minimization materials. Write `query` in English medical words, with
+            the ingredient name (the documents are English); the user's own question is searched
+            too. Optionally for one product."""
 
             async def work() -> list[dict[str, Any]]:
                 numbers = [_register(register_number)] if register_number.strip() else []
-                rows = await self._facts.documents(_query(query), numbers, MAX_DOCUMENTS)
+                rows = await self._facts.documents(
+                    _query(query), numbers, MAX_DOCUMENTS, question=self._question
+                )
                 for row in rows:
                     row["text"] = str(row.get("text", ""))[:MAX_DOCUMENT_TEXT]
                 return self._cite(rows, "document")
@@ -499,7 +505,7 @@ class LangGraphAgentRunner:
         guidance: str = "",
     ) -> AgentRun:
         citations = _Citations()
-        box = ToolBox(self._facts, citations, self._web, self._site)
+        box = ToolBox(self._facts, citations, self._web, self._site, question=question)
         tools = box.tools()
         bound = self._model.bind_tools(tools)
         prompt = SystemMessage(

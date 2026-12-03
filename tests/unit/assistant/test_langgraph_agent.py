@@ -11,7 +11,11 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 from pharmavique.assistant.application.ports import AssistantBusy
 from pharmavique.assistant.domain.answers import Level
-from pharmavique.assistant.infrastructure.langgraph_agent import LangGraphAgentRunner
+from pharmavique.assistant.infrastructure.langgraph_agent import (
+    LangGraphAgentRunner,
+    ToolBox,
+    _Citations,
+)
 
 
 class FakeFacts:
@@ -31,7 +35,7 @@ class FakeFacts:
         return []
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
     ) -> list[dict[str, Any]]:
         return [{"chunk_id": "c9", "title": "DHPC", "text": "...", "source_ref": "https://s/d"}]
 
@@ -606,3 +610,32 @@ async def test_each_tool_call_keeps_the_arguments_the_model_passed() -> None:
         {"query": "liver warning", "register_number": "1-1"},
         {"register_number": "no-such"},
     ]
+
+
+async def test_the_documents_are_searched_with_the_query_and_the_users_own_words() -> None:
+    # evaluation 2026-12-03, root cause C: the documents are English, the question often Arabic
+    class Recording(FakeFacts):
+        def __init__(self) -> None:
+            self.searched: list[tuple[str, str]] = []
+
+        async def documents(
+            self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+        ) -> list[dict[str, Any]]:
+            self.searched.append((query, question))
+            return []
+
+    facts = Recording()
+    model = ScriptedModel(
+        call("search_documents", {"query": "infusion reaction"}, "a"), AIMessage("لا شيء.")
+    )
+
+    await LangGraphAgentRunner(model, facts).run("وش أسوي إذا صار لي رد فعل؟", Level.PATIENT, None)
+
+    assert facts.searched == [("infusion reaction", "وش أسوي إذا صار لي رد فعل؟")]
+
+
+def test_the_documents_tool_asks_for_english_search_words() -> None:
+    box = ToolBox(FakeFacts(), _Citations())
+    (tool,) = [t for t in box.tools() if t.name == "search_documents"]
+
+    assert "English" in tool.description
