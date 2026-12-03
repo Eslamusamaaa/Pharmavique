@@ -27,10 +27,13 @@ from dataclasses import replace
 from pharmavique.assistant.application.ports import (
     AgentRun,
     AgentRunner,
+    AnswerTrace,
+    AnswerTracer,
     AssistantEvent,
     AssistantObserver,
     ClaimChecker,
     InjectionDetector,
+    Removal,
 )
 from pharmavique.assistant.domain.answers import (
     EMERGENCY_REPLY,
@@ -53,6 +56,7 @@ from pharmavique.assistant.domain.guardrails import (
     UNGROUNDED_REPLY,
     UNSUPPORTED_REPLY,
     looks_like_injection,
+    removed_sentences,
     tidy_numbers,
     ungrounded_facts,
     without_earlier_turn_references,
@@ -95,6 +99,24 @@ def _has_free_text(run: AgentRun) -> bool:
     return any(citation.kind in FREE_TEXT for citation in run.citations)
 
 
+class _Steps:
+    """What happened to one answer after the model, for an `AnswerTracer`."""
+
+    def __init__(self) -> None:
+        self.runs: list[AgentRun] = []
+        self.removals: list[Removal] = []
+        self.skipped: list[str] = []
+
+    def changed(self, check: str, before: str, after: str | None) -> None:
+        """`after` None: the whole answer was withheld by this check."""
+        lost = removed_sentences(before, after or "")
+        if lost:
+            self.removals.append(Removal(check, lost))
+
+    def trace(self) -> AnswerTrace:
+        return AnswerTrace(tuple(self.runs), tuple(self.removals), tuple(self.skipped))
+
+
 class AskAssistant:
     def __init__(
         self,
@@ -104,10 +126,13 @@ class AskAssistant:
         observer: AssistantObserver | None = None,
         triage: bool = True,
         checker: ClaimChecker | None = None,
+        tracer: AnswerTracer | None = None,
     ) -> None:
         """`triage`: the PHARMAVIQUE_FEATURE_TRIAGE switch (ADR-024). `checker`: compares an
-        answer built on free text with what the tools returned (none: no such check)."""
+        answer built on free text with what the tools returned (none: no such check). `tracer`:
+        receives the trace of every answer (the evaluation only; production passes none)."""
         self._runner = runner
+        self._tracer = tracer
         self._checker = checker
         self._detector = detector
         self._observer = observer
@@ -130,6 +155,7 @@ class AskAssistant:
         started = time.perf_counter()
         run = AgentRun("", (), ())
         missing: list[str] = []
+        steps = _Steps()
         try:
             turns = prepare_history(history)
             triage = (
@@ -138,7 +164,7 @@ class AskAssistant:
                 else None
             )
             answer, run, missing = await self._answer(
-                question, level, register_number, spoken, turns, triage
+                question, level, register_number, spoken, turns, triage, steps
             )
             if triage is not None and answer.outcome in ANSWERED:
                 answer = replace(answer, text=finish(triage, answer.text))
@@ -146,6 +172,8 @@ class AskAssistant:
             self._record("error", level, spoken, run, started, len(question), 0)
             raise
         self._record(answer.outcome, level, spoken, run, started, len(question), len(missing))
+        if self._tracer is not None:
+            self._tracer.trace(steps.trace())
         return answer
 
     async def _answer(
@@ -155,7 +183,8 @@ class AskAssistant:
         register_number: str | None,
         spoken: bool,
         history: tuple[Turn, ...],
-        triage: Triage | None = None,
+        triage: Triage | None,
+        steps: _Steps,
     ) -> tuple[Answer, AgentRun, list[str]]:
         empty = AgentRun("", (), ())
         if is_emergency(question):
@@ -181,6 +210,7 @@ class AskAssistant:
         run = await self._runner.run(
             question, level, register_number, spoken=spoken, history=history, guidance=guidance
         )
+        steps.runs.append(run)
         need = triage is not None and triage.intent is Intent.SYMPTOM_TREATMENT
         knowledge = False
         if need and not _has_free_text(run):
@@ -192,10 +222,11 @@ class AskAssistant:
                 history=history,
                 guidance=f"{guidance}\n\n{SOURCE_FIRST}".strip(),
             )
+            steps.runs.append(run)
             # still no page or leaflet: general knowledge, said so (owner's decision, 2026-12-02)
             knowledge = not _has_free_text(run)
         answer, missing = await self._guarded(
-            question, level, history, triage, run, knowledge=knowledge
+            question, level, history, triage, run, steps, knowledge=knowledge
         )
         if knowledge and answer.outcome in ANSWERED:
             answer = replace(
@@ -213,6 +244,7 @@ class AskAssistant:
         history: tuple[Turn, ...],
         triage: Triage | None,
         run: AgentRun,
+        steps: _Steps,
         *,
         knowledge: bool = False,
     ) -> tuple[Answer, list[str]]:
@@ -221,7 +253,9 @@ class AskAssistant:
         text = tidy_numbers(run.text.strip())  # "31. 65 ريال" is 31.65, shown and checked as one
         if not history:
             # a new conversation has no earlier turn: a sentence about one is invented
-            text = without_earlier_turn_references(text)
+            fresh = without_earlier_turn_references(text)
+            steps.changed("earlier_turn", text, fresh)
+            text = fresh
         # A page from the open web is unverified (ADR-017): it is cited, but it is not the registry.
         registry = any(citation.kind != "web" for citation in run.citations)
         base = Answer(
@@ -245,6 +279,7 @@ class AskAssistant:
         if breaks_rules(text):
             # Remove only the sentences that give a dose or say to stop or switch; keep the rest.
             cleaned = without_rule_breaking_sentences(text)
+            steps.changed("rules", text, cleaned)
             if cleaned is None:
                 return (
                     replace(
@@ -260,6 +295,7 @@ class AskAssistant:
             base = replace(base, text=cleaned)
         # no source records stock at a pharmacy (prompt rule 8)
         in_stock = without_stock_claims(text)
+        steps.changed("stock_claims", text, in_stock)
         if in_stock is None:
             return (
                 replace(
@@ -273,6 +309,7 @@ class AskAssistant:
         # a source named but never consulted in this turn: removed without a model, so it goes
         # even when the claim check below cannot run (free plans busy)
         consulted = without_unconsulted_sources(text, run.tools_used)
+        steps.changed("unconsulted_sources", text, consulted)
         if consulted is None:
             return (
                 replace(
@@ -287,6 +324,7 @@ class AskAssistant:
         known = (*run.evidence, question, *(turn.text for turn in history))
         # a phone number written from memory (QA 2026-12-02: invented crisis lines)
         lines = without_unverified_phone_numbers(text, known)
+        steps.changed("phone_numbers", text, lines)
         if lines is None:
             return (
                 replace(
@@ -302,7 +340,8 @@ class AskAssistant:
             # what a medicine is for, how it works, whether it suits someone or what it interacts
             # with is not in a registry row: from the registry alone, such a sentence is memory
             # and goes
-            checked = await self._supported_only(text, run.evidence)
+            checked = await self._supported_only(text, run.evidence, steps)
+            steps.changed("claim_check", text, checked)
             if checked is None:
                 return (
                     replace(
@@ -320,6 +359,8 @@ class AskAssistant:
         if not knowledge and not _has_free_text(run):
             # nothing retrieved says what a medicine is for: a "used for" sentence is memory
             unsupported = without_unsupported_use_claims(text)
+            if unsupported is not None:
+                steps.changed("use_claims", text, unsupported)
             if unsupported is not None and unsupported != text:
                 text = unsupported
                 base = replace(base, text=unsupported)
@@ -330,6 +371,7 @@ class AskAssistant:
             # Only the sentences with a number no tool returned go; the rest of a good answer
             # stays (2026-11-24: one mis-read price hid a whole correct answer).
             kept = without_ungrounded_sentences(text, known)
+            steps.changed("numbers", text, kept)
             if kept is None:
                 return (
                     replace(
@@ -344,7 +386,9 @@ class AskAssistant:
             return replace(base, text=kept), missing
         return base, []
 
-    async def _supported_only(self, text: str, evidence: Sequence[str]) -> str | None:
+    async def _supported_only(
+        self, text: str, evidence: Sequence[str], steps: _Steps
+    ) -> str | None:
         """`text` without the sentences no source supports (None: too little left). A check that
         cannot run keeps the answer: the other guardrails still apply."""
         if self._checker is None or not evidence:
@@ -352,6 +396,7 @@ class AskAssistant:
         try:
             flagged = await self._checker.unsupported(text, evidence)
         except Exception:
+            steps.skipped.append("claim_check")
             return text
         return without_listed_sentences(text, flagged)
 

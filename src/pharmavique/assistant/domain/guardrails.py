@@ -133,6 +133,16 @@ def _plain(sentence: str) -> str:
     return " ".join(_LIST_MARK.sub("", sentence).split()).casefold()
 
 
+def removed_sentences(before: str, after: str) -> tuple[str, ...]:
+    """The sentences (or list lines) of `before` that `after` no longer holds, as written."""
+    kept = {_plain(piece) for piece in _SENTENCE_ENDS.split(after)}
+    return tuple(
+        piece.strip()
+        for piece in _SENTENCE_ENDS.split(before)
+        if _plain(piece) and _plain(piece) not in kept
+    )
+
+
 def without_listed_sentences(answer: str, flagged: Sequence[str]) -> str | None:
     """The answer without the sentences a check flagged as unsupported, plus a short note; None
     when what is left is too short to stand as an answer. A flagged text that holds a sentence, or

@@ -135,3 +135,26 @@ class AssistantEvent:
 
 class AssistantObserver(Protocol):
     def record(self, event: AssistantEvent) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Removal:
+    """What one check after the model took out of the answer, as the model wrote it."""
+
+    check: str  # rules, stock_claims, unconsulted_sources, phone_numbers, claim_check, ...
+    sentences: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerTrace:
+    """Everything behind one answer: each run of the model (a second one when the first answered
+    a need without a source), what each check removed, and the checks that could not run. It holds
+    the question's text and health data, so only the evaluation receives it; it is never logged."""
+
+    runs: tuple[AgentRun, ...]
+    removals: tuple[Removal, ...]
+    skipped: tuple[str, ...]
+
+
+class AnswerTracer(Protocol):
+    def trace(self, trace: AnswerTrace) -> None: ...

@@ -17,6 +17,7 @@ from pharmavique.assistant.application.ask import AskAssistant
 from pharmavique.assistant.application.ports import (
     AgentRun,
     AgentRunner,
+    AnswerTracer,
     AssistantObserver,
     SfdaSiteLookup,
 )
@@ -451,7 +452,9 @@ def build_assistant(
     catalog: ReadProductCardsHandler,
     equivalence: EquivalenceQueries,
     observer: AssistantObserver | None = None,
+    tracer: AnswerTracer | None = None,
 ) -> AskAssistant | None:
+    """`tracer`: the evaluation's (ADR-027); the API passes none."""
     if not has_chat_model(settings):
         return None
     facts = build_drug_facts(
@@ -484,6 +487,7 @@ def build_assistant(
         observer=observer,
         triage=features.triage,
         checker=_LazyClaimChecker(settings) if features.claim_check else None,
+        tracer=tracer,
     )
 
 
