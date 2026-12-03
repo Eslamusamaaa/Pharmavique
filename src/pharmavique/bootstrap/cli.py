@@ -27,6 +27,7 @@ from pharmavique.bootstrap import (
     ai_check_cli,
     analytics_cli,
     cache_cli,
+    facts_eval_cli,
     identity_cli,
     images,
     interactions_cli,
@@ -248,6 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
     knowledge_cli.add_arguments(commands)
     ai_check_cli.add_arguments(commands)
     rag_eval_cli.add_arguments(commands)
+    facts_eval_cli.add_arguments(commands)
     pictures_cli.add_arguments(commands)
 
     load = commands.add_parser(
@@ -827,6 +829,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(knowledge_cli.embed(args))
     if args.command == "sfda-load":
         return asyncio.run(_sfda_load(args))
+    if args.command.startswith("facts-eval-"):
+        return asyncio.run(facts_eval_cli.run(args))
     if args.command.startswith("rag-eval-"):
         return asyncio.run(rag_eval_cli.run(args))
     if args.command == "ai-check":
