@@ -1,9 +1,19 @@
-# RAG evaluation: baseline report, 2026-12-03
+# Assistant evaluation: baseline report, 2026-12-03
 
-How well the assistant finds and uses the stored documents, measured before any improvement. Method
-and decisions: [ADR-027](adr/ADR-027-rag-evaluation.md). Raw results: `data/eval/rag/`.
+How well the assistant finds and uses its data, measured before any improvement, in two parts:
 
-## What was tested
+1. **Documents (RAG)**: the embedded text of the US labels and five SFDA lists.
+2. **Structured data**: the registry (names, ingredients, prices), alternatives, interactions,
+   contraindications and the SFDA shortage lists, plus the coverage of that data and of the
+   pictures.
+
+Method and decisions: [ADR-027](adr/ADR-027-rag-evaluation.md). Raw results: `data/eval/rag/` and
+`data/eval/facts/`. Every problem found is listed once, in order, in
+[All problems](#all-problems-in-order-of-work).
+
+## Part 1: documents (RAG)
+
+### What was tested
 
 - **Data**: the `knowledge.chunk` table of the local database (35,955 embedded chunks, the same as
   Neon apart from 41 chunks of the latest daily refresh): US labels (openFDA) and five SFDA lists.
@@ -15,8 +25,6 @@ and decisions: [ADR-027](adr/ADR-027-rag-evaluation.md). Raw results: `data/eval
 - **Answers**: the real assistant (same code, guardrails and models as the website: Groq, then
   Cloudflare, then OpenRouter), on 30 Arabic questions (5 per list) and the 8 made-up names; a chat
   model judged each answer against the source chunk.
-
-## Results
 
 ### Retrieval: is the right passage among the 6 the assistant reads?
 
@@ -46,91 +54,214 @@ and decisions: [ADR-027](adr/ADR-027-rag-evaluation.md). Raw results: `data/eval
 | made-up names: said "not found" | 8 of 8, none described |
 | median time | 29 s (3 s to 87 s) |
 
-## Problems, most important first
+What went wrong, by cause:
 
-### 1. Arabic questions find the passage less often
+- **Retrieval missed** (the right chunk was not in the first 20 for the Arabic question): 5 of the
+  12 answers that were not fully correct (Aranesp, Riacavilol, Pregabalin and Azithromycin
+  documents, letrozole). The assistant then answered from other sources, mostly partly right.
+- **Retrieved but not used**: Xofigo (ranked 1st, the answer was withheld by the checks after the
+  model), AZILECT (ranked 2nd; the brand is not registered in Saudi Arabia, so the model went to the
+  web and never searched the documents, which hold the US label under rasagiline), Lemtrada (ranked
+  4th; the answer is the generic "do not stop or change your medicine" wording only), daratumumab
+  (ranked 1st; the answer used the US label and web articles instead of the SFDA safety signal).
+- **Wrong questions**: 2 of the 150 are wrong about their own quote ("scientific name of
+  letrozole?" expects "Femara", a brand; "placebo" came out in Arabic as "المنبوذ", "the outcast").
 
-62% against 76% in English. The documents are English and bge-m3 loses some meaning across
-languages. Arabic is what users type.
+## Part 2: structured data
 
-*Caveat:* the evaluation searches with the person's question as typed. In the assistant the model
-writes the search query itself, often in English, so the real gap may be smaller. Measuring the
-query the agent actually sends is part of the fix.
+### What was tested
 
-**Fix to try:** have the model rewrite an Arabic question as a short English search query (and keep
-the Arabic one), search with both and fuse; then measure again.
+- **Cases**: 160, built from the database with a fixed seed (`facts-eval-golden`); the expected
+  answer of each comes from the same tables, so no model wrote any of them: 60 name searches (20 as
+  in the registry, 20 in Arabic, 20 with two letters swapped), 20 alternatives, 20 major
+  interactions, 20 contraindications, 30 shortage checks (20 listed, 10 never listed), 5 prices,
+  5 ingredients.
+- **Tools**: each case was run through the assistant's own tools (`build_drug_facts`, the same
+  code the assistant calls), without a model.
+- **Answers**: the real assistant got 30 Arabic questions (5 of each kind, such as "بكم سعر
+  باكلوفن؟" or "هل فيه تداخل بين سيداكورون و فيسكور؟"), and a chat model judged each answer against
+  the expected fact.
 
-### 2. The text search does not help, and is the slowest part
+### The tools
 
-It finds the right chunk for 41 of 300 questions, almost never in Arabic. Fused with the vector
-search it pushes the right chunk down (English first place 54% alone, 46% fused). One query reads the
-whole table: 4.2 s, because the `title` condition has no trigram index and a full question rarely
-reaches the similarity threshold.
+| check | right | notes |
+|---|---|---|
+| name search, as in the registry | 95% first | 100% in the first 5 |
+| name search, Arabic | 100% first | |
+| name search, two letters swapped | **75% first** | 85% in the first 5 |
+| alternatives: an identical product is called "equivalent" | **70%** | 90% are at least listed |
+| interactions: a recorded major interaction is found | 100% | |
+| contraindications: a shown row is returned | 100% | but see the filter below |
+| shortage: listed / never listed | 100% | |
+| price and ingredients | 100% | |
 
-**Fix to try:** replace it with an English full-text search (`tsvector` with an index) on title and
-text, or drop it from the fusion. Measure both.
+All tools answer in 7 to 60 ms.
 
-### 3. Short SFDA list chunks with no link to products
+### The data behind them
 
-RMM (median 177 characters) and safety labeling (107) chunks are a title and a line or two, and many
-look alike ("Scientific name: X, Brand name: Y"). None of the SFDA list chunks has register
-numbers, so the drug-page filter (92 to 93%) cannot help them.
+| what | count |
+|---|---|
+| registered products | 9,265 |
+| with an Arabic trade name | 7,633 (82%) |
+| with a price | 9,265 |
+| price currency stated by the source | **0**: every price is riyal by our assumption |
+| products whose every ingredient DDInter knows (sample of 1,500) | **78%** (24% of ingredients unknown to it) |
+| one-ingredient products with MeDIC contraindication rows | 2,082 |
+| of them, shown at least one contraindication | **709 (34%)** |
+| contraindication rows shown of rows recorded | **1,169 of 7,214 (16%)** |
+| shortage list rows linked to a product for sure | **498 of 723 (69%)** |
+| products with a real pharmacy picture | 5,392 (3,873 have a marked placeholder) |
+| real pictures whose printed text confirms the product (OCR) | 2,966 |
+| real pictures whose printed strength differs from the product | **662** |
 
-**Fix to try:** put the brand and scientific names of the row into each chunk's text, and fill
-`register_numbers` from the catalog's list links (`catalog.source_list_links`), so a question on a
-drug page also reaches its SFDA documents.
+### Answers (30 Arabic questions)
 
-### 4. The assistant does not always use the passage it found
+| question | correct |
+|---|---|
+| ingredient | 5 of 5 |
+| interaction | 5 of 5 |
+| contraindication | 5 of 5 |
+| alternatives | 4 of 5 |
+| shortage | 4 of 5 |
+| price | 4 of 5 |
+| **all** | **27 of 30 (90%)**, median 25 s |
 
-Cases where retrieval put the right chunk in the first 4 and the answer still failed:
+The three that failed:
 
-- **Xofigo** (scientific name; chunk ranked 1st): the answer was withheld as "nothing I can rely
-  on". The checks after the model removed it.
-- **AZILECT** (chunk ranked 2nd): the brand is not in the Saudi registry, so the model went to the
-  web and never searched the documents, which have the US label under the active ingredient
-  (rasagiline).
-- **Lemtrada** (chunk ranked 4th): the answer is the generic "do not stop or change your medicine"
-  wording and nothing from the document.
-- **Daratumumab** (chunk ranked 1st): the answer used the US label and web articles instead of the
-  SFDA safety signal it was asked about.
+- **Price of Erwinase (25,697.15)**: the answer named the product but no price. The number check
+  after the model removed it: it does not read thousands separators, so "25,697.15" is checked as
+  "697.15", which no tool returned. Confirmed by a direct call of `ungrounded_facts`; it happens for
+  `25,697.15`, `٢٥٬٦٩٧٫١٥` and `25 697.15`. **Every price of 1,000 riyal or more written with a
+  separator is deleted.**
+- **Shortage of XYLO-MEPHA**: the tool returned "on the shortage list", but the sentence saying so
+  was removed by the checks after the model; only the "this is SFDA's list" caveat was left.
+- **Alternatives to Opimol**: judged wrong, but the answer is right (it lists Timoptol 0.5% and
+  three more with prices). The judge was misled because every alternative is marked "needs a
+  pharmacist check" (the `%` unit, problem 7). Counted as a judge error, so really 28 of 30.
 
-**Fix to try:** look at each run's tool calls and the guardrail that removed text; when a brand is
-not registered, also search the documents by the ingredient name.
+The structured data is answered much better (90%) than the documents (60%): the tools return exact
+records, and the assistant only has to repeat them.
 
-### 5. Slow answers
+## All problems, in order of work
 
-Median 29 s, up to 87 s on the free model plans (several model and tool rounds per question). The
-4 s text search (problem 2) adds to every document search.
+Correctness first (an answer that hides or loses a right fact), then what the most users meet,
+then coverage.
 
-### 6. The evaluation itself needs a human pass
+### 1. The checks after the model delete right facts
 
-- **2 of the 150 questions are wrong**: "scientific name of letrozole?" expects "Femara" (a brand);
-  the Arabic of "placebo" came out as "المنبوذ" ("the outcast"). The quote check cannot catch a
-  question that is wrong about its own quote. Some questions test background sentences rather than
-  facts people ask about (daratumumab: "most common cause of eye redness").
-- **The judge sees only the document chunks**, not the registry rows, SFDA site or web pages the
-  answer also cited. So "unsupported sentences" (20 of 30 answers) is overstated: most flagged
-  sentences come from those other sources (registry names and strengths, reporting channels) or are
-  safety notes. It also flagged one made-up-name answer that correctly said "not found".
+- Numbers with a thousands separator are taken apart (Erwinase price): every price of 1,000 or more
+  can vanish.
+- The sentence carrying the answer is removed while its caveat stays (XYLO-MEPHA shortage).
+- A right answer from the first-ranked document is withheld (Xofigo).
 
-**Fix:** a pharmacist or the owner reviews the golden questions once (marks wrong ones), and the
-judge receives everything the tools returned.
+**Fix:** read `25,697.15`, `٢٥٬٦٩٧٫١٥` and `25 697.15` as one number in `ungrounded_facts` (with a
+failing test first), then look at why the claim check removed the shortage and Xofigo sentences.
 
-## Order of work
+### 2. The evaluation needs a human pass
 
-1. Fix the evaluation (problem 6), so the numbers can be trusted, and re-run.
-2. Text search (problem 2): quick, and it speeds up every question.
-3. Arabic query rewriting (problem 1): the largest gain for users.
-4. SFDA chunk names and register numbers (problem 3).
-5. The answer cases (problem 4), one by one.
-6. Then load the 92 SFDA evaluation reports and measure them the same way.
+2 of the 150 document questions are wrong; the document judge sees only the cited chunks, not the
+registry rows or web pages, so its count of unsupported sentences (20 of 30 answers) is too high;
+two judge verdicts were wrong (a made-up name answered "not found", the Opimol alternatives).
+
+**Fix:** the owner or a pharmacist marks wrong golden questions once; the judge receives everything
+the tools returned.
+
+### 3. The text search adds nothing and costs 4 s a question
+
+It finds the right chunk for 41 of 300 questions, almost never in Arabic, and fused with the
+vector search it pushes the right chunk down (English first place 54% alone, 46% fused). One query
+reads the whole table (no trigram index on `title`).
+
+**Fix:** an English full-text index on title and text, or drop it from the fusion; measure both.
+
+### 4. Arabic questions find the document less often
+
+62% against 76% in English: the documents are English. In the assistant the model writes its own
+search query, often in English, so the real gap may be smaller; measure the query it sends.
+
+**Fix:** search with an English rewrite of the question as well as the question, fused.
+
+### 5. SFDA list chunks are short and not linked to products
+
+RMM (median 177 characters) and safety labeling (107) chunks read alike; no SFDA chunk has register
+numbers, so the drug-page filter (92 to 93%) cannot reach them. The links exist already:
+`catalog.source_list_links` has matched rows for DHPC (141), RMM (761) and safety labeling (263).
+
+**Fix:** fill each chunk's `register_numbers` from the matched links and put the brand and
+scientific names into the chunk text.
+
+### 6. The assistant does not always use what it found
+
+AZILECT (an unregistered brand: the model went to the web instead of searching the documents by the
+ingredient), Lemtrada (generic wording only), daratumumab (the US label instead of the SFDA signal).
+
+**Fix:** when a brand is not registered, search the documents by its ingredient; read the tool
+calls of each failed case.
+
+### 7. Identical products are not called equivalent
+
+30% of products with an identical ingredient, strength and form get "needs a pharmacist check":
+
+- the `%` unit is not read (timolol 0.25%, xylometazoline 0.05%), so the strength is "unknown";
+- the strength printed in the name ("250 mg/20 ml") is checked against the registry's per-ml
+  strength (12.5 mg/ml) and called a disagreement, though it is the same;
+- biologics (Aranesp) are always for the pharmacist; this one is on purpose.
+
+**Fix:** read `%` as grams per 100 ml, and compare a printed "X mg/Y ml" with the per-ml strength.
+
+### 8. Most contraindications are hidden
+
+The filter shows a MeDIC row only when its label sentence names the condition, says
+"contraindicated" and applies to every form. It shows 16% of the rows, and 66% of the products with
+rows show none. Some hidden rows are right but worded differently (alprazolam: "angle-closure
+glaucoma" in MeDIC, "narrow-angle glaucoma" in the label).
+
+**Fix:** a pharmacist reviews a sample of hidden rows; add synonyms where the hidden row is right.
+
+### 9. Misspelt names
+
+With two letters swapped, the right brand is first 75% of the time and in the first 5 85%. The
+misses are swaps inside multi-word names ("ADOL ERCTAL", "ACID HAEMDOIALYSIS", "FOLCIUM").
+
+### 10. Shortage rows not linked to a product
+
+225 of 723 rows of the shortage list are linked only as "possible", so the shortage of those
+products is never shown.
+
+### 11. Interaction coverage
+
+22% of products have at least one ingredient DDInter does not know; the assistant says so (the
+`coverage` record), but those pairs are never checked.
+
+### 12. Prices have no confirmed currency
+
+All 9,265 prices are riyal by our assumption (`owner_assumption`); the answers say "ريال سعودي
+افتراضي". SFDA does not state it.
+
+### 13. Pictures
+
+662 real pictures show a different strength from the product, and 3,873 products have only a
+placeholder.
+
+### 14. Arabic names with unit words
+
+Some Arabic brand names keep unit words after cleaning ("مياكالسيك وحده دولية/").
+
+### 15. Slow answers
+
+Median 25 to 29 s, up to 87 s, on the free model plans; the text search (problem 3) adds 4 s to
+every document search.
+
+After these: load the 92 SFDA evaluation reports and measure them the same way.
 
 ## Running it again
 
 ```powershell
 uv run python -m pharmavique.bootstrap.cli rag-eval-retrieval --label <name>
 uv run python -m pharmavique.bootstrap.cli rag-eval-answers --label <name>
+uv run python -m pharmavique.bootstrap.cli facts-eval-tools --label <name>
+uv run python -m pharmavique.bootstrap.cli facts-eval-answers --label <name>
 ```
 
-Retrieval takes about 20 minutes (mostly the slow text search); answers about 40 minutes for 38
-questions. Both write a `.jsonl` with every question and a `.md` summary to `data/eval/rag/`.
+Document retrieval takes about 20 minutes (mostly the slow text search), the tools a few seconds,
+and each answer run 30 to 40 minutes. Each writes a `.jsonl` with every case and a `.md` summary.

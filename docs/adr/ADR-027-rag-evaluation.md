@@ -71,6 +71,20 @@ Known limits of this first version: 2 of the 150 generated questions are wrong a
 quote, and the judge sees only the document chunks an answer cited (not the registry rows or web
 pages), so its count of unsupported sentences is too high. Both are the first things to fix.
 
+## Addition, same day: the structured data
+
+The owner asked to measure the rest of what the assistant reads. `bootstrap/facts_eval_cli.py`
+builds 160 cases from the database with a fixed seed (name searches, alternatives, major
+interactions, contraindications, shortages, prices, ingredients), whose expected answers come from
+the same tables, so no model writes them. `facts-eval-tools` runs them through the assistant's own
+tools (`build_drug_facts`, split out of `build_assistant` for this) and reports data coverage;
+`facts-eval-answers` asks the real assistant 30 of them in Arabic and has the chat model judge each
+answer against the expected fact. A contraindication case expects a row the tool shows (the tool
+hides rows on purpose); how many it hides is reported on its own.
+
+Baseline: the tools are right 70 to 100% (alternatives and misspelt names lowest), the answers 27 of
+30. The failures found, in both parts, are listed in order in the report.
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before
