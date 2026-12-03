@@ -54,3 +54,9 @@ class RetrievePassages:
         weights = [1.0] * len(rankings) + [TEXT_WEIGHT]
         rankings.append(await self._search.by_text(query, register_numbers, CANDIDATES))
         return fuse(*rankings, limit=limit, weights=weights)
+
+    async def named(self, name: str, limit: int = 6) -> list[Passage]:
+        """Passages that name `name` as written: a brand not registered here is named in the
+        label of its ingredient. Not searched by meaning, which finds whatever reads alike."""
+        cleaned = " ".join(name.split())
+        return await self._search.by_name(cleaned, limit) if cleaned else []

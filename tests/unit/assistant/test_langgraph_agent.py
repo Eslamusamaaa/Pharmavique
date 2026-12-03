@@ -39,6 +39,9 @@ class FakeFacts:
     ) -> list[dict[str, Any]]:
         return [{"chunk_id": "c9", "title": "DHPC", "text": "...", "source_ref": "https://s/d"}]
 
+    async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
+        return []
+
     async def contraindications(self, register_number: str) -> list[dict[str, Any]]:
         return [
             {
@@ -639,3 +642,50 @@ def test_the_documents_tool_asks_for_english_search_words() -> None:
     (tool,) = [t for t in box.tools() if t.name == "search_documents"]
 
     assert "English" in tool.description
+
+
+class UnregisteredBrand(FakeFacts):
+    def __init__(self, match: str) -> None:
+        self.match = match
+        self.named: list[str] = []
+
+    async def search_drugs(self, query: str, limit: int) -> list[dict[str, Any]]:
+        return [{"register_number": "2-2", "trade_name_en": "AZITHRO", "name_match": self.match}]
+
+    async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
+        self.named.append(name)
+        return [
+            {
+                "chunk_id": "c1",
+                "list": "us-labels",
+                "title": "RASAGILINE MESYLATE: indications and usage",
+                "text": "AZILECT (rasagiline tablets) is indicated for Parkinson's disease.",
+                "source_ref": "https://dailymed.nlm.nih.gov/x",
+            }
+        ]
+
+
+async def test_a_name_the_registry_does_not_have_is_looked_up_in_the_documents() -> None:
+    # evaluation 2026-12-03, root cause C: AZILECT is not registered in Saudi Arabia; its US
+    # label (under rasagiline) names it, but the model went to the web and never searched it
+    facts = UnregisteredBrand("similar_name_only")
+    model = ScriptedModel(call("search_drugs", {"query": "Azilect"}, "a"), AIMessage("[1]"))
+
+    run = await LangGraphAgentRunner(model, facts).run("وش هو أزيليكت؟", Level.PATIENT, None)
+
+    assert facts.named == ["Azilect"]
+    records = json.loads(run.evidence[0])["records"]
+    assert records[0]["name_match"] == "similar_name_only"
+    named = records[1]
+    assert named["kind"] == "document_naming_the_name"
+    assert named["title"].startswith("RASAGILINE")
+    assert "not registered" in named["note"]
+
+
+async def test_a_name_the_registry_has_is_not_looked_up_in_the_documents() -> None:
+    facts = UnregisteredBrand("exact")
+    model = ScriptedModel(call("search_drugs", {"query": "Azithro"}, "a"), AIMessage("لا شيء."))
+
+    await LangGraphAgentRunner(model, facts).run("وش هو أزيثرو؟", Level.PATIENT, None)
+
+    assert facts.named == []

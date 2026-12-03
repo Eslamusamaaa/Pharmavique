@@ -48,6 +48,7 @@ class FakeSearch:
         self.vector_hits = by_vector
         self.text_hits = by_text
         self.filters: list[tuple[str, ...]] = []
+        self.names: list[str] = []
 
     async def by_vector(
         self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
@@ -58,6 +59,10 @@ class FakeSearch:
     async def by_text(
         self, query: str, register_numbers: Sequence[str], limit: int
     ) -> list[Passage]:
+        return self.text_hits[:limit]
+
+    async def by_name(self, name: str, limit: int) -> list[Passage]:
+        self.names.append(name)
         return self.text_hits[:limit]
 
 
@@ -185,3 +190,16 @@ def test_a_ranking_with_less_weight_counts_less() -> None:
     heavy, light = [passage("a"), passage("b")], [passage("b"), passage("a")]
 
     assert [p.chunk_id for p in fuse(heavy, light, limit=2, weights=(1.0, 0.5))] == ["a", "b"]
+
+
+async def test_a_name_is_looked_up_as_written_in_the_passages_not_by_meaning() -> None:
+    # evaluation 2026-12-03, root cause C: a brand not registered here is named in its US label;
+    # a search by meaning of a bare brand name finds whatever reads alike
+    search = FakeSearch(by_vector=[passage("alike")], by_text=[passage("names-it")])
+    embedder = FakeEmbedder()
+
+    found = await RetrievePassages(search, embedder).named(" AZILECT ", limit=3)
+
+    assert [p.chunk_id for p in found] == ["names-it"]
+    assert search.names == ["AZILECT"]
+    assert embedder.calls == []

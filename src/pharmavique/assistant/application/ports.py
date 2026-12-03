@@ -79,6 +79,10 @@ class DrugFacts(Protocol):
         `question`, the user's own words in any language."""
         ...
 
+    async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
+        """Passages that name the medicine `name` as written (its brand part)."""
+        ...
+
     async def contraindications(self, register_number: str) -> list[dict[str, Any]]:
         """Conditions the product's ingredients are recorded as contraindicated with (source and
         label text each), then one `coverage` record: a missing record is never a clearance."""

@@ -196,3 +196,25 @@ async def test_text_search_uses_an_index(factory: async_sessionmaker[AsyncSessio
         definitions = [row[0] for row in result]
 
     assert any("gin" in d.lower() and "search" in d for d in definitions)
+
+
+async def test_a_name_search_finds_the_passages_that_name_it_as_a_whole(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # evaluation 2026-12-03, root cause C: a brand not registered here (AZILECT) is named in the
+    # US label of its ingredient, which the assistant never searched
+    store = PostgresChunkStore(factory)
+    await store.replace(
+        "us-labels",
+        chunk_document(doc("a", "AZILECT (rasagiline) is indicated for Parkinson's.", "us-labels"))
+        + chunk_document(doc("b", "Rasagiline is a MAO-B inhibitor.", "us-labels"))
+        + chunk_document(doc("c", "Plan the dose; B vitamins are not affected.", "us-labels"))
+        + chunk_document(doc("d", "Take Plan B as soon as possible.", "us-labels")),
+    )
+    search = PostgresPassageSearch(factory)
+
+    assert [p.text[:7] for p in await search.by_name("Azilect", 5)] == ["AZILECT"]
+    assert [p.text for p in await search.by_name("plan b", 5)] == [
+        "Take Plan B as soon as possible."
+    ]
+    assert await search.by_name("   ", 5) == []

@@ -295,6 +295,20 @@ class ContractDrugFacts:
             for p in passages
         ]
 
+    async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
+        passages = await self._passages.named(core_name(name), limit)
+        return [
+            {
+                "chunk_id": p.chunk_id,
+                "list": p.list_name,
+                "title": p.title,
+                "text": p.text,
+                "source_ref": p.source_ref,
+                "published": p.published,
+            }
+            for p in passages
+        ]
+
     async def check_interactions(self, register_numbers: Sequence[str]) -> list[dict[str, Any]]:
         if self._interactions is None:
             raise ValueError("the interaction source is not available")

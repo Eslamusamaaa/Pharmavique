@@ -64,3 +64,7 @@ class PassageSearch(Protocol):
     async def by_text(
         self, query: str, register_numbers: Sequence[str], limit: int
     ) -> list[Passage]: ...
+
+    async def by_name(self, name: str, limit: int) -> list[Passage]:
+        """Passages holding `name` as a whole phrase (its words together, in order)."""
+        ...

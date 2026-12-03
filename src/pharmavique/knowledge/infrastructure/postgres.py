@@ -139,6 +139,23 @@ _BY_TEXT = text(
     """
 )
 
+# A name, not a question: its words together and in order, in English or Arabic.
+_BY_NAME = text(
+    """
+    WITH q AS (
+        SELECT CAST(nullif(concat_ws(' | ',
+            nullif(CAST(phraseto_tsquery('english', :name) AS text), ''),
+            nullif(CAST(phraseto_tsquery('arabic', :name) AS text), '')
+        ), '') AS tsquery) AS words
+    )
+    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
+    FROM knowledge.chunk, q
+    WHERE q.words IS NOT NULL AND search @@ q.words
+    ORDER BY ts_rank_cd(search, q.words) DESC, chunk_id
+    LIMIT :limit
+    """
+)
+
 
 def _vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(f"{value:.7g}" for value in vector) + "]"
@@ -205,4 +222,9 @@ class PostgresPassageSearch:
         params = {"query": query, "numbers": list(register_numbers), "limit": limit}
         async with self._session_factory() as session:
             rows = (await session.execute(_BY_TEXT, params)).all()
+        return [_passage(row) for row in rows]
+
+    async def by_name(self, name: str, limit: int) -> list[Passage]:
+        async with self._session_factory() as session:
+            rows = (await session.execute(_BY_NAME, {"name": name, "limit": limit})).all()
         return [_passage(row) for row in rows]

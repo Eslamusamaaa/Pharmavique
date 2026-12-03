@@ -164,6 +164,13 @@ MAX_INTERACTION_PRODUCTS = 6
 # Groq refuses outright (2026-11-25), so the question went to a slow backup.
 MAX_DOCUMENTS = 4
 MAX_DOCUMENT_TEXT = 800  # characters of one passage given to the model
+MAX_NAMING = 3  # passages naming a medicine the registry does not have
+# A registry row whose name is the one searched for (search_drugs' `name_match`)
+_NAME_FOUND = frozenset({"exact", "longer_name"})
+_NAMING_NOTE = (
+    "No registered product has this name: it is not registered in Saudi Arabia under it, or is "
+    "spelt otherwise. This official passage names it; its title says which medicine it is about."
+)
 MAX_WEB_SEARCHES = 2  # per question (ADR-017)
 MAX_WEB_QUERY = 120
 MAX_SITE_CHECKS = 2  # per question: the site is asked politely
@@ -243,11 +250,22 @@ class ToolBox:
     def tools(self) -> list[BaseTool]:
         async def search_drugs(query: str) -> str:
             """Find registered drugs by trade name, active ingredient or register number (Arabic
-            or English, misspellings allowed). Returns up to 8 products with register numbers."""
+            or English, misspellings allowed). Returns up to 8 products with register numbers;
+            when none has the name, also the official passages that name it."""
 
             async def work() -> list[dict[str, Any]]:
                 text = _query(query)
-                return self._cite(await self._facts.search_drugs(text, 8), "catalog")
+                rows = self._cite(await self._facts.search_drugs(text, 8), "catalog")
+                if any(row.get("name_match") in _NAME_FOUND for row in rows):
+                    return rows
+                # A brand sold elsewhere is named in the label of its ingredient (evaluation
+                # report 2026-12-03, root cause C): found here, whatever the model does next.
+                naming = await self._facts.documents_naming(text, MAX_NAMING)
+                for row in naming:
+                    row["text"] = str(row.get("text", ""))[:MAX_DOCUMENT_TEXT]
+                    row["kind"] = "document_naming_the_name"
+                    row["note"] = _NAMING_NOTE
+                return rows + self._cite(naming, "document")
 
             return await self._call("search_drugs", work, query=query)
 
