@@ -103,6 +103,15 @@ Xofigo was right when asked again. So both answer evaluations now:
 - leave out golden questions a person marked as wrong in `review.jsonl`, in their language (two
   so far).
 
+## Addition, same day: grounding by checked quotes
+
+The traces showed that the claim check, asked for a bare list of unsupported sentences, kept or
+removed different sentences on each run. It now gives one verdict per sentence, with a quote that
+the code looks up in the sources. It can also cut only the last clause of a sentence that mixes a
+sourced fact with one from memory, and the uses check cuts the same way. A model-free names check
+removes a sentence holding a name no source or question contains. Details are in the report,
+root cause B. The checks know no medicine, so new or removed products need no change.
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before

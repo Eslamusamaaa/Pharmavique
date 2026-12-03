@@ -229,6 +229,30 @@ If the model step fails, the deterministic step still decides; an answer is neve
 unchecked. Every removal (which check, which sentence) is recorded for the observer and the
 evaluation.
 
+**Built (2026-12-03).** The checks are scoped to all the tool output of the turn, not to each
+sentence's citations: the agent renumbers citations in the final answer, so a sentence's [n] does
+not name the record it came from. The rest of the plan holds, and nothing knows any medicine:
+
+- **Quotes the code checks** (`domain/grounding.py`). The model gives one verdict per numbered
+  sentence: `supported` with a quote copied from the sources, `partly`, `unsupported`, or `none`
+  (no claim, such as "ask your pharmacist"). A sentence stays only when its quote really is in
+  the sources (case, spacing and JSON marks aside). A `none` sentence with a strength, price or
+  register number still needs a quote. A reply that skips a sentence is a failure, never
+  "supported".
+- **Only the wrong clause goes** (`domain/clauses.py`). Models join a sourced fact and one from
+  memory in one sentence ("the scientific name is X, and it is used for Y [1]."). The claim
+  check (`partly`, with the clause to remove) and the uses check now cut that last clause and
+  keep the rest with its citation. A cut is made only when the text really is the last clause
+  (after a comma or semicolon, before only citations); otherwise the whole sentence goes.
+- **Names with no model** (`without_unknown_names`). An English word inside an Arabic sentence,
+  or a capitalised word inside an English one, must be in the tool output, the question or the
+  conversation, as written or as another form of the same word (a shared stem of 7 letters or
+  more, "premedication" for "Premedicate"). A shorter word must match exactly. This check runs
+  even when the model check fails.
+
+Re-tested live on the questions that failed: Xofigo (3 of 3 right, was withheld or cut), Lemtrada
+infusion reactions (kept, was cut), the Erwinase price and the XYLO-MEPHA shortage (kept).
+
 ### C. Retrieval built for the documents we have (symptoms 3, 4, 5, 6)
 
 - **Text search.** It compares a whole question with a 1,200-character chunk by trigram
