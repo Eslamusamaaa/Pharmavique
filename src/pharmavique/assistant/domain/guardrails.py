@@ -12,8 +12,15 @@ the answer is withheld instead of shown with an invented fact.
 
 import re
 from collections.abc import Sequence
-from decimal import Decimal, InvalidOperation
 
+from pharmavique.shared_kernel.quantities import (
+    REGISTER_NUMBER,
+    UNIT_PATTERN,
+    ascii_digits,
+    known_values,
+    numbers_in,
+    register_numbers_in,
+)
 from pharmavique.shared_kernel.text import normalize_text
 
 INJECTION_REPLY = (
@@ -48,20 +55,10 @@ def looks_like_injection(question: str) -> bool:
 
 
 # ---- grounding of numbers ---------------------------------------------------------------------
-_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")  # noqa: RUF001
-_UNITS = r"mg|mcg|µg|g|ml|iu|%|ملجم|مجم|ملغ|مغ|ميكروجرام|جم|جرام|مل|وحدة|ريال|SAR|SR|ر\.س"
-_WITH_UNIT = re.compile(rf"(\d+(?:\.\d+)?)\s*({_UNITS})(?![A-Za-z])", re.IGNORECASE)
-_REGISTER = re.compile(r"(?<!\d)(\d{10})(?!\d)")
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-
-
-def _canonical(number: str) -> str:
-    try:
-        value = Decimal(number)
-    except InvalidOperation:
-        return number
-    text = format(value.normalize(), "f")
-    return text.rstrip(".") if "." in text else text
+# Numbers, units and register numbers are read by `shared_kernel.quantities`, the same way for the
+# answer and for what the tools returned ("25,697.15" is one number, "42-222-10" a register number).
+_UNITS = UNIT_PATTERN
+_DIGITS_ONLY = re.compile(r"\d+")
 
 
 # "31. 65 ريال": some models put a space after the decimal point. Joined only when a unit or a
@@ -105,18 +102,15 @@ def without_ungrounded_sentences(answer: str, evidence: Sequence[str]) -> str | 
 
 
 def ungrounded_facts(answer: str, evidence: Sequence[str]) -> list[str]:
-    """Numbers with a medicine unit or currency, and register numbers, that no tool returned."""
-    text = answer.translate(_ARABIC_DIGITS)
-    raw = [n for item in evidence for n in _NUMBER.findall(item.translate(_ARABIC_DIGITS))]
-    known = {_canonical(n) for n in raw} | set(raw)  # raw keeps leading zeros of register numbers
+    """Numbers with a medicine unit or currency, and register numbers, that no tool returned. A
+    number counts as returned when any of its readings is one a tool returned."""
+    known = known_values(tuple(evidence))
+    registers = {number for item in evidence for number in register_numbers_in(item)}
     missing: list[str] = []
-    for match in _WITH_UNIT.finditer(text):
-        number, unit = match.group(1), match.group(2)
-        if _canonical(number) not in known:
-            missing.append(f"{number} {unit}")
-    for match in _REGISTER.finditer(text):
-        if match.group(1) not in known:
-            missing.append(match.group(1))
+    for mention in numbers_in(answer):
+        if mention.unit is not None and not mention.values & known:
+            missing.append(f"{mention.text} {mention.unit_text}")
+    missing.extend(n for n in register_numbers_in(answer) if n not in registers)
     return missing
 
 
@@ -243,14 +237,26 @@ _CALLING = re.compile(
 _DIGIT_GROUP = re.compile(r"(?<![\d.,])\+?\d[\d\-]*\d(?![\d.,])")
 
 
+def _without_quantities(piece: str) -> str:
+    """`piece` with ASCII digits, and with blanks where it writes a number with its unit or a
+    register number (the number check reads those)."""
+    text = REGISTER_NUMBER.sub(lambda m: " " * len(m.group(0)), ascii_digits(piece))
+    for mention in reversed(numbers_in(text)):
+        if mention.unit is not None:
+            text = (
+                f"{text[: mention.start]}{' ' * (mention.end - mention.start)}{text[mention.end :]}"
+            )
+    return text
+
+
 def without_unverified_phone_numbers(answer: str, evidence: Sequence[str]) -> str | None:
     """The answer without the sentences that give a phone number no tool returned and that is not
     a known line, plus a short note; None when what is left is too short to stand as an answer."""
-    raw = [n for item in evidence for n in _NUMBER.findall(item.translate(_ARABIC_DIGITS))]
+    raw = [n for item in evidence for n in _DIGITS_ONLY.findall(ascii_digits(item))]
     known = set(raw) | KNOWN_LINES
 
     def invented(piece: str) -> bool:
-        text = _WITH_UNIT.sub(" ", piece.translate(_ARABIC_DIGITS))  # a strength is not a phone
+        text = _without_quantities(piece)  # a strength, a price or a register number is no phone
         if not _CALLING.search(text):
             return False
         groups = (re.sub(r"\D", "", group) for group in _DIGIT_GROUP.findall(text))

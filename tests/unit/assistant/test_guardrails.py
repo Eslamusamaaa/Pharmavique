@@ -255,3 +255,32 @@ def test_known_lines_and_numbers_from_the_tools_are_kept(sentence: str) -> None:
     answer = f"{KEPT} {sentence}"
 
     assert without_unverified_phone_numbers(answer, EVIDENCE) == answer
+
+
+# Evaluation report 2026-12-03, root cause A: every check reads numbers the same way.
+@pytest.mark.parametrize("price", ["25,697.15", "٢٥٬٦٩٧٫١٥", "25 697.15"])  # noqa: RUF001
+def test_a_price_with_a_thousands_separator_is_grounded_by_the_same_number(price: str) -> None:
+    evidence = ('{"registered_price": {"amount": "25697.15"}}',)
+
+    assert ungrounded_facts(f"سعره المسجل {price} ريال [1].", evidence) == []
+
+
+def test_a_price_with_a_thousands_separator_no_tool_gave_is_still_caught() -> None:
+    evidence = ('{"registered_price": {"amount": "697.15"}}',)
+
+    assert ungrounded_facts("سعره 25,697.15 ريال", evidence) == ["25,697.15 ريال"]
+
+
+def test_an_old_style_register_number_is_checked_against_the_tools() -> None:
+    evidence = ('{"register_number": "42-222-10"}',)
+
+    assert ungrounded_facts("رقم التسجيل 42-222-10", evidence) == []
+    assert ungrounded_facts("رقم التسجيل 41-222-10", evidence) == ["41-222-10"]
+
+
+def test_a_register_number_after_the_word_number_is_not_taken_for_a_phone_number() -> None:
+    answer = "منتج XYLO-MEPHA (رقم التسجيل 42-222-10) مدرج في قائمة النقص [1]. هذا سجل الهيئة فقط."
+
+    assert without_unverified_phone_numbers(answer, ('{"register_number": "42-222-10"}',)) == (
+        answer
+    )
