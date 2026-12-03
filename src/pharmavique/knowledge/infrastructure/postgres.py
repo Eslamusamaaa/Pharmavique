@@ -116,6 +116,9 @@ _BY_VECTOR = text(
     """
 )
 _ITERATIVE_SCAN = text("SET LOCAL hnsw.iterative_scan = strict_order")
+# The index's default breadth (40) missed nearest passages: 70% of English questions found the
+# right one in the first 6, against 83% at 200 (evaluation 2026-12-03, root cause C).
+_EF_SEARCH = text("SET LOCAL hnsw.ef_search = 200")
 _BY_TEXT = text(
     """
     SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
@@ -184,6 +187,7 @@ class PostgresPassageSearch:
         async with self._session_factory() as session, session.begin():
             # the HNSW index filters after its scan: keep scanning until enough rows pass
             await session.execute(_ITERATIVE_SCAN)
+            await session.execute(_EF_SEARCH)
             rows = (await session.execute(_BY_VECTOR, params)).all()
         return [_passage(row) for row in rows]
 
