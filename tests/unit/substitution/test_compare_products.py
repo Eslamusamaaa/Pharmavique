@@ -29,9 +29,29 @@ def test_a_different_strength_is_not_equivalent() -> None:
 
 
 def test_another_dosage_form_needs_a_pharmacist_check_not_a_guess() -> None:
-    result = verdict_of(product("x", "Film-coated tablet", ("PARACETAMOL", "500", "mg")))
+    result = verdict_of(product("x", "Capsule", ("PARACETAMOL", "500", "mg")))
 
     assert result == "possible_needs_pharmacist_check"
+
+
+def test_another_wording_of_the_same_form_is_still_equivalent() -> None:
+    # evaluation report 2026-12-03: "Tablet" and "Film-coated tablet" were never equivalent
+    assert verdict_of(product("x", "Film-coated tablet", ("PARACETAMOL", "500", "mg"))) == (
+        "equivalent"
+    )
+
+
+def test_another_release_is_not_equivalent() -> None:
+    assert verdict_of(product("x", "Prolonged-release tablet", ("PARACETAMOL", "500", "mg"))) == (
+        "not_equivalent"
+    )
+
+
+def test_a_percent_strength_compares_with_the_same_percent() -> None:
+    cream = product("c", "Cream", ("HYDROCORTISONE", "1", "%"))
+    same = product("d", "Cream", ("HYDROCORTISONE", "1", "%"))
+
+    assert CompareProductsHandler().compare(cream, [same])[0].verdict == "equivalent"
 
 
 def test_a_missing_or_unreadable_strength_needs_a_pharmacist_check() -> None:
@@ -145,3 +165,18 @@ def test_a_name_that_prints_the_total_of_a_combination_agrees_with_the_registry(
     other = combo("2", "MEGAMOX 1GM TAB", lines)
 
     assert CompareProductsHandler().compare(base, [other])[0].verdict == "equivalent"
+
+
+def test_a_name_that_prints_an_amount_per_volume_agrees_with_the_per_ml_strength() -> None:
+    # the name prints 250 mg in 20 ml; the registry records 12.5 mg/ml
+    def vial(pid: str, name: str) -> ProductFacts:
+        line = (IngredientFacts("DRUGAMIDE", "12.5", "mg/ml"),)
+        return ProductFacts(
+            pid, line, "Concentrate for solution for infusion", "Intravenous use", name
+        )
+
+    results = CompareProductsHandler().compare(
+        vial("1", "DRUGAMIDE 250 MG/20 ML"), [vial("2", "OTHERAMIDE 12.5 MG/ML")]
+    )
+
+    assert results[0].verdict == "equivalent"

@@ -69,7 +69,7 @@ PRODUCTS = {
     "2": details("2", company="OTHER", price="4.00"),
     "3": details("3", strength="650"),
     "4": details("4", ingredient="IBUPROFEN"),
-    "5": details("5", form="Effervescent tablet"),
+    "5": details("5", form="Capsule"),
 }
 
 

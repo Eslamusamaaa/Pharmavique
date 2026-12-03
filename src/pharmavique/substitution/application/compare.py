@@ -1,22 +1,42 @@
 """Turn catalog facts into product specs and assess them with the equivalence rules.
 
 Conservative on purpose: an ingredient is identified by its normalized name, a strength is only
-read when its unit is one the domain knows, and two dosage forms count as one family only when
-they are written the same. Everything else is "unknown", which can never yield "equivalent".
+read when its unit can be read without a guess, and two dosage forms count as one family only when
+they read into the same parts (`domain.forms`). Everything else is "unknown", which can never yield
+"equivalent".
 """
 
 import re
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.substitution.contracts.queries import Comparison, ProductFacts
-from pharmavique.substitution.domain.equivalence import assess
+from pharmavique.substitution.domain.equivalence import Finding, assess
+from pharmavique.substitution.domain.forms import compare_forms, same_route
 from pharmavique.substitution.domain.spec import DosageFormFamily, IngredientStrength, ProductSpec
-from pharmavique.substitution.domain.strength import Quantity, Strength, Unit
+from pharmavique.substitution.domain.strength import (
+    AnyUnit,
+    NamedUnit,
+    Quantity,
+    Strength,
+    Unit,
+)
 
-_MASS_UNITS = {"mcg": Unit.MCG, "µg": Unit.MCG, "ug": Unit.MCG, "mg": Unit.MG, "g": Unit.G}
-_UNIT = re.compile(r"^\s*(mcg|µg|ug|mg|g|iu)\s*(?:/\s*(\d+(?:\.\d+)?)?\s*(ml|l))?\s*$")
+# How the registry writes each unit ("µ" alone is left out: micro of what is not said).
+_UNIT_SPELLINGS: dict[str, Unit] = {
+    "mcg": Unit.MCG, "µg": Unit.MCG, "μg": Unit.MCG, "ug": Unit.MCG, "mg": Unit.MG,
+    "g": Unit.G, "gm": Unit.G, "kg": Unit.KG, "µl": Unit.MCL, "μl": Unit.MCL, "ul": Unit.MCL,
+    "ml": Unit.ML, "l": Unit.L, "iu": Unit.IU, "i.u": Unit.IU, "i.u.": Unit.IU,
+    "million iu": Unit.MILLION_IU, "u": Unit.UNIT, "unit": Unit.UNIT, "units": Unit.UNIT,
+    "mmol": Unit.MMOL, "meq": Unit.MEQ, "kbq": Unit.KBQ, "mbq": Unit.MBQ,
+}  # fmt: skip
+_NAMED = re.compile(r"[a-z][a-z0-9\-]*(?: [a-z][a-z0-9\-]*)*")
+_PER = re.compile(r"(\d+(?:\.\d+)?)?\s*(.+)")
+# "%", "% (W/V)", "(V/V) %": a percent and, when written, what it is of what.
+_PERCENT = re.compile(r"(?:\(([wv])/([wv])\)\s*)?%\s*(?:\(([wv])/([wv])\))?")
+_PERCENT_BASIS = {"w": Unit.G, "v": Unit.ML}
 
 
 # Words in a trade name that say how the product is released or taken. The registry sometimes
@@ -46,47 +66,65 @@ _BIOLOGIC = re.compile(
     r"|teriparatide|\balfa\b|\bbeta\b|factor",
     re.IGNORECASE,
 )
-# Strengths printed in a trade name: "500 mg", "1 G", "16/12.5MG", "0.016 G/12.5 MG".
+# Strengths printed in a trade name: "500 mg", "1 G", "16/12.5MG", "0.016 G/12.5 MG", and an
+# amount in a volume, "250 MG/20 ML", "12.5 MG/ML".
+_AMOUNT_UNIT = r"mg|mcg|µg|ug|gm|g|iu|i\.u"
 _NAME_STRENGTH = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(?:(mg|mcg|µg|ug|gm|g|iu|i\.u)\b)?\s*/\s*(\d+(?:\.\d+)?)\s*"
-    r"(mg|mcg|µg|ug|gm|g|iu|i\.u)\b|(\d+(?:\.\d+)?)\s*(mg|mcg|µg|ug|gm|g|iu|i\.u)\b",
+    rf"(?P<conc>\d+(?:\.\d+)?)\s*(?P<conc_unit>{_AMOUNT_UNIT})\s*/\s*(?P<volume>\d+(?:\.\d+)?)?"
+    r"\s*(?P<volume_unit>ml|l)\b"
+    rf"|(?P<first>\d+(?:\.\d+)?)\s*(?:(?P<first_unit>{_AMOUNT_UNIT})\b)?\s*/\s*"
+    rf"(?P<second>\d+(?:\.\d+)?)\s*(?P<second_unit>{_AMOUNT_UNIT})\b"
+    rf"|(?P<alone>\d+(?:\.\d+)?)\s*(?P<alone_unit>{_AMOUNT_UNIT})\b",
     re.IGNORECASE,
 )
-_TO_MG = {"mg": Decimal(1), "mcg": Decimal("0.001"), "µg": Decimal("0.001"),
-          "ug": Decimal("0.001"), "g": Decimal(1000), "gm": Decimal(1000)}  # fmt: skip
 
 
-def _amount(number: str, unit: str) -> str:
-    """One printed amount in one scale: masses in mg, units as written ("1 G" is "1000")."""
-    unit = unit.lower().replace(".", "")
-    value = Decimal(number) * _TO_MG.get(unit, Decimal(1))
-    return format(value.normalize(), "f")
+def _amount(
+    number: str, unit: str, volume: str | None = None, volume_unit: str | None = None
+) -> Fraction | None:
+    """One printed amount in the domain's base units: mg (or IU), per ml when in a volume."""
+    strength = parse_strength(number, unit.lower().replace(".", ""))
+    if strength is None:
+        return None
+    value = strength.normalized().value
+    if volume_unit:
+        per = parse_strength(volume or "1", volume_unit)
+        if per is None:
+            return None
+        value /= per.normalized().value
+    return value
 
 
-def _printed_strengths(trade_name: str | None) -> frozenset[str]:
-    found: set[str] = set()
-    for first, first_unit, second, second_unit, alone, alone_unit in _NAME_STRENGTH.findall(
-        trade_name or ""
-    ):
-        if alone:
-            found.add(_amount(alone, alone_unit))
+def _printed_strengths(trade_name: str | None) -> frozenset[Fraction]:
+    found: set[Fraction | None] = set()
+    for match in _NAME_STRENGTH.finditer(trade_name or ""):
+        if match["conc"]:
+            found.add(
+                _amount(match["conc"], match["conc_unit"], match["volume"], match["volume_unit"])
+            )
+        elif match["alone"]:
+            found.add(_amount(match["alone"], match["alone_unit"]))
         else:
-            found.add(_amount(first, first_unit or second_unit))
-            found.add(_amount(second, second_unit))
-    return frozenset(found)
+            found.add(_amount(match["first"], match["first_unit"] or match["second_unit"]))
+            found.add(_amount(match["second"], match["second_unit"]))
+    return frozenset(value for value in found if value is not None)
 
 
-def _registry_strengths(facts: ProductFacts) -> frozenset[str]:
-    """Each registered strength, and their total: names often print the total of a combination
-    ("AUGMENTIN 1 G" is 875 mg + 125 mg, "CO-IRBETEL 312.5" is 300 mg + 12.5 mg)."""
-    found: set[str] = set()
+def _registry_strengths(facts: ProductFacts) -> frozenset[Fraction]:
+    """Each registered strength in base units (mg, or mg per ml), and the total of the amounts:
+    names often print the total of a combination ("AUGMENTIN 1 G" is 875 mg + 125 mg)."""
+    amounts: set[Fraction] = set()
+    found: set[Fraction] = set()
     for line in facts.ingredients:
-        value = _decimal(line.strength or "")
-        unit = (line.unit or "").lower().split("/")[0].strip()
-        if value is not None and unit:
-            found.add(_amount(str(value), unit))
-    if len(found) > 1:
-        found.add(format(sum((Decimal(v) for v in found), Decimal(0)).normalize(), "f"))
+        strength = parse_strength(line.strength, line.unit)
+        if strength is None:
+            continue
+        normalized = strength.normalized()
+        found.add(normalized.value)
+        if normalized.per is None:
+            amounts.add(normalized.value)
+    if len(amounts) > 1:
+        found.add(sum(amounts, Fraction(0)))
     return frozenset(found)
 
 
@@ -113,18 +151,11 @@ def _release(trade_name: str | None) -> frozenset[str] | None:
     return frozenset(_RELEASE_WORDS[w] for w in words if w in _RELEASE_WORDS)
 
 
-def _same_route(a: str | None, b: str | None) -> bool:
-    """Both routes unknown or written the same. One known and one not counts as different."""
-    if a is None and b is None:
-        return True
-    return a is not None and b is not None and _normalized(a) == _normalized(b)
-
-
 def _same_presentation(base: ProductFacts, other: ProductFacts) -> bool:
     """The same route, the same release and device words in the names, no biologic, and names
     whose printed strengths agree with the registry: an IV and an IM vial of one drug, a soluble and
     a plain tablet, a vial and a pen, or two biosimilars are for a pharmacist to judge."""
-    if not _same_route(base.route, other.route):
+    if not same_route(base.route, other.route):
         return False
     if _biologic(base) or _biologic(other):
         return False
@@ -146,22 +177,46 @@ def _decimal(text: str) -> Decimal | None:
     return value if value.is_finite() and value > 0 else None
 
 
+def _unit(text: str) -> AnyUnit | None:
+    """A unit as the registry writes it, or None. A name of letters with no known factor ("LfU",
+    "ELISA unit") is a named unit; anything with digits or marks that is not listed is unread."""
+    spelled = " ".join(text.lower().split())
+    if spelled in _UNIT_SPELLINGS:
+        return _UNIT_SPELLINGS[spelled]
+    return NamedUnit(spelled) if _NAMED.fullmatch(spelled) else None
+
+
 def parse_strength(amount: str | None, unit: str | None) -> Strength | None:
     """A strength the domain can compare, or None when it cannot be read without guessing."""
     if amount is None or unit is None:
         return None
     value = _decimal(amount)
-    match = _UNIT.match(unit.lower())
-    if value is None or match is None:
+    written = " ".join(unit.lower().split())
+    if value is None or not written:
         return None
-    mass, volume_amount, volume_unit = match.groups()
-    numerator = Quantity(value, Unit.IU if mass == "iu" else _MASS_UNITS[mass])
-    if volume_unit is None:
-        return Strength(numerator)
-    per_amount = _decimal(volume_amount) if volume_amount else Decimal(1)
+    percent = _PERCENT.fullmatch(written)
+    if percent is not None:
+        basis = [part for part in percent.groups() if part]
+        if not basis:
+            return Strength(Quantity(value, Unit.PERCENT))
+        of, per = _PERCENT_BASIS[basis[0]], _PERCENT_BASIS[basis[1]]
+        return Strength(Quantity(value, of), Quantity(Decimal(100), per))
+    pieces = written.split("/")
+    if len(pieces) > 2:
+        return None
+    numerator = _unit(pieces[0])
+    if numerator is None:
+        return None
+    if len(pieces) == 1:
+        return Strength(Quantity(value, numerator))
+    match = _PER.fullmatch(pieces[1].strip())
+    per_unit = _unit(match.group(2)) if match is not None else None
+    if match is None or per_unit is None:
+        return None
+    per_amount = _decimal(match.group(1)) if match.group(1) else Decimal(1)
     if per_amount is None:
         return None
-    return Strength(numerator, Quantity(per_amount, Unit.ML if volume_unit == "ml" else Unit.L))
+    return Strength(Quantity(value, numerator), Quantity(per_amount, per_unit))
 
 
 def _spec(facts: ProductFacts, family: DosageFormFamily | None) -> ProductSpec | None:
@@ -181,20 +236,30 @@ def _spec(facts: ProductFacts, family: DosageFormFamily | None) -> ProductSpec |
         return None
 
 
+_ONE = DosageFormFamily("same")
+
+
+def _families(
+    base: ProductFacts, other: ProductFacts
+) -> tuple[DosageFormFamily | None, DosageFormFamily | None]:
+    """The form families the rules compare: one family when the forms read the same and the
+    presentation agrees, two when the forms differ, unknown otherwise (a pharmacist decides)."""
+    finding = compare_forms(base.dosage_form, other.dosage_form)
+    if finding is Finding.DIFFERENT:
+        return _ONE, DosageFormFamily("other")
+    if finding is Finding.SAME and _same_presentation(base, other):
+        return _ONE, _ONE
+    return _ONE, None
+
+
 class CompareProductsHandler:
     """Implements `EquivalenceQueries` with the domain's `assess`."""
 
     def compare(self, base: ProductFacts, others: Sequence[ProductFacts]) -> tuple[Comparison, ...]:
-        base_form = _normalized(base.dosage_form) if base.dosage_form else None
-        base_family = DosageFormFamily(base_form) if base_form else None
-        base_spec = _spec(base, base_family)
         results: list[Comparison] = []
         for other in others:
-            other_form = _normalized(other.dosage_form) if other.dosage_form else None
-            # Same written form: same family. Different wording: unknown (a pharmacist decides).
-            # A different route or release word in the name: unknown too.
-            same = base_form is not None and other_form == base_form
-            family = base_family if same and _same_presentation(base, other) else None
+            base_family, family = _families(base, other)
+            base_spec = _spec(base, base_family)
             other_spec = _spec(other, family)
             if base_spec is None or other_spec is None:
                 results.append(

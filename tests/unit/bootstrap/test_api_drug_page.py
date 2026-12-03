@@ -65,7 +65,7 @@ PRODUCTS = {
     "1": details("1", "500"),
     "2": details("2", "500", price="5.50"),
     "3": details("3", "650", price="4.00"),
-    "4": details("4", "500", form="Effervescent tablet", price=None),
+    "4": details("4", "500", form="Capsule", price=None),
 }
 
 
