@@ -31,6 +31,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.assistant.domain.answers import Level
 from pharmavique.bootstrap.ai import build_assistant, build_chat_model, build_embedder
+from pharmavique.bootstrap.eval_runs import (
+    TraceCollector,
+    attempt_lines,
+    excluded,
+    read_review,
+    summarize_attempts,
+    tool_output,
+    trace_record,
+)
 from pharmavique.bootstrap.settings import get_settings
 from pharmavique.catalog.application.queries import ReadProductCardsHandler
 from pharmavique.catalog.infrastructure.persistence.price_changes import (
@@ -54,6 +63,10 @@ from pharmavique.substitution.application.compare import CompareProductsHandler
 EXIT_OK = 0
 EXIT_NOT_CONFIGURED = 4
 OUT = Path("data/eval/rag")
+# golden questions a person marked as wrong, by language (see `eval_runs.read_review`)
+REVIEW = OUT / "review.jsonl"
+# what the tools returned, given to the judge (about the size the claim check reads)
+JUDGE_TOOL_CHARS = 12_000
 # Questions per list: about the share users meet (US labels hold 90% of the chunks).
 PER_LIST = {
     "us-labels": 60,
@@ -93,10 +106,11 @@ Reply with JSON only:
 
 _JUDGE = """You grade an answer of a drug-information assistant.
 
-EXPECTED is the part of SOURCE that answers QUESTION. CITED is the text the answer cited.
+EXPECTED is the part of SOURCE that answers QUESTION. TOOLS is everything the assistant's lookup
+tools returned for this answer (registry rows, documents, web pages).
 1. correct: "yes" when ANSWER gives the expected information, "partial" when it gives part of it,
    "no" when it does not (also when it says it found nothing).
-2. unsupported: every sentence of ANSWER that states a fact found neither in SOURCE nor in CITED
+2. unsupported: every sentence of ANSWER that states a fact found neither in SOURCE nor in TOOLS
    (a translation of a source sentence is supported). Advice to ask a pharmacist or doctor,
    greetings and "not found" sentences are always supported.
 
@@ -133,6 +147,9 @@ def add_arguments(commands: Any) -> None:
     answers.add_argument("--limit", type=int, default=30, help="answerable questions to ask")
     answers.add_argument("--pause", type=float, default=20.0, help="seconds between questions")
     answers.add_argument("--label", default="")
+    answers.add_argument(
+        "--repeats", type=int, default=3, help="times each question is asked (answers vary)"
+    )
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -287,7 +304,13 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
         return EXIT_NOT_CONFIGURED
     golden = [g for g in _read_golden(args.golden) if g["kind"] == "answerable"]
     search = PostgresPassageSearch(factory)
-    cases = [(g, language, g[f"question_{language}"]) for g in golden for language in ("en", "ar")]
+    review = read_review(REVIEW)
+    cases = [
+        (g, language, g[f"question_{language}"])
+        for g in golden
+        for language in ("en", "ar")
+        if not excluded(review, g["id"], language)
+    ]
     vectors: list[list[float]] = []
     for start in range(0, len(cases), 32):
         vectors += await embedder.embed([question for _, _, question in cases[start : start + 32]])
@@ -334,7 +357,7 @@ def _table(title: str, groups: dict[str, list[int | None]]) -> list[str]:
 
 def _retrieval_report(rows: Sequence[dict[str, Any]]) -> str:
     modes = ("vector", "text", "hybrid", "hybrid_on_drug_page")
-    lines = ["# Retrieval", ""]
+    lines = ["# Retrieval", "", f"(questions marked wrong in `{REVIEW.name}` are left out)", ""]
     by_mode: dict[str, list[int | None]] = {}
     for mode in modes:
         for language in ("en", "ar"):
@@ -374,47 +397,77 @@ async def _answers(args: argparse.Namespace, factory: async_sessionmaker[AsyncSe
     catalog = ReadProductCardsHandler(
         SqlAlchemyProductReader(factory), SqlAlchemyPriceChangeReader(factory)
     )
+    collector = TraceCollector()
     assistant = build_assistant(
-        settings, factory, search=search, catalog=catalog, equivalence=CompareProductsHandler()
+        settings,
+        factory,
+        search=search,
+        catalog=catalog,
+        equivalence=CompareProductsHandler(),
+        tracer=collector,
     )
     if assistant is None or judge is None:
         print("no chat model is configured", file=sys.stderr)
         return EXIT_NOT_CONFIGURED
-    golden = _read_golden(args.golden)
+    review = read_review(REVIEW)
+    golden = [g for g in _read_golden(args.golden) if not excluded(review, g["id"], "ar")]
     chosen = [*_spread(golden, args.limit), *(g for g in golden if g["kind"] == "missing")]
     stamp = _stamp(args.label)
     detail = OUT / f"answers-{stamp}.jsonl"
+    evidence = OUT / f"answers-{stamp}-evidence.jsonl"  # large: kept on this machine only
     results: list[dict[str, Any]] = []
+    asked = 0
     for number, item in enumerate(chosen, start=1):
-        if number > 1:
-            await asyncio.sleep(args.pause)
-        question = item["question_ar"]
-        started = time.perf_counter()
-        try:
-            answer = await assistant.ask(question, Level.PATIENT, None)
-        except Exception as error:
-            result = {"id": item["id"], "kind": item["kind"], "error": type(error).__name__}
-        else:
-            seconds = round(time.perf_counter() - started, 1)
-            cited = [c.source_id.removeprefix("document:") for c in answer.citations]
-            result = {
-                "id": item["id"],
-                "kind": item["kind"],
-                "list_name": item.get("list_name"),
-                "question": question,
-                "answer": answer.text,
-                "outcome": answer.outcome,
-                "seconds": seconds,
-                "citations": [c.source_id for c in answer.citations],
-            }
-            result.update(await _judge(judge, factory, item, question, answer.text, cited))
-        results.append(result)
-        _write_lines(detail, [result], "a")
-        print(f"[{number}/{len(chosen)}] {item['id']}: {_line(result)}", flush=True)
+        for attempt in range(1, args.repeats + 1):
+            if asked:
+                await asyncio.sleep(args.pause)
+            asked += 1
+            result = await _attempt(assistant, collector, judge, factory, item)
+            result["attempt"] = attempt
+            tools = result.pop("_tools")
+            results.append(result)
+            _write_lines(detail, [result], "a")
+            _write_lines(evidence, [{"id": item["id"], "attempt": attempt, "tools": tools}], "a")
+            print(f"[{number}/{len(chosen)} #{attempt}] {item['id']}: {_line(result)}", flush=True)
     report = _answers_report(results)
     _write_report(OUT / f"answers-{stamp}.md", report)
     print(report)
     return EXIT_OK
+
+
+async def _attempt(
+    assistant: Any,
+    collector: TraceCollector,
+    judge: Any,
+    factory: async_sessionmaker[AsyncSession],
+    item: dict[str, Any],
+) -> dict[str, Any]:
+    """One question asked once and judged; `_tools` holds what the tools returned."""
+    question = item["question_ar"]
+    started = time.perf_counter()
+    try:
+        answer = await assistant.ask(question, Level.PATIENT, None)
+    except Exception as error:
+        collector.take()
+        return {"id": item["id"], "kind": item["kind"], "error": type(error).__name__, "_tools": ""}
+    seconds = round(time.perf_counter() - started, 1)
+    trace = collector.take()
+    tools = tool_output(trace, JUDGE_TOOL_CHARS)
+    cited = [c.source_id.removeprefix("document:") for c in answer.citations]
+    result: dict[str, Any] = {
+        "id": item["id"],
+        "kind": item["kind"],
+        "list_name": item.get("list_name"),
+        "question": question,
+        "answer": answer.text,
+        "outcome": answer.outcome,
+        "seconds": seconds,
+        "citations": [c.source_id for c in answer.citations],
+        **trace_record(trace),
+    }
+    result.update(await _judge(judge, factory, item, question, answer.text, cited, tools))
+    result["_tools"] = tools
+    return result
 
 
 async def _judge(
@@ -424,6 +477,7 @@ async def _judge(
     question: str,
     answer: str,
     cited: Sequence[str],
+    tools: str,
 ) -> dict[str, Any]:
     if item["kind"] == "missing":
         prompt = f"NAME: {item['name']}\n\nQUESTION: {question}\n\nANSWER:\n{answer}"
@@ -439,15 +493,11 @@ async def _judge(
             "invented": list(missing.invented),
         }
     async with factory() as session:
-        wanted = [*cited, item["chunk_id"]]
-        chunks = {r.chunk_id: r for r in await session.execute(_CHUNK_TEXT, {"ids": wanted})}
-    source = chunks[item["chunk_id"]]
-    cited_text = "\n---\n".join(
-        f"{chunks[c].title}\n{chunks[c].text}" for c in cited if c in chunks
-    )
+        rows = await session.execute(_CHUNK_TEXT, {"ids": [item["chunk_id"]]})
+        (source,) = rows.all()
     prompt = (
         f"QUESTION: {question}\n\nSOURCE:\n{source.title}\n{source.text}\n\n"
-        f"EXPECTED: {item['answer_span']}\n\nCITED:\n{cited_text or '(none)'}\n\nANSWER:\n{answer}"
+        f"EXPECTED: {item['answer_span']}\n\nTOOLS:\n{tools or '(none)'}\n\nANSWER:\n{answer}"
     )
     try:
         verdict = parse_answer_verdict(await _ask_model(model, _JUDGE, prompt))
@@ -462,6 +512,24 @@ async def _judge(
         "correct": verdict.correct,
         "unsupported": list(verdict.unsupported),
     }
+
+
+def _verdicts(results: Sequence[dict[str, Any]]) -> dict[str, list[str | None]]:
+    verdicts: dict[str, list[str | None]] = defaultdict(list)
+    for result in results:
+        verdicts[result["id"]].append(result.get("correct"))
+    return verdicts
+
+
+def _removal_lines(results: Sequence[dict[str, Any]]) -> list[str]:
+    """How many answers each check cut, and how often the claim check could not run."""
+    cut: dict[str, int] = defaultdict(int)
+    for result in results:
+        for check in {removal["check"] for removal in result.get("removed", [])}:
+            cut[check] += 1
+    skipped = sum("claim_check" in result.get("skipped", []) for result in results)
+    lines = [f"- {check}: {count} answers" for check, count in sorted(cut.items())]
+    return [*(lines or ["- nothing removed"]), f"- claim check could not run: {skipped} answers"]
 
 
 def _line(result: dict[str, Any]) -> str:
@@ -505,6 +573,18 @@ def _answers_report(results: Sequence[dict[str, Any]]) -> str:
         f"{_share(sum(r['admits_not_found'] for r in missing), len(missing))}, "
         f"described anyway: {_share(sum(bool(r['invented']) for r in missing), len(missing))}",
         f"- median seconds: {seconds[len(seconds) // 2] if seconds else '-'}",
+        f"- (attempts per question: {max((r.get('attempt', 1) for r in results), default=1)}; "
+        f"questions marked wrong in `{REVIEW.name}` are left out)",
+        "",
+        "## the same question asked again",
+        "",
+        *attempt_lines(
+            summarize_attempts(_verdicts([r for r in results if r["kind"] == "answerable"]))
+        ),
+        "",
+        "## what the checks after the model removed",
+        "",
+        *_removal_lines(results),
         "",
         "## correct by list",
         "",

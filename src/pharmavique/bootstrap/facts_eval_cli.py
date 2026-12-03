@@ -26,6 +26,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.assistant.domain.answers import Level
 from pharmavique.bootstrap.ai import build_assistant, build_chat_model, build_drug_facts
+from pharmavique.bootstrap.eval_runs import (
+    TraceCollector,
+    attempt_lines,
+    excluded,
+    read_review,
+    summarize_attempts,
+    tool_output,
+    trace_record,
+)
 from pharmavique.bootstrap.rag_eval_cli import (
     _ask_model,
     _read_golden,
@@ -49,16 +58,20 @@ from pharmavique.substitution.application.compare import CompareProductsHandler
 EXIT_OK = 0
 EXIT_NOT_CONFIGURED = 4
 OUT = Path("data/eval/facts")
+REVIEW = OUT / "review.jsonl"  # cases a person marked as wrong (`eval_runs.read_review`)
+JUDGE_TOOL_CHARS = 12_000  # what the tools returned, given to the judge
 TOOL_CASES = 20  # per kind of tool check
 QUESTIONS = 5  # per kind of question to the assistant
 _ARABIC = range(0x0600, 0x0700)
 
 _JUDGE = """You grade an answer of a drug-information assistant against a fact from its database.
 
-QUESTION was asked. EXPECTED is what the database records.
+QUESTION was asked. EXPECTED is what the database records. TOOLS is everything the assistant's
+lookup tools returned for this answer.
 1. correct: "yes" when ANSWER gives the expected fact (another language, a transliteration or a
    rounded number is fine), "partial" when it gives part of it or hedges it into doubt, "no" when it
-   does not, contradicts it, or says it found nothing.
+   does not, contradicts it, or says it found nothing. A caveat that TOOLS itself states (for
+   example "needs a pharmacist check", "the currency is assumed") is part of the fact, not a hedge.
 2. unsupported: every sentence of ANSWER that contradicts EXPECTED.
 
 Reply with JSON only: {"correct": "yes|partial|no", "unsupported": ["<sentence>", ...]}"""
@@ -110,6 +123,9 @@ def add_arguments(commands: Any) -> None:
     answers.add_argument("--golden", default=str(OUT / "golden.jsonl"))
     answers.add_argument("--pause", type=float, default=20.0, help="seconds between questions")
     answers.add_argument("--label", default="")
+    answers.add_argument(
+        "--repeats", type=int, default=3, help="times each question is asked (answers vary)"
+    )
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -571,54 +587,85 @@ async def _answers(args: argparse.Namespace, factory: async_sessionmaker[AsyncSe
     catalog = ReadProductCardsHandler(
         SqlAlchemyProductReader(factory), SqlAlchemyPriceChangeReader(factory)
     )
+    collector = TraceCollector()
     assistant = build_assistant(
-        settings, factory, search=search, catalog=catalog, equivalence=CompareProductsHandler()
+        settings,
+        factory,
+        search=search,
+        catalog=catalog,
+        equivalence=CompareProductsHandler(),
+        tracer=collector,
     )
     if assistant is None or judge is None:
         print("no chat model is configured", file=sys.stderr)
         return EXIT_NOT_CONFIGURED
-    chosen = [c for c in _read_golden(args.golden) if c.get("question")]
-    detail = OUT / f"answers-{_stamp(args.label)}.jsonl"
+    review = read_review(REVIEW)
+    chosen = [
+        c
+        for c in _read_golden(args.golden)
+        if c.get("question") and not excluded(review, c["id"], "ar")
+    ]
+    stamp = _stamp(args.label)
+    detail = OUT / f"answers-{stamp}.jsonl"
+    evidence = OUT / f"answers-{stamp}-evidence.jsonl"  # large: kept on this machine only
     results: list[dict[str, Any]] = []
+    asked = 0
     for number, case in enumerate(chosen, start=1):
-        if number > 1:
-            await asyncio.sleep(args.pause)
-        started = time.perf_counter()
-        result: dict[str, Any] = {"id": case["id"], "kind": case["kind"]}
-        try:
-            answer = await assistant.ask(case["question"], Level.PATIENT, None)
-        except Exception as error:
-            result["error"] = type(error).__name__
-        else:
-            result.update(
-                question=case["question"],
-                answer=answer.text,
-                outcome=answer.outcome,
-                seconds=round(time.perf_counter() - started, 1),
-                citations=[c.source_id for c in answer.citations],
-                tools=list(answer.tools_used),
+        for attempt in range(1, args.repeats + 1):
+            if asked:
+                await asyncio.sleep(args.pause)
+            asked += 1
+            result, tools = await _attempt(assistant, collector, judge, case)
+            result["attempt"] = attempt
+            results.append(result)
+            _write_lines(detail, [result], "a")
+            _write_lines(evidence, [{"id": case["id"], "attempt": attempt, "tools": tools}], "a")
+            print(
+                f"[{number}/{len(chosen)} #{attempt}] {case['id']}: "
+                f"{result.get('outcome', result.get('error'))}, "
+                f"correct: {result.get('correct')}, {result.get('seconds')} s",
+                flush=True,
             )
-            prompt = (
-                f"QUESTION: {case['question']}\n\nEXPECTED: {case['fact']}\n\n"
-                f"ANSWER:\n{answer.text}"
-            )
-            try:
-                verdict = parse_answer_verdict(await _ask_model(judge, _JUDGE, prompt))
-            except Exception:
-                verdict = None
-            if verdict is not None:
-                result.update(correct=verdict.correct, contradicts=list(verdict.unsupported))
-        results.append(result)
-        _write_lines(detail, [result], "a")
-        print(
-            f"[{number}/{len(chosen)}] {case['id']}: {result.get('outcome', result.get('error'))}, "
-            f"correct: {result.get('correct')}, {result.get('seconds')} s",
-            flush=True,
-        )
     report = _answers_report(results)
     _write_report(detail.with_suffix(".md"), report)
     print(report)
     return EXIT_OK
+
+
+async def _attempt(
+    assistant: Any, collector: TraceCollector, judge: Any, case: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    """One question asked once and judged, and what the tools returned for it."""
+    result: dict[str, Any] = {"id": case["id"], "kind": case["kind"]}
+    started = time.perf_counter()
+    try:
+        answer = await assistant.ask(case["question"], Level.PATIENT, None)
+    except Exception as error:
+        collector.take()
+        result["error"] = type(error).__name__
+        return result, ""
+    trace = collector.take()
+    tools = tool_output(trace, JUDGE_TOOL_CHARS)
+    result.update(
+        question=case["question"],
+        answer=answer.text,
+        outcome=answer.outcome,
+        seconds=round(time.perf_counter() - started, 1),
+        citations=[c.source_id for c in answer.citations],
+        tools=list(answer.tools_used),
+        **trace_record(trace),
+    )
+    prompt = (
+        f"QUESTION: {case['question']}\n\nEXPECTED: {case['fact']}\n\n"
+        f"TOOLS:\n{tools or '(none)'}\n\nANSWER:\n{answer.text}"
+    )
+    try:
+        verdict = parse_answer_verdict(await _ask_model(judge, _JUDGE, prompt))
+    except Exception:
+        verdict = None
+    if verdict is not None:
+        result.update(correct=verdict.correct, contradicts=list(verdict.unsupported))
+    return result, tools
 
 
 def _answers_report(results: Sequence[dict[str, Any]]) -> str:
@@ -640,5 +687,29 @@ def _answers_report(results: Sequence[dict[str, Any]]) -> str:
             f"| {sum('error' in r for r in group)} |"
         )
     seconds = sorted(r["seconds"] for r in results if "seconds" in r)
-    lines += ["", f"median seconds: {seconds[len(seconds) // 2] if seconds else '-'}"]
+    verdicts: dict[str, list[str | None]] = defaultdict(list)
+    cut: dict[str, int] = defaultdict(int)
+    for r in results:
+        verdicts[r["id"]].append(r.get("correct"))
+        for check in {removal["check"] for removal in r.get("removed", [])}:
+            cut[check] += 1
+    skipped = sum("claim_check" in r.get("skipped", []) for r in results)
+    lines += [
+        "",
+        f"median seconds: {seconds[len(seconds) // 2] if seconds else '-'}",
+        "",
+        f"(each row counts every attempt; cases marked wrong in `{REVIEW.name}` are left out)",
+        "",
+        "## the same question asked again",
+        "",
+        *attempt_lines(summarize_attempts(verdicts)),
+        "",
+        "## what the checks after the model removed",
+        "",
+        *(
+            [f"- {check}: {count} answers" for check, count in sorted(cut.items())]
+            or ["- nothing removed"]
+        ),
+        f"- claim check could not run: {skipped} answers",
+    ]
     return "\n".join(lines) + "\n"

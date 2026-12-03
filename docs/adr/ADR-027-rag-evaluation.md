@@ -85,6 +85,24 @@ hides rows on purpose); how many it hides is reported on its own.
 Baseline: the tools are right 70 to 100% (alternatives and misspelt names lowest), the answers 27 of
 30. The failures found, in both parts, are listed in order in the report.
 
+## Addition, same day: traces, repeated attempts, a review file
+
+The second look at the failures (the report's "Root causes") showed that the answer alone hides
+why it failed: a phone-number check, not the claim check, removed the XYLO-MEPHA sentence, and
+Xofigo was right when asked again. So both answer evaluations now:
+
+- record the **trace** of each answer through an `AnswerTracer` port that `AskAssistant` calls
+  when one is given (production passes none): the model's own text, each tool call with its
+  arguments, what each check after the model removed (by name), and the checks that could not
+  run. What the tools returned goes to a separate `*-evidence.jsonl` kept on the machine only
+  (large).
+- give the **judge everything the tools returned**, not only the cited chunks, and tell it that a
+  caveat the tools state ("needs a pharmacist check") is not a hedge.
+- ask each question **three times** (`--repeats`) and report the cases right every time, never
+  right, and judged differently between attempts.
+- leave out golden questions a person marked as wrong in `review.jsonl`, in their language (two
+  so far).
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before

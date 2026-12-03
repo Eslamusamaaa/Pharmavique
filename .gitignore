@@ -67,4 +67,6 @@ Thumbs.db
 /data/eval/*
 !/data/eval/rag/
 !/data/eval/facts/
+# what the tools returned for each evaluated answer: large, and rebuilt by every run
+/data/eval/*/*-evidence.jsonl
 /data/loadtest/
