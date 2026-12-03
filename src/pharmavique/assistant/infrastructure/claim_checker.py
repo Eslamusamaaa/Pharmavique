@@ -1,9 +1,11 @@
-"""Implements `ClaimChecker` with the chat model: a second, separate call that compares an answer
-with the text the tools returned and lists the sentences no source supports.
+"""Implements `ClaimChecker` with the chat model: a second, separate call that reads the answer
+sentence by sentence and, for each one it calls supported, copies the source text that says it;
+a sentence only partly supported names its unsupported last clause, which alone is removed.
 
-The check is generic: it does not know any medicine. It reads only the sources and the answer, and
-its reply is parsed strictly (a JSON list of sentences); anything else is a failure, and the
-use case then keeps the answer under the other guardrails.
+The check is generic: it does not know any medicine. Its reply is parsed strictly (one verdict for
+every numbered sentence); anything else is a failure, and the use case then keeps the answer under
+the other guardrails. Whether a quote really is in the sources is decided by
+`domain.grounding`, not by the model (evaluation report 2026-12-03, root cause B).
 """
 
 import asyncio
@@ -12,20 +14,36 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from pharmavique.assistant.domain.grounding import (
+    IncompleteVerdicts,
+    Verdict,
+    unsupported_sentences,
+)
+from pharmavique.assistant.domain.guardrails import split_sentences
+
 TIMEOUT_SECONDS = 20.0
 # What the tools returned, cut to fit one call of the free plans (about 3,000 to 4,000 tokens).
 MAX_SOURCE_CHARS = 12_000
 _PROMPT = """You check a drug-information answer against its sources.
 
-SOURCES is everything the lookup tools returned. ANSWER was written from them, possibly in another
-language (a translation of a source sentence is supported). List every sentence of ANSWER that
-states a fact no source supports: a medicine, product, ingredient or class name, a use, an effect,
-a warning, a number or a date that is not in SOURCES. Advice to ask a pharmacist or doctor, an
-emergency instruction, a greeting, and a sentence saying something was not found are always
-supported.
+SOURCES is everything the lookup tools returned. SENTENCES are the sentences of the answer,
+numbered. They may be in another language than the sources: a faithful translation of what a
+source states is supported.
 
-Reply with JSON only: {"unsupported": ["<sentence copied exactly from ANSWER>", ...]}
-and an empty list when everything is supported."""
+Give every sentence one verdict:
+- "supported": a source states it. Add "quote": the shortest text that states it, copied
+  character for character from SOURCES, in the source's own language.
+- "partly": the sentence joins a supported part and, after a comma, a last part no source
+  states. Add "quote" for the supported part, and "remove": that last part, copied character
+  for character from the sentence, without the citation marks after it.
+- "unsupported": it states a fact (a medicine, product, ingredient or class name, a use, an
+  effect, a warning, a number or a date) that no source states.
+- "none": it states no fact about a medicine: advice to ask a pharmacist or doctor, an
+  emergency instruction, a greeting, a note, or a sentence saying something was not found.
+
+Reply with JSON only, one item for every sentence:
+{"sentences": [{"n": 1, "verdict": "supported", "quote": "<copied text>"},
+               {"n": 2, "verdict": "none"}]}"""
 _JSON = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -48,7 +66,8 @@ class ClaimCheckError(RuntimeError):
     """The check could not give a usable verdict."""
 
 
-def parse_unsupported(reply: str) -> list[str]:
+def parse_verdicts(reply: str) -> dict[int, Verdict]:
+    """The verdict of each sentence number in the reply."""
     match = _JSON.search(reply)
     if match is None:
         raise ClaimCheckError("the claim check did not answer JSON")
@@ -56,10 +75,21 @@ def parse_unsupported(reply: str) -> list[str]:
         body = json.loads(match.group(0))
     except ValueError as error:
         raise ClaimCheckError("the claim check answered broken JSON") from error
-    items = body.get("unsupported") if isinstance(body, dict) else None
+    items = body.get("sentences") if isinstance(body, dict) else None
     if not isinstance(items, list):
         raise ClaimCheckError("the claim check answered no list")
-    return [item.strip() for item in items if isinstance(item, str) and item.strip()]
+    verdicts: dict[int, Verdict] = {}
+    for item in items:
+        number = item.get("n") if isinstance(item, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool):
+            raise ClaimCheckError("a verdict without a sentence number")
+        kind, quote, remove = item.get("verdict"), item.get("quote"), item.get("remove")
+        verdicts[number] = Verdict(
+            kind.strip().lower() if isinstance(kind, str) else "",
+            quote.strip() if isinstance(quote, str) else "",
+            remove.strip() if isinstance(remove, str) else "",
+        )
+    return verdicts
 
 
 class ModelClaimChecker:
@@ -70,11 +100,16 @@ class ModelClaimChecker:
         # imported here: the API must start without the model libraries (cold starts)
         from langchain_core.messages import HumanMessage, SystemMessage
 
+        sentences = split_sentences(answer)
         joined = "\n---\n".join(fit_sources(sources, MAX_SOURCE_CHARS))
+        numbered = "\n".join(f"{n}. {sentence}" for n, sentence in enumerate(sentences, 1))
         messages = [
             SystemMessage(_PROMPT),
-            HumanMessage(f"SOURCES:\n{joined}\n\nANSWER:\n{answer}"),
+            HumanMessage(f"SOURCES:\n{joined}\n\nSENTENCES:\n{numbered}"),
         ]
         reply = await asyncio.wait_for(self._model.ainvoke(messages), TIMEOUT_SECONDS)
         content = reply.content if isinstance(reply.content, str) else ""
-        return parse_unsupported(content)
+        try:
+            return unsupported_sentences(sentences, parse_verdicts(content), sources)
+        except IncompleteVerdicts as error:
+            raise ClaimCheckError(str(error)) from error

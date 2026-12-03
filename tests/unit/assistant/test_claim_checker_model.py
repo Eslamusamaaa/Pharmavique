@@ -1,15 +1,17 @@
-"""The model-based claim check sends the sources and the answer, and reads only a JSON list."""
+"""The model-based claim check sends the sources and the numbered sentences, and reads one verdict
+per sentence; a "supported" verdict counts only with a quote found in the sources."""
 
 from typing import Any
 
 import pytest
 
+from pharmavique.assistant.domain.grounding import Verdict
 from pharmavique.assistant.infrastructure.claim_checker import (
     MAX_SOURCE_CHARS,
     ClaimCheckError,
     ModelClaimChecker,
     fit_sources,
-    parse_unsupported,
+    parse_verdicts,
 )
 
 
@@ -28,32 +30,78 @@ class Model:
         return Reply(self.content)
 
 
-async def test_the_flagged_sentences_are_returned() -> None:
-    model = Model('Here: {"unsupported": ["Drops include Fakedrolol [1]."]}')
+async def test_a_sentence_is_flagged_unless_its_quote_is_really_in_the_sources() -> None:
+    model = Model(
+        'Here: {"sentences": ['
+        '{"n": 1, "verdict": "supported", "quote": "eye drops lower pressure"},'
+        '{"n": 2, "verdict": "supported", "quote": "Fakedrolol is a common drop"},'
+        '{"n": 3, "verdict": "unsupported"},'
+        '{"n": 4, "verdict": "none"}]}'
+    )
+    answer = (
+        "Eye drops lower pressure [1]. Drops include Fakedrolol [1]. "
+        "They cure it for good [1]. Ask your pharmacist."
+    )
 
-    flagged = await ModelClaimChecker(model).unsupported("answer text", ["source one", "two"])
+    flagged = await ModelClaimChecker(model).unsupported(
+        answer, ["eye drops lower pressure", "two"]
+    )
 
-    assert flagged == ["Drops include Fakedrolol [1]."]
+    assert flagged == ["Drops include Fakedrolol [1].", "They cure it for good [1]."]
     sent = model.seen[0][1].content
-    assert "source one" in sent
+    assert "eye drops lower pressure" in sent
     assert "two" in sent
-    assert "answer text" in sent
+    assert "1. Eye drops lower pressure [1]." in sent
+    assert "4. Ask your pharmacist." in sent
 
 
-@pytest.mark.parametrize("reply", ["no json here", '{"unsupported": "x"}', "{broken"])
-def test_anything_but_the_asked_json_is_a_failure(reply: str) -> None:
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "no json here",
+        '{"sentences": "x"}',
+        "{broken",
+        '{"sentences": [{"n": "one", "verdict": "none"}]}',
+        '{"sentences": [{"n": 1, "verdict": "none"}]}',  # sentence 2 has no verdict
+    ],
+)
+async def test_anything_but_a_verdict_for_every_sentence_is_a_failure(reply: str) -> None:
     with pytest.raises(ClaimCheckError):
-        parse_unsupported(reply)
+        await ModelClaimChecker(Model(reply)).unsupported("One fact [1]. Another [1].", ["s"])
 
 
-def test_an_empty_list_means_everything_is_supported() -> None:
-    assert parse_unsupported('{"unsupported": []}') == []
+def test_a_reply_is_read_into_one_verdict_per_sentence_number() -> None:
+    verdicts = parse_verdicts(
+        '{"sentences": [{"n": 2, "verdict": "Supported", "quote": " q "}, {"n": 1}]}'
+    )
+
+    assert verdicts == {2: Verdict("supported", "q"), 1: Verdict("", "")}
+
+
+def test_a_partly_verdict_is_read_with_the_clause_to_remove() -> None:
+    verdicts = parse_verdicts(
+        '{"sentences": [{"n": 1, "verdict": "partly", "quote": "q", "remove": " it cures it "}]}'
+    )
+
+    assert verdicts == {1: Verdict("partly", "q", remove="it cures it")}
+
+
+async def test_a_partly_supported_sentence_loses_only_its_last_clause() -> None:
+    model = Model(
+        '{"sentences": [{"n": 1, "verdict": "partly", "quote": "eye drops lower pressure",'
+        ' "remove": "and they cure it for good"}]}'
+    )
+    answer = "Eye drops lower pressure, and they cure it for good [1]."
+
+    flagged = await ModelClaimChecker(model).unsupported(answer, ["eye drops lower pressure"])
+
+    assert flagged == ["and they cure it for good"]
 
 
 async def test_a_long_first_source_never_pushes_a_later_one_out_of_the_check() -> None:
     # live 2026-12: a long product list came first and the label text after it was cut off, so
     # every sentence taken from the label was flagged
-    model = Model('{"unsupported": []}')
+    model = Model('{"sentences": [{"n": 1, "verdict": "none"}]}')
     sources = ["catalog " * 5000, "label: relieves minor aches and pains", "web " * 3000]
 
     await ModelClaimChecker(model).unsupported("answer", sources)
