@@ -9,7 +9,7 @@ How well the assistant finds and uses its data, measured before any improvement,
 
 Method and decisions: [ADR-027](adr/ADR-027-rag-evaluation.md). Raw results: `data/eval/rag/` and
 `data/eval/facts/`. Every problem found is listed once, in order, in
-[All problems](#all-problems-in-order-of-work).
+[Root causes and final fixes](#root-causes-and-final-fixes).
 
 ## Part 1: documents (RAG)
 
@@ -134,7 +134,8 @@ The three that failed:
   `25,697.15`, `٢٥٬٦٩٧٫١٥` and `25 697.15`. **Every price of 1,000 riyal or more written with a
   separator is deleted.**
 - **Shortage of XYLO-MEPHA**: the tool returned "on the shortage list", but the sentence saying so
-  was removed by the checks after the model; only the "this is SFDA's list" caveat was left.
+  was removed by the phone-number check, which read "رقم التسجيل 42-222-10" as an invented phone
+  number; only the "this is SFDA's list" caveat was left.
 - **Alternatives to Opimol**: judged wrong, but the answer is right (it lists Timoptol 0.5% and
   three more with prices). The judge was misled because every alternative is marked "needs a
   pharmacist check" (the `%` unit, problem 7). Counted as a judge error, so really 28 of 30.
@@ -142,117 +143,215 @@ The three that failed:
 The structured data is answered much better (90%) than the documents (60%): the tools return exact
 records, and the assistant only has to repeat them.
 
-## All problems, in order of work
+## Root causes and final fixes
 
-Correctness first (an answer that hides or loses a right fact), then what the most users meet,
-then coverage.
+The 15 symptoms first listed here were reviewed again on 2026-12-03 by reading the code behind
+each one, rerunning the failed answers with every check traced, and measuring the data. Most of
+them share a cause. Each fix below removes a cause for every product and every question, not for
+the cases the evaluation happened to sample; none is a rule written for one medicine.
 
-### 1. The checks after the model delete right facts
+What the second look changed:
 
-- Numbers with a thousands separator are taken apart (Erwinase price): every price of 1,000 or more
-  can vanish.
-- The sentence carrying the answer is removed while its caveat stays (XYLO-MEPHA shortage).
-- A right answer from the first-ranked document is withheld (Xofigo).
+- **XYLO-MEPHA** was not removed by the model's claim check. The **phone-number check** read
+  "رقم التسجيل 42-222-10" as "a number after the word رقم" and its digits `4222210` as an
+  invented phone number (reproduced by a direct call). Every answer that writes an old-style
+  register number after "رقم" loses that sentence.
+- **Xofigo** and **Lemtrada** answer correctly when asked again. The model's claim check is not
+  stable: in the baseline it deleted almost everything from these two answers. In the rerun it
+  either flagged nothing or timed out after 20 s. A timeout lets the answer through with no check
+  at all. So the same answer is sometimes cut and sometimes not checked.
+- **RMM and safety-labeling rows are not documents.** They are list rows such as "Brand name:
+  Votellaz / Risk: DRESS / Approval Date: 2025-02-17" or "Updated Section: 4.8 / Month: July 2026".
+  Retrieval cannot do better on them, because they hold a fact about a product, not a passage.
+- **Equivalence is lost mostly to dosage-form wording, not to `%`.** Among products with the same
+  ingredients and strength, 9,328 of 27,364 pairs (34%) differ only in how the form is written:
+  - "Tablet" and "Film-coated tablet": 1,403 pairs;
+  - "Capsule" and "Capsule, hard": 686 pairs.
 
-**Fix:** read `25,697.15`, `٢٥٬٦٩٧٫١٥` and `25 697.15` as one number in `ungrounded_facts` (with a
-failing test first), then look at why the claim check removed the shortage and Xofigo sentences.
+  The code compares the form as exact text, so all of these are "needs a pharmacist check".
+  2,250 of the 12,131 ingredient lines (19%) also have a unit the parser cannot read: `%` 1,208,
+  `g/l` 728, `mg/g`, `mmol`, `u`, `% (w/w)` and others.
+- **The interaction gap is a gap in the source, not in our names.** The DDInter files we load do
+  not contain dabigatran, candesartan, mometasone, gliclazide, betahistine, xylometazoline and
+  others: 743 ingredients and 2,839 ingredient lines. Many of the rest are not medicines that
+  interact (dextrose, water, amino acids, oils). The US-label interaction texts were fetched only
+  for ingredients DDInter already knows, so they do not fill the gap either.
+- **Shortage rows are ambiguous in the source.** Of the links that are only "possible":
+  - 811 are rows where SFDA writes the brand without a strength or form;
+  - 630 name another strength of the brand, so they are rightly not this product.
 
-### 2. The evaluation needs a human pass
+### A. One reading of numbers, units and identifiers (symptoms 1, 7, 14)
 
-2 of the 150 document questions are wrong; the document judge sees only the cited chunks, not the
-registry rows or web pages, so its count of unsupported sentences (20 of 30 answers) is too high;
-two judge verdicts were wrong (a made-up name answered "not found", the Opimol alternatives).
+**Cause.** Numbers and units are read in five places, each with its own pattern and its own list
+of units:
 
-**Fix:** the owner or a pharmacist marks wrong golden questions once; the judge receives everything
-the tools returned.
+- the number check;
+- the phone check;
+- the strength parser of the equivalence rules;
+- the strengths printed in a trade name;
+- the unit words removed from names.
 
-### 3. The text search adds nothing and costs 4 s a question
+None of them reads a thousands separator (`25,697.15`, `٢٥٬٦٩٧٫١٥`, `25 697.15`) or an old-style
+register number (`42-222-10`). The unit lists disagree: `%` and `وحدة دولية` are known in one place
+and not in another.
 
-It finds the right chunk for 41 of 300 questions, almost never in Arabic, and fused with the
-vector search it pushes the right chunk down (English first place 54% alone, 46% fused). One query
-reads the whole table (no trigram index on `title`).
+**Fix.** One module in `shared_kernel`, unit tested, used by all five:
 
-**Fix:** an English full-text index on title and text, or drop it from the fusion; measure both.
+- a number reader (thousands separators `,` `٬` and thin or plain spaces between groups of three;
+  decimal `.` and `٫`; Arabic-Indic digits);
+- an identifier reader (10-digit and old-style `NN-NNN-NN` register numbers, recognised before
+  any phone rule);
+- one table of units in English and Arabic, each with its dimension (mass, volume, international
+  unit, unit, mmol, radioactivity, percent) and its conversion.
 
-### 4. Arabic questions find the document less often
+Each check then compares values, not strings.
 
-62% against 76% in English: the documents are English. In the assistant the model writes its own
-search query, often in English, so the real gap may be smaller; measure the query it sends.
+### B. Grounding that is citation-scoped and deterministic first (symptoms 1, 6)
 
-**Fix:** search with an English rewrite of the question as well as the question, fused.
+**Cause.** After the model, a second model call lists the "unsupported" sentences, and they are
+deleted. The call:
 
-### 5. SFDA list chunks are short and not linked to products
+- reads up to 12,000 characters of every tool output against the whole answer;
+- runs on whichever free model answers;
+- deletes or keeps different sentences on different runs;
+- when it times out, leaves the answer unchecked.
 
-RMM (median 177 characters) and safety labeling (107) chunks read alike; no SFDA chunk has register
-numbers, so the drug-page filter (92 to 93%) cannot reach them. The links exist already:
-`catalog.source_list_links` has matched rows for DHPC (141), RMM (761) and safety labeling (263).
+**Fix.** Check each sentence against the sources it cites ([n]), in two steps.
 
-**Fix:** fill each chunk's `register_numbers` from the matched links and put the brand and
-scientific names into the chunk text.
+1. **Deterministic.** The names (product, ingredient, through the alias table), numbers and
+   identifiers in the sentence must be in its cited records. Registry rows, shortage rows,
+   interactions and prices need nothing more.
+2. **Model, only for sentences from free text** (a document passage or a web page). The sentence
+   is checked with its own cited passage only, and the reply is one of three verdicts per
+   sentence: supported, contradicted, not in the source.
 
-### 6. The assistant does not always use what it found
+If the model step fails, the deterministic step still decides; an answer is never left
+unchecked. Every removal (which check, which sentence) is recorded for the observer and the
+evaluation.
 
-AZILECT (an unregistered brand: the model went to the web instead of searching the documents by the
-ingredient), Lemtrada (generic wording only), daratumumab (the US label instead of the SFDA signal).
+### C. Retrieval built for the documents we have (symptoms 3, 4, 5, 6)
 
-**Fix:** when a brand is not registered, search the documents by its ingredient; read the tool
-calls of each failed case.
+- **Text search.** It compares a whole question with a 1,200-character chunk by trigram
+  similarity. This scores near zero by construction and reads the whole table (4.2 s).
 
-### 7. Identical products are not called equivalent
+  **Fix.** Replace it with Postgres full-text search:
+  - an English `tsvector` of title and text, as a generated column with a GIN index;
+  - queries through `websearch_to_tsquery`, ranked with `ts_rank_cd`;
+  - run in parallel with the vector search.
+- **Arabic questions.** The chunks are English.
 
-30% of products with an identical ingredient, strength and form get "needs a pharmacist check":
+  **Fix.** `search_documents` takes an English query. The model already writes the query: the
+  tool description asks for English medical terms, and the evaluation records the query it
+  sent. The retriever fuses the vector search of the user's words with the vector and full-text
+  searches of the English query.
+- **SFDA lists.** The links already exist (`catalog.source_list_links`): DHPC 141, RMM 761,
+  safety labeling 263 matched.
 
-- the `%` unit is not read (timolol 0.25%, xylometazoline 0.05%), so the strength is "unknown";
-- the strength printed in the name ("250 mg/20 ml") is checked against the registry's per-ml
-  strength (12.5 mg/ml) and called a disagreement, though it is the same;
-- biologics (Aranesp) are always for the pharmacist; this one is on purpose.
+  **Fix.** `knowledge-build` fills each chunk's register numbers from the matched links, through
+  the catalog's contract. RMM and safety-labeling rows also become facts on the product
+  ("SFDA risk-management measure: DRESS, 2025-02-17"), returned by `drug_details` the same way
+  shortage is, because they are facts and not passages.
+- **A brand that is not registered here** (AZILECT).
 
-**Fix:** read `%` as grams per 100 ml, and compare a printed "X mg/Y ml" with the per-ml strength.
+  **Fix.** When `search_drugs` finds no registered product, the tool itself looks the name up in
+  the US labels. They name their brands, so the tool returns the ingredient and its passages,
+  whatever the model decides to do next.
 
-### 8. Most contraindications are hidden
+### D. Equivalence (symptom 7)
 
-The filter shows a MeDIC row only when its label sentence names the condition, says
-"contraindicated" and applies to every form. It shows 16% of the rows, and 66% of the products with
-rows show none. Some hidden rows are right but worded differently (alprazolam: "angle-closure
-glaucoma" in MeDIC, "narrow-angle glaucoma" in the label).
+1. **Units.** Use the unit table of A:
+   - `g/l` becomes `mg/ml`;
+   - `% (w/v)` becomes g per 100 ml;
+   - `mg/g` and `% (w/w)` are compared as mass per mass;
+   - a plain `%` is compared only with another plain `%` of the same form family.
 
-**Fix:** a pharmacist reviews a sample of hidden rows; add synonyms where the hidden row is right.
+   Nothing is converted across dimensions.
+2. **Dosage forms.** Replace the exact-text rule with one table that gives each of the 191
+   registry forms its administration, basic form and release, on the EDQM Standard Terms model:
+   - "Tablet", "Film-coated tablet" and "Coated tablet" are one family;
+   - "Prolonged-release tablet" is a different release, so not equivalent;
+   - "Capsule" and "Tablet" are different forms, so possible, pharmacist check.
 
-### 9. Misspelt names
+   This is a medical rule, so a pharmacist reviews the table once before it is used.
+3. **Strength printed in the name.** A printed "250 mg/20 ml" is compared with the registry's
+   per-ml strength after normalising both, not as text.
 
-With two letters swapped, the right brand is first 75% of the time and in the first 5 85%. The
-misses are swaps inside multi-word names ("ADOL ERCTAL", "ACID HAEMDOIALYSIS", "FOLCIUM").
+### E. Contraindications (symptom 8)
 
-### 10. Shortage rows not linked to a product
+**Cause.** About 20 sentence patterns decide whether a MeDIC row is shown. A row whose condition is
+worded differently from the label ("angle-closure" against "narrow-angle glaucoma") is hidden.
 
-225 of 723 rows of the shortage list are linked only as "possible", so the shortage of those
-products is never shown.
+**Fix.** Show a row when the condition, or one of its synonyms from its MONDO id (MeDIC gives the
+id; MONDO is an open ontology), appears in the **contraindications section** of a US label of the
+same route as the Saudi product. The section itself says "contraindicated", so the sentence
+patterns are no longer needed. A pharmacist reviews a sample of the rows shown and hidden, before
+and after.
 
-### 11. Interaction coverage
+### F. Name search (symptom 9)
 
-22% of products have at least one ingredient DDInter does not know; the assistant says so (the
-`coverage` record), but those pairs are never checked.
+**Cause.** One trigram score over the whole name. A swap inside a short word ("FOLCIUM") or in one
+word of a longer name ("ADOL ERCTAL") loses most of its trigrams.
 
-### 12. Prices have no confirmed currency
+**Fix.**
+- Candidates come from trigram and word-level similarity (`strict_word_similarity`) together.
+- They are ranked by edit distance per word (Damerau-Levenshtein, `fuzzystrmatch`).
+- An abbreviation table is learned from the registry itself ("SOD." for "SODIUM").
+- The golden set gains more kinds of typing error (a missing or extra letter, Arabic letters
+  that sound alike).
 
-All 9,265 prices are riyal by our assumption (`owner_assumption`); the answers say "ريال سعودي
-افتراضي". SFDA does not state it.
+### G. Interactions (symptom 11)
 
-### 13. Pictures
+**Fix.**
+- Fetch the US-label interaction section for every ingredient of the catalog, not only those
+  DDInter knows.
+- When DDInter has no record for an ingredient, `check_interactions` looks for the other
+  ingredient's name (with aliases) in that section and answers "the US label mentions an
+  interaction; its severity is not graded", cited.
+- Nutrients and vehicles (dextrose, water, electrolytes, amino acids) are marked "not assessed"
+  instead of "unknown".
+- What no source covers (etoricoxib is not sold in the US) stays "not covered", said plainly.
 
-662 real pictures show a different strength from the product, and 3,873 products have only a
-placeholder.
+### H. Shortage (symptom 10)
 
-### 14. Arabic names with unit words
+**Fix.** Show the "possible" links with their reason instead of hiding them, for example: "SFDA
+lists FABRAZYME as in shortage without saying which strength". The matching rules stay; they are
+right.
 
-Some Arabic brand names keep unit words after cleaning ("مياكالسيك وحده دولية/").
+### I. The evaluation itself (symptom 2)
 
-### 15. Slow answers
+Every fix above is measured with it, so it comes first.
 
-Median 25 to 29 s, up to 87 s, on the free model plans; the text search (problem 3) adds 4 s to
-every document search.
+- **Record the full run** of each case: the tool calls with their arguments, what each returned,
+  the model's own text, and what each check removed.
+- **Give the judge everything** the tools returned, not only the cited chunks.
+- **Ask each question three times**, because answers are not stable (Xofigo), and report how many
+  of the three agree.
+- **Mark wrong golden questions** in a review file kept with the golden set (two are known).
 
-After these: load the 92 SFDA evaluation reports and measure them the same way.
+### J. Decisions for the owner (symptoms 12, 13, 15)
+
+- **Currency.** SFDA does not state it. It stays an assumption until an SFDA document says it;
+  only then does it become `source_stated`, cited.
+- **Pictures.** 662 real pictures show a strength that differs from the product. Either they are
+  replaced by the generated card until reviewed, or they are shown with a note.
+- **Speed.** It is measured from the traces of I. Expected gains:
+  - the full-text search (C) saves about 4 s per document search;
+  - the deterministic grounding (B) removes the second model call from most answers.
+
+### Order of work
+
+1. I (traces and repeated runs), so each fix is measured.
+2. A (numbers, units, identifiers).
+3. B (grounding).
+4. D (equivalence).
+5. C (retrieval).
+6. F (name search).
+7. E (contraindications).
+8. G (interactions).
+9. H (shortage).
+
+Each fix starts with a failing test and ends with both evaluations run again against this
+baseline. After them: load the 92 SFDA evaluation reports and measure them the same way.
 
 ## Running it again
 
