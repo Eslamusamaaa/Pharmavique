@@ -47,6 +47,7 @@ from pharmavique.catalog.infrastructure.persistence.price_changes import (
 )
 from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProductReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
+from pharmavique.knowledge.application.retrieve import TEXT_WEIGHT
 from pharmavique.knowledge.domain.evaluation import (
     first_relevant_rank,
     parse_answer_verdict,
@@ -78,6 +79,7 @@ PER_LIST = {
 }
 CUTS = (1, 3, 6, 20)  # 6: what the assistant receives; 20: the candidates each search returns
 CANDIDATES = 20
+_WEIGHTS = (1.0, TEXT_WEIGHT)  # by meaning, by words: as production weighs them
 MODEL_TIMEOUT = 90.0
 # Made-up medicine names (checked against the registry by `rag-eval-golden`): the right answer is
 # "not found", never a description.
@@ -315,6 +317,11 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
     for start in range(0, len(cases), 32):
         vectors += await embedder.embed([question for _, _, question in cases[start : start + 32]])
     stamp = _stamp(args.label)
+    english = {
+        (item["id"], language): (vector, question)
+        for (item, language, question), vector in zip(cases, vectors, strict=True)
+        if language == "en"
+    }
     rows: list[dict[str, Any]] = []
     for (item, language, question), vector in zip(cases, vectors, strict=True):
         relevant = set(item["relevant_chunk_ids"])
@@ -324,7 +331,8 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
             "vector": first_relevant_rank([p.chunk_id for p in by_vector], relevant),
             "text": first_relevant_rank([p.chunk_id for p in by_text], relevant),
             "hybrid": first_relevant_rank(
-                [p.chunk_id for p in fuse(by_vector, by_text, limit=CANDIDATES)], relevant
+                [p.chunk_id for p in fuse(by_vector, by_text, limit=CANDIDATES, weights=_WEIGHTS)],
+                relevant,
             ),
         }
         numbers = item["register_numbers"]
@@ -332,7 +340,29 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
             vector_on_page = await search.by_vector(embedder.model, vector, numbers, CANDIDATES)
             text_on_page = await search.by_text(question, numbers, CANDIDATES)
             ranks["hybrid_on_drug_page"] = first_relevant_rank(
-                [p.chunk_id for p in fuse(vector_on_page, text_on_page, limit=CANDIDATES)],
+                [
+                    p.chunk_id
+                    for p in fuse(vector_on_page, text_on_page, limit=CANDIDATES, weights=_WEIGHTS)
+                ],
+                relevant,
+            )
+        if language == "ar" and (item["id"], "en") in english:
+            # what production does: the model's English query (here the question's English
+            # wording, a proxy) by meaning and by words, beside the user's own words
+            english_vector, english_question = english[(item["id"], "en")]
+            by_english = await search.by_vector(embedder.model, english_vector, [], CANDIDATES)
+            text_english = await search.by_text(english_question, [], CANDIDATES)
+            ranks["hybrid_with_english_query"] = first_relevant_rank(
+                [
+                    p.chunk_id
+                    for p in fuse(
+                        by_english,
+                        by_vector,
+                        text_english,
+                        limit=CANDIDATES,
+                        weights=(1.0, 1.0, TEXT_WEIGHT),
+                    )
+                ],
                 relevant,
             )
         rows.append(
@@ -356,7 +386,7 @@ def _table(title: str, groups: dict[str, list[int | None]]) -> list[str]:
 
 
 def _retrieval_report(rows: Sequence[dict[str, Any]]) -> str:
-    modes = ("vector", "text", "hybrid", "hybrid_on_drug_page")
+    modes = ("vector", "text", "hybrid", "hybrid_with_english_query", "hybrid_on_drug_page")
     lines = ["# Retrieval", "", f"(questions marked wrong in `{REVIEW.name}` are left out)", ""]
     by_mode: dict[str, list[int | None]] = {}
     for mode in modes:
