@@ -158,3 +158,41 @@ async def test_a_vector_search_through_the_index_still_finds_every_chunk_of_the_
         await engine.dispose()
 
     assert sorted(p.chunk_id for p in found) == ["c1", "c2", "c3"]
+
+
+async def test_text_search_ranks_passages_by_how_many_question_words_they_hold(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # evaluation 2026-12-03, root cause C: trigram similarity of a whole question with a
+    # 1,200-character chunk found the right passage for 20% of English questions
+    store = PostgresChunkStore(factory)
+    await store.replace(
+        "dhpc",
+        chunk_document(
+            doc("a", "Premedicate patients with corticosteroids. Infusion reactions may occur.")
+        )
+        + chunk_document(doc("b", "Infusion of the drug is given over four hours."))
+        + chunk_document(doc("c", "Hepatic impairment requires a dose adjustment.")),
+    )
+
+    found = await PostgresPassageSearch(factory).by_text(
+        "What should patients do when an infusion reaction occurs after the drug?", [], 5
+    )
+
+    assert [p.chunk_id for p in found][:2] == [
+        chunk_document(
+            doc("a", "Premedicate patients with corticosteroids. Infusion reactions may occur.")
+        )[0].chunk_id,
+        chunk_document(doc("b", "Infusion of the drug is given over four hours."))[0].chunk_id,
+    ]
+    assert len(found) == 2  # a passage with none of the words is not returned
+
+
+async def test_text_search_uses_an_index(factory: async_sessionmaker[AsyncSession]) -> None:
+    async with factory() as session:
+        result = await session.execute(
+            text("SELECT indexdef FROM pg_indexes WHERE schemaname = 'knowledge'")
+        )
+        definitions = [row[0] for row in result]
+
+    assert any("gin" in d.lower() and "search" in d for d in definitions)

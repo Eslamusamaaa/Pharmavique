@@ -119,14 +119,22 @@ _ITERATIVE_SCAN = text("SET LOCAL hnsw.iterative_scan = strict_order")
 # The index's default breadth (40) missed nearest passages: 70% of English questions found the
 # right one in the first 6, against 83% at 200 (evaluation 2026-12-03, root cause C).
 _EF_SEARCH = text("SET LOCAL hnsw.ef_search = 200")
+# Any of the query's words, English or Arabic, stemmed: a question is not a phrase, so its words
+# are joined by OR and the passages holding more of them, closer together, rank first.
 _BY_TEXT = text(
     """
+    WITH q AS (
+        SELECT CAST(nullif(concat_ws(' | ',
+            nullif(replace(CAST(plainto_tsquery('english', :query) AS text), ' & ', ' | '), ''),
+            nullif(replace(CAST(plainto_tsquery('arabic', :query) AS text), ' & ', ' | '), '')
+        ), '') AS tsquery) AS words
+    )
     SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
-    FROM knowledge.chunk
-    WHERE (cardinality(CAST(:numbers AS text[])) = 0
+    FROM knowledge.chunk, q
+    WHERE q.words IS NOT NULL AND search @@ q.words
+      AND (cardinality(CAST(:numbers AS text[])) = 0
            OR register_numbers && CAST(:numbers AS text[]))
-      AND (text % :query OR title % :query OR text ILIKE :like OR title ILIKE :like)
-    ORDER BY greatest(similarity(text, :query), similarity(title, :query)) DESC
+    ORDER BY ts_rank_cd(search, q.words) DESC, chunk_id
     LIMIT :limit
     """
 )
@@ -194,12 +202,7 @@ class PostgresPassageSearch:
     async def by_text(
         self, query: str, register_numbers: Sequence[str], limit: int
     ) -> list[Passage]:
-        params = {
-            "query": query,
-            "like": f"%{query}%",
-            "numbers": list(register_numbers),
-            "limit": limit,
-        }
+        params = {"query": query, "numbers": list(register_numbers), "limit": limit}
         async with self._session_factory() as session:
             rows = (await session.execute(_BY_TEXT, params)).all()
         return [_passage(row) for row in rows]
