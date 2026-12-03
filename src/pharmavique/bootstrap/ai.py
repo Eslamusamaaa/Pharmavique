@@ -418,6 +418,31 @@ def build_smart_search(
     return SmartSearch(search, CatalogProductFacts(catalog), _LazyResolver(settings), web)
 
 
+def build_drug_facts(
+    settings: Settings,
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    search: ProductSearch,
+    catalog: ReadProductCardsHandler,
+    equivalence: EquivalenceQueries,
+) -> ContractDrugFacts:
+    """What the assistant's tools read: registry, documents, interactions, contraindications and
+    the SFDA shortage lists (also used by the structured-data evaluation, ADR-027)."""
+    passages = RetrievePassages(PostgresPassageSearch(session_factory), build_embedder(settings))
+    return ContractDrugFacts(
+        search,
+        catalog,
+        catalog,
+        equivalence,
+        passages,
+        interactions=CheckInteractions(PostgresInteractionStore(session_factory)),
+        contraindication_checks=ListContraindications(
+            PostgresContraindicationStore(session_factory)
+        ),
+        list_items=SqlAlchemyListItemReader(session_factory),
+    )
+
+
 def build_assistant(
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
@@ -429,19 +454,8 @@ def build_assistant(
 ) -> AskAssistant | None:
     if not has_chat_model(settings):
         return None
-    passages = RetrievePassages(PostgresPassageSearch(session_factory), build_embedder(settings))
-    interactions = CheckInteractions(PostgresInteractionStore(session_factory))
-    facts = ContractDrugFacts(
-        search,
-        catalog,
-        catalog,
-        equivalence,
-        passages,
-        interactions=interactions,
-        contraindication_checks=ListContraindications(
-            PostgresContraindicationStore(session_factory)
-        ),
-        list_items=SqlAlchemyListItemReader(session_factory),
+    facts = build_drug_facts(
+        settings, session_factory, search=search, catalog=catalog, equivalence=equivalence
     )
     detector = None
     if settings.groq_api_key is not None and settings.prompt_guard_model:
