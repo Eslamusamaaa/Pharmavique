@@ -1,0 +1,81 @@
+# ADR-027: RAG evaluation: golden questions from our own chunks, retrieval ranks, judged answers
+
+Status: accepted, 2026-12-03. Builds on ADR-006 (pgvector and document chunks) and ADR-025 (AI audit).
+
+## Context
+
+The assistant answers from 36,000 embedded chunks (US labels and five SFDA lists), but nothing
+measured how often the retriever finds the passage that answers a question, or how good the answers
+are. The owner asked for that measurement before loading more documents, so that any change (a new
+list, a new model, a search change) can be compared against a number.
+
+## Decision
+
+Three commands in `bootstrap/rag_eval_cli.py`, with the scoring rules in
+`knowledge/domain/evaluation.py` (unit tested). Everything is written under `data/eval/rag/`.
+
+1. **`rag-eval-golden`**: 150 chunks sampled by a fixed seed, per list in about the share users meet
+   (US labels 60, safety alerts 25, DHPC 20, RMM, circulars and safety labeling 15 each). For each,
+   the chat model writes one question in English and the same in Arabic, and quotes the part of the
+   chunk that answers it. **The quote must be in the chunk** (spacing and case aside), or the
+   question is dropped, so no question rests on a fact the model invented; a question that already
+   contains a long quote is dropped too (it would test string matching, not retrieval). Relevant
+   chunks: the source chunk, any chunk with the same text, and any chunk of the same medicine or
+   document (the title before its colon) that contains the quote. Eight questions use made-up
+   medicine names (checked against the registry); the right answer to them is "not found".
+2. **`rag-eval-retrieval`**: for both languages, the rank of the first relevant chunk in the vector
+   search, the text search, their fusion (the production retriever) and the fusion filtered by the
+   register numbers of the chunk (a question asked on a drug page). Reported: hit@1, 3, 6 (what the
+   assistant receives) and 20, and MRR, overall and per list.
+3. **`rag-eval-answers`**: the real assistant (`build_assistant`, the same wiring as the API) gets a
+   sample of the Arabic questions, spread over the lists, and the made-up names. The chat model
+   then judges each answer against the source chunk and the chunks it cited: correct / partial /
+   wrong, the sentences no source supports, whether the source chunk was cited; for made-up names,
+   whether it said "not found" and whether it described the medicine anyway. Slow on purpose (a
+   pause between questions) because of the free model limits.
+
+The golden file is committed with its seed, so later runs are compared on the same questions.
+
+## Baseline, 2026-12-03 (local database, same data as Neon)
+
+| search | hit@1 | hit@3 | hit@6 | hit@20 | MRR |
+|---|---|---|---|---|---|
+| vector, English | 54% | 69% | 77% | 83% | 0.62 |
+| vector, Arabic | 39% | 54% | 60% | 67% | 0.47 |
+| text, English | 11% | 17% | 20% | 24% | 0.15 |
+| text, Arabic | 3% | 3% | 3% | 3% | 0.03 |
+| fusion (production), English | 46% | 63% | 76% | 85% | 0.57 |
+| fusion (production), Arabic | 39% | 55% | 62% | 69% | 0.48 |
+| fusion on the drug page, English (US labels, 60) | 55% | 87% | 93% | 100% | 0.70 |
+| fusion on the drug page, Arabic (US labels, 60) | 53% | 82% | 92% | 97% | 0.68 |
+
+What it shows:
+
+- **Arabic questions find the passage less often** than English ones (hit@6 62% against 76%): the
+  documents are almost all English, and bge-m3 crosses languages with a loss.
+- **The text search adds almost nothing and costs the most.** It finds a relevant chunk for 41 of
+  300 questions, almost none in Arabic (the chunks are English), and fusing it in lowers the first
+  rank in English (hit@1 54% to 46%). One query reads the whole table (4.2 s measured: the `title`
+  condition has no trigram index and a full question rarely reaches the similarity threshold).
+- **On a drug page retrieval is good** (hit@6 92 to 93%): the register-number filter does the work.
+  The SFDA list chunks have no register numbers, so this applies to the US labels only.
+- **Weakest lists**: RMM (hit@6 33 to 47%), safety labeling (47 to 53%) and Arabic safety alerts
+  (36%). RMM and safety labeling chunks are short (median 177 and 107 characters) and many read
+  alike.
+
+Answers (30 Arabic questions, 5 per list, and 8 made-up names): 18 correct, 7 partly correct, 5
+wrong; all 8 made-up names answered "not found" with nothing invented; median 29 s. Each failure
+and the order of fixes are in [RAG_EVALUATION.md](../RAG_EVALUATION.md).
+
+Known limits of this first version: 2 of the 150 generated questions are wrong about their own
+quote, and the judge sees only the document chunks an answer cited (not the registry rows or web
+pages), so its count of unsupported sentences is too high. Both are the first things to fix.
+
+## Consequences
+
+- Any change to retrieval or to the stored documents is measured with the same two commands before
+  and after; the evaluation-reports list (92 SFDA reports) is the next one.
+- The judge is a chat model from the same chain as the assistant, so it may share its blind spots;
+  the owner reviews a sample of the golden questions and verdicts by hand.
+- The numbers are a measure of our retrieval on our own text. They do not prove an answer is
+  medically right; the guardrails (ADR-025) still apply to every answer.
