@@ -209,3 +209,34 @@ async def test_a_source_never_consulted_is_not_reported_even_when_the_check_fail
 
     assert "DDInter" not in text
     assert SUPPORTED in text
+
+
+async def test_a_name_no_source_gives_is_removed_even_when_the_model_check_fails() -> None:
+    # root cause B (evaluation report 2026-12-03): a check that times out must not let an
+    # invented medicine through; names need no model
+    text = await ask(f"{SUPPORTED} {INVENTED}", (WEB,), Checker(TimeoutError()))
+
+    assert INVENTED not in text
+    assert SUPPORTED in text
+
+
+async def test_a_name_the_question_gave_is_known() -> None:
+    answer = f"{SUPPORTED} Brufenix is not in our sources [1]."
+    assistant = AskAssistant(Runner(answer, (WEB,)), checker=Checker([]), triage=False)
+
+    text = (await assistant.ask("what is Brufenix?", Level.PATIENT, None)).text
+
+    assert "Brufenix" in text
+
+
+def test_a_flagged_trailing_clause_is_cut_and_the_rest_of_its_sentence_stays() -> None:
+    answer = (
+        "الاسم العلمي لـ Xofigo هو راديوم-223 دايكلورايد، وهو يستخدم في علاج السرطان [1].\n"
+        "اسأل الصيدلي عن أي تفاصيل أخرى تخص الدواء."
+    )
+
+    kept = without_listed_sentences(answer, ["وهو يستخدم في علاج السرطان"])
+
+    assert kept is not None
+    assert "الاسم العلمي لـ Xofigo هو راديوم-223 دايكلورايد [1]." in kept
+    assert "السرطان" not in kept

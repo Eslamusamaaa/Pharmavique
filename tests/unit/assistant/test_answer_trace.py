@@ -77,7 +77,7 @@ async def test_the_trace_holds_the_run_the_model_and_tools_made() -> None:
 
 async def test_a_sentence_the_claim_check_removed_is_named_with_the_check() -> None:
     kept = "Condition X is treated with eye drops that lower pressure [1]."
-    invented = "Common drops include Fakedrolol and Inventamide [1]."
+    invented = "These drops also cure the condition for good [1]."
     run = AgentRun(f"{kept} {invented}", (WEB,), ("web_search",), evidence=("eye drops",))
 
     trace = await traced(run, Checker([invented]))
@@ -94,7 +94,7 @@ async def test_a_claim_check_that_could_not_run_is_recorded_as_skipped() -> None
 
 
 async def test_a_sentence_with_an_ungrounded_number_is_named_with_the_number_check() -> None:
-    kept = "Panadol is registered by a company in Riyadh [1]."
+    kept = "Panadol is registered in the drug registry of the kingdom [1]."
     priced = "Its price is 99.50 SAR [1]."
     run = AgentRun(f"{kept} {priced}", (REG,), ("search_drugs",), evidence=("PANADOL 12.30",))
 

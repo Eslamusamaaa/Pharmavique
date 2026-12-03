@@ -13,6 +13,8 @@
 5b. an answer built on free text (web pages, documents), or one about what a medicine is (its use,
     how it works) built on the registry alone: every sentence no source supports is removed by the
     claim check; the answer is withheld when too little is left
+5c. a medicine or term written in English that no tool returned nor the question named -> its
+    sentence removed (no model needed, so it holds when the claim check cannot run)
 6. a number or register number no tool returned -> its sentence removed; the whole answer
    withheld only when too little is left (no hallucinated facts)
 7. by kind of question: no "it is safe" clearances (interactions, safety, treatment requests);
@@ -51,6 +53,7 @@ from pharmavique.assistant.domain.answers import (
     without_unsupported_use_claims,
 )
 from pharmavique.assistant.domain.conversation import Turn, prepare_history
+from pharmavique.assistant.domain.grounding import without_unknown_names
 from pharmavique.assistant.domain.guardrails import (
     INJECTION_REPLY,
     UNGROUNDED_REPLY,
@@ -335,6 +338,25 @@ class AskAssistant:
         if lines != text:
             text = lines
             base = replace(base, text=lines)
+        if run.evidence and not knowledge:
+            # a medicine or term named in English that no tool returned, nor the question: from
+            # memory. Needs no model, so it holds when the claim check below cannot run.
+            named = without_unknown_names(text, known)
+            steps.changed("names", text, named)
+            if named is None:
+                return (
+                    replace(
+                        base,
+                        text=UNSUPPORTED_REPLY,
+                        refused=True,
+                        general=False,
+                        outcome="unsupported",
+                    ),
+                    [],
+                )
+            if named != text:
+                text = named
+                base = replace(base, text=named)
         about_a_medicine = triage is not None and triage.intent in _CHECKED_INTENTS
         if _has_free_text(run) or about_a_medicine:
             # what a medicine is for, how it works, whether it suits someone or what it interacts
