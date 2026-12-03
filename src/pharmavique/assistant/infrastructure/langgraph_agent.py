@@ -253,7 +253,9 @@ class ToolBox:
 
         async def drug_details(register_number: str) -> str:
             """Every registry field of one product: ingredients and strengths, dosage form,
-            route, package, legal status, ATC, storage, company, manufacturers and price."""
+            route, package, legal status, ATC, storage, company, manufacturers and price, and
+            `sfda_notices`: SFDA safety rows (RMM, safety labeling, DHPC letters, alerts,
+            circulars) about this product or its active ingredient, as `about` says."""
 
             async def work() -> list[dict[str, Any]]:
                 record = await self._facts.drug_details(_register(register_number))

@@ -38,6 +38,13 @@ CURRENCY_LABEL = {
     "unconfirmed": "عملة غير مذكورة في المصدر",
 }
 
+# SFDA lists whose rows are facts about a product or its active ingredient (evaluation report
+# 2026-12-03, root cause C): returned with the product, not left for a search by meaning to find.
+NOTICE_LISTS = ("rmm", "safety-labeling", "dhpc", "safety-alert", "drugs-circulars")
+MAX_NOTICES = 12
+_NOTICE_ABOUT = {"product": "this product", "substance": "its active ingredient"}
+_NOTICE_SKIPPED = frozenset({"#", "attachment"})
+
 
 def _price(details: ProductDetails) -> dict[str, Any] | None:
     price = details.price
@@ -200,7 +207,34 @@ class ContractDrugFacts:
 
     async def drug_details(self, register_number: str) -> dict[str, Any] | None:
         found = await self._details.get_details(self._market, register_number.strip())
-        return _details(found) if found else None
+        if found is None:
+            return None
+        row = _details(found)
+        if self._list_items is not None:
+            row["sfda_notices"] = await self._notices(self._list_items, found.card.register_number)
+        return row
+
+    async def _notices(self, lists: CatalogListItems, register_number: str) -> list[dict[str, Any]]:
+        """The list rows linked to this product or, by name, to its active ingredient; a row that
+        may concern another brand or substance is left out."""
+        items = await lists.list_items(self._market, register_number, NOTICE_LISTS)
+        kept = sorted(
+            (item for item in items if item.scope in _NOTICE_ABOUT),
+            key=lambda item: item.scope != "product",
+        )[:MAX_NOTICES]
+        return [
+            {
+                "list": item.list_name,
+                "about": _NOTICE_ABOUT[item.scope],
+                "facts": {
+                    label: value
+                    for label, value in (*item.cells, *item.detail)
+                    if value and value.strip() and label.strip().lower() not in _NOTICE_SKIPPED
+                },
+                "source_ref": item.source_ref,
+            }
+            for item in kept
+        ]
 
     async def same_ingredient(self, register_number: str, limit: int) -> list[dict[str, Any]]:
         base = await self._details.get_details(self._market, register_number.strip())
