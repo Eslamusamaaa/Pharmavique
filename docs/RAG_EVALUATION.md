@@ -300,6 +300,36 @@ infusion reactions (kept, was cut), the Erwinase price and the XYLO-MEPHA shorta
 3. **Strength printed in the name.** A printed "250 mg/20 ml" is compared with the registry's
    per-ml strength after normalising both, not as text.
 
+**Built (2026-12-03).** Nothing in it names a product, and a new form or unit written with known
+words needs no change:
+
+- **Units** (`substitution/domain/strength.py`, read in `application/compare.py`). Every unit has
+  a dimension and a factor: mass, volume, international unit, unit, mmol, mEq, activity (kBq), and
+  percent. A strength is an amount, or an amount per another of any dimension: g/l is mg/ml,
+  `% (w/v)` is g per 100 ml, `% (w/w)` and mg/g are mass per mass. A unit with no factor (LfU,
+  PFU, "ELISA unit") is its own dimension and compares only with itself. Two strengths in
+  different dimensions are "unknown", never "different". "µ" alone is not read. Readable
+  ingredient lines went from 10,428 to 11,876 of 12,131.
+- **Forms and routes** (`substitution/domain/forms.py`). A form is read word by word into its
+  parts (basic form, release, kind, site, use, container, shell). It is not read from a list of
+  the 191 strings. A form with a word not in the dictionary is not read (4 of 190 forms, 11
+  products). Routes are read the same way, so "Ocular use" is "Ophthalmic use". How every
+  registry form reads is in `docs/DOSAGE_FORMS.md`, for the pharmacist's review.
+- **Names** print an amount in a volume: "250 MG/20 ML" is read as 12.5 mg per ml.
+
+Results:
+
+| | before | after |
+|---|---|---|
+| alternatives (tools evaluation) | 14 of 20 equivalent | 18 of 20 |
+| same-ingredient pairs "equivalent" | 14,759 | 18,433 |
+| same-ingredient pairs "possible" | 21,313 | 9,983 |
+
+The pairs counted are all pairs within each ingredient set, up to 150 products per set. The two
+left are ARANESP registered twice. The registry writes its strength as "20 µ/ml", while the name
+says 20 mcg in 0.5 ml. It is also a biologic, so "needs a pharmacist check" is the right answer,
+and those two golden cases are wrong.
+
 ### E. Contraindications (symptom 8)
 
 **Cause.** About 20 sentence patterns decide whether a MeDIC row is shown. A row whose condition is

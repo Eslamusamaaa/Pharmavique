@@ -112,6 +112,18 @@ sourced fact with one from memory, and the uses check cuts the same way. A model
 removes a sentence holding a name no source or question contains. Details are in the report,
 root cause B. The checks know no medicine, so new or removed products need no change.
 
+## Addition, same day: equivalence read by parts
+
+The equivalence rules compared the dosage form and the route as exact text, and read four units.
+They now read:
+
+- every unit into a dimension and a factor, and compare strengths only within one dimension;
+- every form and route word by word into its parts.
+
+The table of how each registry form reads (`docs/DOSAGE_FORMS.md`) is a pharmaceutical rule, for
+a pharmacist to review. Until then this is a proof of concept, as the owner decided. Details are
+in the report, root cause D.
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before
