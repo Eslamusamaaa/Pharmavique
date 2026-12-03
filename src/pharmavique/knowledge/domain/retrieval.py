@@ -22,13 +22,15 @@ class Passage:
     ocr: bool
 
 
-def fuse(*rankings: Sequence[Passage], limit: int) -> list[Passage]:
-    """Order passages by the sum of 1 / (k + rank) over the rankings they appear in."""
+def fuse(*rankings: Sequence[Passage], limit: int, weights: Sequence[float] = ()) -> list[Passage]:
+    """Order passages by the sum of weight / (k + rank) over the rankings they appear in; every
+    ranking weighs 1 unless `weights` says otherwise."""
     scores: dict[str, float] = {}
     first_seen: dict[str, Passage] = {}
-    for ranking in rankings:
+    for index, ranking in enumerate(rankings):
+        weight = weights[index] if index < len(weights) else 1.0
         for rank, item in enumerate(ranking, start=1):
-            scores[item.chunk_id] = scores.get(item.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
+            scores[item.chunk_id] = scores.get(item.chunk_id, 0.0) + weight / (RRF_K + rank)
             first_seen.setdefault(item.chunk_id, item)
     order = sorted(scores, key=lambda chunk_id: -scores[chunk_id])
     return [first_seen[chunk_id] for chunk_id in order[:limit]]

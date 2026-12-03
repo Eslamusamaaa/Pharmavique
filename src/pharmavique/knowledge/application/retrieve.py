@@ -1,4 +1,8 @@
-"""Hybrid retrieval of cited passages: vector similarity and text similarity, fused by rank.
+"""Hybrid retrieval of cited passages: vector similarity and full-text search, fused by rank.
+
+The documents are English. The assistant writes the search words in English, and the user's own
+words (in Arabic, say) are searched by meaning beside them, so neither language is lost
+(evaluation report 2026-12-03, root cause C).
 
 Text search always runs, so retrieval still works without an embedding key or when the provider is
 down (ADR-005: fall back instead of failing). Nothing is generated here; passages are returned as
@@ -11,6 +15,10 @@ from pharmavique.knowledge.application.ports import Embedder, PassageSearch
 from pharmavique.knowledge.domain.retrieval import Passage, fuse
 
 CANDIDATES = 20
+# The word search counts half as much as a search by meaning: measured on the evaluation's 150
+# questions (2026-12-03), equal weight pulled the right passage out of the first 6 for one English
+# question in ten, and half weight kept every gain it brings with the English query.
+TEXT_WEIGHT = 0.5
 
 
 class RetrievePassages:
@@ -19,16 +27,30 @@ class RetrievePassages:
         self._embedder = embedder
 
     async def search(
-        self, query: str, register_numbers: Sequence[str] = (), limit: int = 6
+        self,
+        query: str,
+        register_numbers: Sequence[str] = (),
+        limit: int = 6,
+        question: str = "",
     ) -> list[Passage]:
-        by_vector: list[Passage] = []
+        """Passages for `query` (the search words, in the documents' language) and, when given,
+        `question` (the user's own words, in any language): both are searched by meaning, the
+        query also by its words, and the rankings are fused."""
+        texts = [query]
+        if question.strip() and question.strip() != query.strip():
+            texts.append(question.strip())
+        rankings: list[list[Passage]] = []
         if self._embedder is not None:
             try:
-                (vector,) = await self._embedder.embed([query])
-                by_vector = await self._search.by_vector(
-                    self._embedder.model, vector, register_numbers, CANDIDATES
-                )
+                vectors = await self._embedder.embed(texts)
+                for vector in vectors:
+                    rankings.append(
+                        await self._search.by_vector(
+                            self._embedder.model, vector, register_numbers, CANDIDATES
+                        )
+                    )
             except Exception:
-                by_vector = []
-        by_text = await self._search.by_text(query, register_numbers, CANDIDATES)
-        return fuse(by_vector, by_text, limit=limit)
+                rankings = []
+        weights = [1.0] * len(rankings) + [TEXT_WEIGHT]
+        rankings.append(await self._search.by_text(query, register_numbers, CANDIDATES))
+        return fuse(*rankings, limit=limit, weights=weights)

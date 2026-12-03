@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from pharmavique.knowledge.application.embed_chunks import EmbedChunks
 from pharmavique.knowledge.application.retrieve import RetrievePassages
-from pharmavique.knowledge.domain.retrieval import Passage
+from pharmavique.knowledge.domain.retrieval import Passage, fuse
 
 
 class FakeEmbedder:
@@ -123,3 +123,65 @@ async def test_passages_can_be_limited_to_a_product() -> None:
     await RetrievePassages(search, FakeEmbedder()).search("x", register_numbers=["1-1"], limit=2)
 
     assert search.filters == [("1-1",)]
+
+
+class PerTextSearch(FakeSearch):
+    """Vector hits chosen by which text was embedded (FakeEmbedder puts its length first)."""
+
+    def __init__(self, by_length: dict[int, list[Passage]], by_text: list[Passage]) -> None:
+        super().__init__([], by_text)
+        self.by_length = by_length
+        self.text_queries: list[str] = []
+
+    async def by_vector(
+        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+    ) -> list[Passage]:
+        return self.by_length.get(int(vector[0]), [])[:limit]
+
+    async def by_text(
+        self, query: str, register_numbers: Sequence[str], limit: int
+    ) -> list[Passage]:
+        self.text_queries.append(query)
+        return self.text_hits[:limit]
+
+
+async def test_the_users_own_words_and_the_english_query_are_both_searched() -> None:
+    # evaluation 2026-12-03, root cause C: the documents are English, so an Arabic question
+    # found the right passage 62% of the time; the model writes an English query, and the
+    # user's own words still count
+    query, question = "infusion reaction premedication", "ماذا أفعل عند رد فعل الحقن؟"
+    search = PerTextSearch(
+        {len(query): [passage("from-query")], len(question): [passage("from-question")]},
+        by_text=[passage("from-text")],
+    )
+    embedder = FakeEmbedder()
+
+    found = await RetrievePassages(search, embedder).search(query, limit=3, question=question)
+
+    assert {p.chunk_id for p in found} == {"from-query", "from-question", "from-text"}
+    assert embedder.calls == [[query, question]]
+    assert search.text_queries == [query]
+
+
+async def test_a_question_that_is_the_query_is_not_searched_twice() -> None:
+    embedder = FakeEmbedder()
+
+    await RetrievePassages(FakeSearch([], []), embedder).search("warning", question=" warning ")
+
+    assert embedder.calls == [["warning"]]
+
+
+async def test_a_passage_found_only_by_words_ranks_below_one_found_only_by_meaning() -> None:
+    # measured 2026-12-03: the word search is the weaker signal; at equal weight it pulled the
+    # right passage out of the first 6 for 10% of English questions
+    search = FakeSearch(by_vector=[passage("meaning")], by_text=[passage("words")])
+
+    found = await RetrievePassages(search, FakeEmbedder()).search("warning", limit=2)
+
+    assert [p.chunk_id for p in found] == ["meaning", "words"]
+
+
+def test_a_ranking_with_less_weight_counts_less() -> None:
+    heavy, light = [passage("a"), passage("b")], [passage("b"), passage("a")]
+
+    assert [p.chunk_id for p in fuse(heavy, light, limit=2, weights=(1.0, 0.5))] == ["a", "b"]
