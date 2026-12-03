@@ -93,13 +93,14 @@ def test_quantity_rejects_float_amounts() -> None:
         Quantity(5.0, Unit.MG)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("unit", [Unit.ML, Unit.L])
-def test_numerator_must_be_mass_or_international_unit(unit: Unit) -> None:
+def test_a_strength_is_never_per_percent() -> None:
     with pytest.raises(InvariantViolation):
-        Strength(q("5", unit))
+        Strength(q("5", Unit.MG), per=q("1", Unit.PERCENT))
 
 
-@pytest.mark.parametrize("unit", [Unit.MG, Unit.G, Unit.MCG, Unit.IU])
-def test_denominator_must_be_a_volume(unit: Unit) -> None:
-    with pytest.raises(InvariantViolation):
-        Strength(q("5", Unit.MG), per=q("1", unit))
+def test_a_ratio_of_two_masses_is_a_strength() -> None:
+    # "mg/g" and "% (w/w)" are mass per mass; they used to be refused
+    assert (
+        conc("10", Unit.MG, "1", Unit.G).normalized()
+        == conc("1", Unit.G, "100", Unit.G).normalized()
+    )

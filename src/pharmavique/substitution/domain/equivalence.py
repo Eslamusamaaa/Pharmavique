@@ -2,7 +2,7 @@
 
 Two products are EQUIVALENT only when all three dimensions are positively the same:
   1. the same set of active ingredients,
-  2. the same strength per ingredient after unit normalization,
+  2. the same strength per ingredient after unit normalization (within one dimension),
   3. the same dosage-form family.
 Any known difference makes them NOT_EQUIVALENT. Anything unknown (unresolved ingredient, missing
 strength, unknown family) with no known difference is POSSIBLE_NEEDS_PHARMACIST_CHECK, never
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from pharmavique.substitution.domain.spec import ProductSpec
+from pharmavique.substitution.domain.strength import Strength
 
 
 class Match(StrEnum):
@@ -45,6 +46,15 @@ def _ingredients(a: ProductSpec, b: ProductSpec) -> Finding:
     return Finding.SAME if ids_a == ids_b else Finding.DIFFERENT
 
 
+def compare_strengths(a: Strength, b: Strength) -> Finding:
+    """SAME or DIFFERENT by value within one dimension; UNKNOWN across dimensions (500 mg
+    against 5 %, an international unit against a unit): those are never converted."""
+    left, right = a.normalized(), b.normalized()
+    if (left.dimension, left.per) != (right.dimension, right.per):
+        return Finding.UNKNOWN
+    return Finding.SAME if left.value == right.value else Finding.DIFFERENT
+
+
 def _strength(a: ProductSpec, b: ProductSpec, ingredients: Finding) -> Finding:
     if ingredients is not Finding.SAME:
         return Finding.UNKNOWN  # ingredients cannot be paired, so strengths are not compared
@@ -53,10 +63,13 @@ def _strength(a: ProductSpec, b: ProductSpec, ingredients: Finding) -> Finding:
     for item in a.ingredients:
         left = item.strength
         right = strength_b[item.ingredient_id]
-        if left is None or right is None:
-            result = Finding.UNKNOWN
-        elif left.normalized() != right.normalized():
+        finding = (
+            Finding.UNKNOWN if left is None or right is None else compare_strengths(left, right)
+        )
+        if finding is Finding.DIFFERENT:
             return Finding.DIFFERENT
+        if finding is Finding.UNKNOWN:
+            result = Finding.UNKNOWN
     return result
 
 
