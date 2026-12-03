@@ -37,6 +37,7 @@ from pharmavique.bootstrap import (
     offers_cli,
     pictures_cli,
     places_cli,
+    rag_eval_cli,
     relay_cli,
     search_cli,
     withdraw_cli,
@@ -246,6 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     withdraw_cli.add_arguments(commands)
     knowledge_cli.add_arguments(commands)
     ai_check_cli.add_arguments(commands)
+    rag_eval_cli.add_arguments(commands)
     pictures_cli.add_arguments(commands)
 
     load = commands.add_parser(
@@ -825,6 +827,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(knowledge_cli.embed(args))
     if args.command == "sfda-load":
         return asyncio.run(_sfda_load(args))
+    if args.command.startswith("rag-eval-"):
+        return asyncio.run(rag_eval_cli.run(args))
     if args.command == "ai-check":
         return asyncio.run(ai_check_cli.check(args))
     raise AssertionError(f"unhandled command {args.command!r}")  # pragma: no cover
