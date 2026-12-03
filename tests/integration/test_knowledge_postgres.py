@@ -5,11 +5,14 @@ from collections.abc import AsyncIterator
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import URL
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 from pharmavique.knowledge.domain.chunks import SourceDocument, chunk_document
-from pharmavique.knowledge.infrastructure.postgres import PostgresChunkStore
+from pharmavique.knowledge.infrastructure.postgres import (
+    PostgresChunkStore,
+    PostgresPassageSearch,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -106,3 +109,52 @@ async def test_adding_keeps_every_chunk_already_stored_and_lists_the_row_keys(
     ]
     assert await store.row_keys("dhpc") == {"a#1", "n#9"}
     assert await store.row_keys("rmm") == set()
+
+
+async def test_the_chunk_vectors_have_an_hnsw_cosine_index(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with factory() as session:
+        result = await session.execute(
+            text("SELECT indexdef FROM pg_indexes WHERE schemaname = 'knowledge'")
+        )
+        definitions = [row[0] for row in result]
+
+    assert any("hnsw" in d and "vector_cosine_ops" in d for d in definitions)
+
+
+_FILL = text(
+    """
+    INSERT INTO knowledge.chunk (chunk_id, list_name, row_key, position, title, text,
+                                 source_ref, snapshot_id, trust, embedding, embedding_model)
+    SELECT 'c' || i, 'dhpc', 'r' || i, 0, 't', 'x', 'https://www.sfda.gov.sa/', 'lists-1',
+           'official',
+           CASE WHEN i <= 3
+                THEN (SELECT array_agg(CASE WHEN j % 2 = 0 THEN 1 ELSE -1 END)
+                      FROM generate_series(1, 1024) j)::vector
+                ELSE (SELECT array_agg(((i * 7 + j * 13) % 97) + 1)
+                      FROM generate_series(1, 1024) j)::vector END,
+           CASE WHEN i <= 3 THEN 'wanted' ELSE 'other' END
+    FROM generate_series(1, 1000) i
+    """
+)
+
+
+async def test_a_vector_search_through_the_index_still_finds_every_chunk_of_the_model(
+    factory: async_sessionmaker[AsyncSession], migrated_url: URL
+) -> None:
+    # The three chunks of the asked model are the farthest from the query: an HNSW scan that
+    # stops at its first candidates would filter them all away.
+    async with factory() as session, session.begin():
+        await session.execute(_FILL)
+    engine = create_async_engine(
+        migrated_url.render_as_string(hide_password=False),
+        connect_args={"server_settings": {"enable_seqscan": "off"}},
+    )
+    try:
+        search = PostgresPassageSearch(create_session_factory(engine))
+        found = await search.by_vector("wanted", [1.0] * 1024, [], limit=5)
+    finally:
+        await engine.dispose()
+
+    assert sorted(p.chunk_id for p in found) == ["c1", "c2", "c3"]

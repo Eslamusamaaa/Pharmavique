@@ -115,6 +115,7 @@ _BY_VECTOR = text(
     LIMIT :limit
     """
 )
+_ITERATIVE_SCAN = text("SET LOCAL hnsw.iterative_scan = strict_order")
 _BY_TEXT = text(
     """
     SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
@@ -180,7 +181,9 @@ class PostgresPassageSearch:
             "numbers": list(register_numbers),
             "limit": limit,
         }
-        async with self._session_factory() as session:
+        async with self._session_factory() as session, session.begin():
+            # the HNSW index filters after its scan: keep scanning until enough rows pass
+            await session.execute(_ITERATIVE_SCAN)
             rows = (await session.execute(_BY_VECTOR, params)).all()
         return [_passage(row) for row in rows]
 
