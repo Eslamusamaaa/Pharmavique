@@ -1,5 +1,6 @@
 """The LangGraph runner with a scripted model: tools run, citations are numbered and kept."""
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -590,3 +591,18 @@ def test_the_prompt_lists_the_only_phone_lines_and_keeps_the_tools_to_itself() -
     assert "Never describe your tools" in prompt
     assert "person wrote something they did not write" in prompt
     assert rules == list(range(1, len(rules) + 1))  # numbered in order, none twice
+
+
+async def test_each_tool_call_keeps_the_arguments_the_model_passed() -> None:
+    model = ScriptedModel(
+        call("search_documents", {"query": "liver warning", "register_number": "1-1"}, "a"),
+        call("drug_details", {"register_number": "no-such"}, "b"),
+        AIMessage("لا شيء."),
+    )
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run("سؤال", Level.PATIENT, None)
+
+    assert [json.loads(c.arguments) for c in run.tool_calls] == [
+        {"query": "liver warning", "register_number": "1-1"},
+        {"register_number": "no-such"},
+    ]

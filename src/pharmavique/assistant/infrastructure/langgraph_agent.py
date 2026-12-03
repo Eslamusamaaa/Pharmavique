@@ -217,21 +217,23 @@ class ToolBox:
         maker = makers[kind]
         return [{"cite": self._citations.number(maker(r)), **r} for r in records]
 
-    async def _call(self, name: str, work: Any, note: str = UNTRUSTED) -> str:
+    async def _call(self, name: str, work: Any, note: str = UNTRUSTED, **arguments: str) -> str:
+        """Runs one tool. `arguments`: what the model passed, kept for an answer trace only."""
         self.used.append(name)
+        passed = json.dumps(arguments, ensure_ascii=False)
         if len(self.calls) >= MAX_TOOL_CALLS:
-            self.calls.append(ToolCall(name, False, 0, 0))
+            self.calls.append(ToolCall(name, False, 0, 0, arguments=passed))
             return json.dumps({"error": "tool budget used up: answer now from what you have"})
         started = time.perf_counter()
         try:
             records = await work()
         except ValueError as error:
-            self.calls.append(ToolCall(name, False, _ms(started), 0))
+            self.calls.append(ToolCall(name, False, _ms(started), 0, arguments=passed))
             return json.dumps({"error": str(error)})
         except Exception:
-            self.calls.append(ToolCall(name, False, _ms(started), 0))
+            self.calls.append(ToolCall(name, False, _ms(started), 0, arguments=passed))
             return json.dumps({"error": "this source is unavailable right now"})
-        self.calls.append(ToolCall(name, True, _ms(started), len(records)))
+        self.calls.append(ToolCall(name, True, _ms(started), len(records), arguments=passed))
         output = _compact({"note": note, "records": records})
         self.evidence.append(output)
         return output
@@ -245,7 +247,7 @@ class ToolBox:
                 text = _query(query)
                 return self._cite(await self._facts.search_drugs(text, 8), "catalog")
 
-            return await self._call("search_drugs", work)
+            return await self._call("search_drugs", work, query=query)
 
         async def drug_details(register_number: str) -> str:
             """Every registry field of one product: ingredients and strengths, dosage form,
@@ -257,7 +259,7 @@ class ToolBox:
                     raise ValueError("no product with this register number")
                 return self._cite([record], "catalog")
 
-            return await self._call("drug_details", work)
+            return await self._call("drug_details", work, register_number=register_number)
 
         async def same_ingredient(register_number: str) -> str:
             """Products with the same active ingredients, equivalents first, then cheapest first,
@@ -268,7 +270,7 @@ class ToolBox:
                 rows = await self._facts.same_ingredient(_register(register_number), 15)
                 return self._cite(rows, "catalog")
 
-            return await self._call("same_ingredient", work)
+            return await self._call("same_ingredient", work, register_number=register_number)
 
         async def search_documents(query: str, register_number: str = "") -> str:
             """Search official SFDA documents (safety alerts, DHPC letters, recalls and
@@ -282,7 +284,9 @@ class ToolBox:
                     row["text"] = str(row.get("text", ""))[:MAX_DOCUMENT_TEXT]
                 return self._cite(rows, "document")
 
-            return await self._call("search_documents", work)
+            return await self._call(
+                "search_documents", work, query=query, register_number=register_number
+            )
 
         async def check_interactions(register_numbers: str) -> str:
             """Recorded interactions between two or more products (register numbers separated by
@@ -297,7 +301,7 @@ class ToolBox:
                     )
                 return self._cite(await self._facts.check_interactions(numbers), "interaction")
 
-            return await self._call("check_interactions", work)
+            return await self._call("check_interactions", work, register_numbers=register_numbers)
 
         async def contraindications(register_number: str) -> str:
             """Conditions (diseases, pregnancy and so on) the active ingredients of one product
@@ -311,7 +315,7 @@ class ToolBox:
                         row["text"] = str(row["text"])[:MAX_DOCUMENT_TEXT]
                 return self._cite(rows, "contraindication")
 
-            return await self._call("contraindications", work)
+            return await self._call("contraindications", work, register_number=register_number)
 
         async def shortage(register_number: str) -> str:
             """Whether SFDA's shortage list records this product (by brand, strength and form) as
@@ -322,7 +326,7 @@ class ToolBox:
                 rows = await self._facts.shortage(_register(register_number))
                 return self._cite(rows, "shortage")
 
-            return await self._call("shortage", work)
+            return await self._call("shortage", work, register_number=register_number)
 
         functions = (
             search_drugs,
@@ -365,7 +369,7 @@ class ToolBox:
                 self._site_checks += 1
                 return self._cite(await site.lookup(text, MAX_WEB_RESULTS), "sfda_site")
 
-            return await self._call("sfda_site_check", work)
+            return await self._call("sfda_site_check", work, trade_name=trade_name)
 
         return sfda_site_check
 
@@ -390,7 +394,7 @@ class ToolBox:
                 self._web_searches += 1
                 return self._cite(await web.search(text, MAX_WEB_RESULTS), "web")
 
-            return await self._call("web_search", work, note=UNTRUSTED_WEB)
+            return await self._call("web_search", work, note=UNTRUSTED_WEB, query=query)
 
         return web_search
 

@@ -23,6 +23,9 @@ class ToolCall:
     ok: bool
     duration_ms: int
     results: int  # records returned (0 on error)
+    # the arguments the model passed, as JSON: for an `AnswerTrace` only, never for the observer
+    # (a query may hold what a person wrote about their health)
+    arguments: str = ""
 
 
 @dataclass(frozen=True, slots=True)
