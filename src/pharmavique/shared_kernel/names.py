@@ -8,6 +8,7 @@ work from the brand part: form words, numbers and units are dropped. Shared by `
 
 import re
 
+from pharmavique.shared_kernel.quantities import UNIT_WORDS
 from pharmavique.shared_kernel.text import normalize_text
 
 # Words in a registry trade name that describe the form or the strength, not the brand. Shops do
@@ -26,6 +27,8 @@ NAME_NOISE = frozenset(
         "ميكروجرام", "ميكرولتر", "مجم", "ملجم", "مل", "جم",
         "ملغ", "مغ", "ملغم", "غم", "غرام", "جرام",
     }
+    # and every unit word `quantities` reads ("وحدة دولية", "ميكروغرام", "kBq")
+    | {normalize_text(word) for word in UNIT_WORDS}
 )  # fmt: skip
 # Whole words that are noise only as written (a lone "C" or "U" elsewhere may be part of a name)
 NAME_NOISE_RAW = frozenset({"f.c", "fc", "f.c.", "f.c.tablet", "u"})
