@@ -1,6 +1,13 @@
 """Linking rows of the official SFDA lists to catalog products. Unsure always means "possible"."""
 
-from pharmavique.catalog.domain.list_linking import LinkableProduct, ProductLinkIndex
+import pytest
+
+from pharmavique.catalog.domain.list_linking import (
+    LinkableProduct,
+    ProductLinkIndex,
+    link_scope,
+    substance_reason,
+)
 
 
 def product(
@@ -470,3 +477,30 @@ def test_a_generic_name_written_once_per_maker_matches_that_many_products() -> N
 
     assert {r.confidence for r in once} == {"possible"}
     assert {r.confidence for r in twice} == {"matched"}
+
+
+@pytest.mark.parametrize(
+    ("confidence", "reason", "scope"),
+    [
+        ("matched", "brand and substance agree", "product"),
+        ("possible", "title names metformin", "substance"),
+        ("possible", "letter names hydrochlorothiazide", "substance"),
+        ("possible", "the row names only the substance", "substance"),
+        ("possible", "generic name only", "substance"),
+        ("possible", "same brand, substance not confirmed", "uncertain"),
+        ("possible", "same brand, substance differs", "uncertain"),
+        ("possible", "brand named, substances not confirmed", "uncertain"),
+    ],
+)
+def test_a_link_says_whether_the_row_concerns_the_product_its_substance_or_neither(
+    confidence: str, reason: str, scope: str
+) -> None:
+    # evaluation 2026-12-03, root cause C: no SFDA list passage carried a register number, so a
+    # product's own safety letters were never found on its page
+    assert link_scope(confidence, reason) == scope
+
+
+def test_every_substance_reason_the_index_writes_reads_as_a_substance_scope() -> None:
+    assert link_scope("possible", substance_reason("title", "metformin hydrochloride")) == (
+        "substance"
+    )

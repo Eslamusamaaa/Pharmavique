@@ -159,6 +159,9 @@ class ListItem:
     source_ref: str
     fetched_at: datetime | None
     trust: str
+    # what the row concerns, for this product: "product" (a sure link), "substance" (it names the
+    # product's substance) or "uncertain" (another brand or substance may be meant)
+    scope: str = "uncertain"
 
 
 class CatalogListItems(Protocol):
@@ -168,6 +171,15 @@ class CatalogListItems(Protocol):
         self, market: Market, register_number: str, list_names: Sequence[str]
     ) -> tuple[ListItem, ...]:
         """Linked rows of these lists, `matched` links first. Empty when none are linked."""
+        ...
+
+
+class CatalogListRowProducts(Protocol):
+    """Which products the rows of one official list concern."""
+
+    async def products_by_row(self, market: Market, list_name: str) -> dict[str, tuple[str, ...]]:
+        """For each row of the list, the register numbers of the products it concerns: linked
+        for sure, or whose substance it names. Rows with only uncertain links are left out."""
         ...
 
 

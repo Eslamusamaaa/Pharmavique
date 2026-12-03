@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.catalog.contracts.queries import ListItem
+from pharmavique.catalog.domain.list_linking import link_scope
 from pharmavique.catalog.infrastructure.persistence.models import (
     SourceListLinkRow,
     SourceListRowRow,
@@ -59,6 +60,29 @@ class SqlAlchemyListItemReader:
                 source_ref=row.provenance_source_ref,
                 fetched_at=row.provenance_fetched_at,
                 trust=row.provenance_trust,
+                scope=link_scope(link.confidence, link.reason),
             )
             for row, link in found
         )
+
+    async def products_by_row(self, market: Market, list_name: str) -> dict[str, tuple[str, ...]]:
+        statement = (
+            select(
+                SourceListLinkRow.row_key,
+                SourceListLinkRow.register_number,
+                SourceListLinkRow.confidence,
+                SourceListLinkRow.reason,
+            )
+            .where(
+                SourceListLinkRow.market == market.value,
+                SourceListLinkRow.list_name == list_name,
+            )
+            .order_by(SourceListLinkRow.row_key, SourceListLinkRow.register_number)
+        )
+        async with self._session_factory() as session:
+            found = (await session.execute(statement)).all()
+        by_row: dict[str, list[str]] = {}
+        for row_key, number, confidence, reason in found:
+            if link_scope(confidence, reason) != "uncertain":
+                by_row.setdefault(row_key, []).append(number)
+        return {row_key: tuple(numbers) for row_key, numbers in by_row.items()}

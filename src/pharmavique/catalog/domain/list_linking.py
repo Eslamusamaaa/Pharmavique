@@ -33,6 +33,30 @@ class RowLink:
     reason: str
 
 
+# Reasons of a "possible" link that still say the row is about the product's substance: a notice
+# about metformin concerns every metformin product, as a US label does, though it may not name
+# this brand. Written here once, for the index that writes them and for `link_scope`.
+SUBSTANCE_ONLY = "the row names only the substance"
+GENERIC_ONLY = "generic name only"
+_SUBSTANCE_NAMED = re.compile(r"[a-z]+ names \S+")
+Scope = Literal["product", "substance", "uncertain"]
+
+
+def substance_reason(where: str, ingredient: str) -> str:
+    """The reason of a link made because `where` (a title, a letter) names this ingredient."""
+    return f"{where} names {ingredient.split()[0]}"
+
+
+def link_scope(confidence: str, reason: str) -> Scope:
+    """What a list row concerns, for this product: the product itself (a sure link), its
+    substance (the row names the substance), or nothing sure (another brand or substance)."""
+    if confidence == "matched":
+        return "product"
+    if reason in (SUBSTANCE_ONLY, GENERIC_ONLY) or _SUBSTANCE_NAMED.fullmatch(reason):
+        return "substance"
+    return "uncertain"
+
+
 def _number_list(text: str) -> tuple[str, ...]:
     """Every number written, repeats kept ("5 mg/5 mg" gives ("5", "5"))."""
     return tuple(n.replace(",", ".") for n in _NUMBER.findall(normalize_text(text)))
@@ -411,11 +435,7 @@ class ProductLinkIndex:
                 if naming and len(fitting) <= naming:
                     links.append(RowLink(item.register_number, "matched", "generic and trade name"))
                 else:
-                    links.append(
-                        RowLink(
-                            item.register_number, "possible", "the row names only the substance"
-                        )
-                    )
+                    links.append(RowLink(item.register_number, "possible", SUBSTANCE_ONLY))
             elif listed:
                 verdicts = {_verdict(name, item) for name in listed}
                 if "confirmed" in verdicts:
@@ -449,7 +469,7 @@ class ProductLinkIndex:
                         )
                     )
             elif not brands:
-                links.append(RowLink(item.register_number, "possible", "generic name only"))
+                links.append(RowLink(item.register_number, "possible", GENERIC_ONLY))
             # else: the row names its trade names and this product is not one of them
         return tuple(links)
 
@@ -472,7 +492,7 @@ class ProductLinkIndex:
                             RowLink(
                                 item.register_number,
                                 "possible",
-                                f"{where} names {name.split()[0]}",
+                                substance_reason(where, name),
                             ),
                         )
 
