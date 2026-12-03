@@ -13,6 +13,7 @@ the answer is withheld instead of shown with an invented fact.
 import re
 from collections.abc import Sequence
 
+from pharmavique.assistant.domain.clauses import trailing_clause, without_span
 from pharmavique.shared_kernel.quantities import (
     REGISTER_NUMBER,
     UNIT_PATTERN,
@@ -127,6 +128,11 @@ def _plain(sentence: str) -> str:
     return " ".join(_LIST_MARK.sub("", sentence).split()).casefold()
 
 
+def split_sentences(answer: str) -> list[str]:
+    """The sentences and list lines of an answer, as written, without empty ones."""
+    return [piece.strip() for piece in _SENTENCE_ENDS.split(answer) if piece.strip()]
+
+
 def removed_sentences(before: str, after: str) -> tuple[str, ...]:
     """The sentences (or list lines) of `before` that `after` no longer holds, as written."""
     kept = {_plain(piece) for piece in _SENTENCE_ENDS.split(after)}
@@ -135,6 +141,14 @@ def removed_sentences(before: str, after: str) -> tuple[str, ...]:
         for piece in _SENTENCE_ENDS.split(before)
         if _plain(piece) and _plain(piece) not in kept
     )
+
+
+def _without_clauses(piece: str, flagged: Sequence[str]) -> str:
+    for part in flagged:
+        span = trailing_clause(piece, part)
+        if span is not None:
+            return without_span(piece, span)
+    return piece
 
 
 def without_listed_sentences(answer: str, flagged: Sequence[str]) -> str | None:
@@ -151,13 +165,18 @@ def without_listed_sentences(answer: str, flagged: Sequence[str]) -> str | None:
         return bool(plain) and any(mark in plain or plain in mark for mark in marks)
 
     kept: list[str] = []
+    cut = False
     for piece in pieces:
-        if not flagged_piece(piece):
+        shorter = _without_clauses(piece, flagged)
+        if shorter != piece:
+            kept.append(shorter)
+            cut = True
+        elif not flagged_piece(piece):
             kept.append(piece)
         elif piece.endswith("\n") and kept and not kept[-1].endswith("\n"):
             # the last sentence of a line went: its line break stays, or two lines would merge
             kept[-1] = kept[-1].rstrip() + "\n"
-    if len(kept) == len(pieces):
+    if len(kept) == len(pieces) and not cut:
         return answer
     joined = "".join(
         piece if i == 0 or kept[i - 1].endswith("\n") else f" {piece}"

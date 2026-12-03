@@ -18,6 +18,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from pharmavique.assistant.domain.clauses import last_clause_span, without_span
+
 NOT_IN_SOURCES = (
     "ما لقيت معلومة كافية أرد فيها على هذا السؤال. اسأل الصيدلي أو الطبيب، أو جرّب تكتب اسم الدواء."
 )
@@ -256,11 +258,23 @@ def without_unsupported_use_claims(text: str) -> str | None:
     """The text without the sentences that say what a medicine is used for, plus a note that our
     data does not state it. Text with no such sentence is returned unchanged."""
     sentences = [s for s in _SENTENCES.split(text) if s.strip()]
-    kept = [s for s in sentences if not states_a_use(s)]
-    if len(kept) == len(sentences):
+    kept = [shorter for s in sentences if (shorter := _without_use(s)) is not None]
+    if kept == sentences:
         return text
     rest = " ".join(s.strip() for s in kept).strip()
     return f"{rest}\n\n{NO_USE_SOURCE_NOTE}" if rest else NO_USE_SOURCE_NOTE
+
+
+def _without_use(sentence: str) -> str | None:
+    """The sentence as it is when it states no use; without its last clause when only that clause
+    states one ("the name is X, and it treats Y [1]." keeps "the name is X [1]."); else None."""
+    if not states_a_use(sentence):
+        return sentence
+    span = last_clause_span(sentence)
+    if span is None:
+        return None
+    shorter = without_span(sentence, span)
+    return None if states_a_use(shorter) else shorter
 
 
 def _breaks(sentence: str) -> bool:

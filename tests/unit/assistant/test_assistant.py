@@ -574,6 +574,31 @@ def test_a_text_that_is_only_a_use_claim_is_replaced_by_the_note() -> None:
     assert "لا يحدد" in cleaned
 
 
+def test_a_use_in_the_last_clause_goes_and_the_first_part_of_its_sentence_stays() -> None:
+    # live 2026-12-03: "the scientific name is X, and it is used to treat Y [1]." lost the name too
+    text = (
+        "الاسم العلمي لـ **Xofigo** هو **راديوم-223 دايكلاورايد**، "
+        "وهو مادة مشعة تُستخدم في علاج سرطان البروستاتا [1]."
+    )
+
+    cleaned = without_unsupported_use_claims(text)
+
+    assert cleaned is not None
+    assert cleaned.startswith("الاسم العلمي لـ **Xofigo** هو **راديوم-223 دايكلاورايد** [1].")
+    assert "سرطان" not in cleaned
+    assert "لا يحدد" in cleaned
+
+
+def test_a_use_in_the_first_part_of_a_sentence_removes_the_whole_sentence() -> None:
+    text = "يُستخدم في علاج الألم، والمادة الفعالة باراسيتامول [1]. السعر 5.8 ريال [1]."
+
+    cleaned = without_unsupported_use_claims(text)
+
+    assert cleaned is not None
+    assert "باراسيتامول" not in cleaned
+    assert "السعر 5.8 ريال [1]." in cleaned
+
+
 def test_text_without_use_claims_is_unchanged() -> None:
     text = "السعر المسجل 5.8 ريال سعودي (افتراضي) [1]."
 
