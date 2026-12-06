@@ -642,5 +642,12 @@ By list: SFDA circulars fell from 4/5 to 1/5; RMM rose from 2/5 to 4/5, US label
 **The claim check did not run on 29 of the 30 document answers.** It is given 20 seconds; run
 again on two of these answers it took 29.8 s and 33.2 s, and the second answered broken JSON. On
 structured data, with shorter sources, it failed once in 30. So the 47% of document answers with an
-unsupported sentence were left to the checks that need no model (names, numbers, rules). This is
-the next thing to fix.
+unsupported sentence were left to the checks that need no model (names, numbers, rules).
+
+**Fixed the same day.** Timed model by model: Groq was rate limited after the answer, Nemotron used
+its 25 s and was cut off on 5 of 6 checks, and Gemma on Cloudflare judged in 3 to 8 s but sometimes
+copied a source into a quote without escaping it (broken JSON; asked again, it answered clean JSON).
+Now a reply that does not parse moves to the next model, the chain is asked once more when every
+model broke it, the check waits 12 s instead of 25 s on a backup that is not last, and it has 60 s
+instead of 20 s. Run again on the 38 recorded document answers, one after the other: the check ran
+on 36 (was 9), median 16.8 s, slowest 60 s; one broken JSON twice and one timeout.
