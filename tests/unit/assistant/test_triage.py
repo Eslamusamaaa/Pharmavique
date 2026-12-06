@@ -19,6 +19,13 @@ from pharmavique.assistant.domain.triage import Dialect, Intent, classify
         "ايه الفرق بين سوماتريبتان وريزاتريبتان",
         "Can you tell me what each of these medicines is used for? "
         "And what do you think about Panadol?",
+        # QA 2026-12-06: asking about a medicine by its name only was "other", so no claim check
+        "تعرف دوا اسمه اوميز ؟",
+        "تعرف عن دواء اسمه أوميز",
+        "عندك معلومات عن الأوميز؟",
+        "كلمني عن البنادول",
+        "Do you know a drug called Omiz?",
+        "Tell me about Omiz",
     ],
 )
 def test_general_drug_questions_are_drug_information(question: str) -> None:

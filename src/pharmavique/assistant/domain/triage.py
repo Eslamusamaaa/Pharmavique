@@ -192,6 +192,12 @@ _DRUG_INFO = _rx(
     r"استخدام|استخدامات|بيستخدم|يستخدم|تستخدم|بيعالج|يعالج|فايده|فوايد|الماده الفعاله|"
     r"اعراض جانبيه|الاعراض الجانبيه|اثار جانبيه|الاثار الجانبيه|الفرق بين|بيشتغل|يشتغل|"
     r"ميكانيكيه|ما هو|ما هي|ايه هو|ايه هي|ايش هو|وش هو|يعني ايه|ايه رايك|رايك",
+    # a medicine asked about by its name only (QA 2026-12-06: "تعرف دوا اسمه اوميز ؟")
+    r"\b(تعرف|تعرفي|تعرفش|عارف|عارفه)\b.{0,15}\b(دوا|دواء|عن)\b",
+    r"\b(دوا|دواء|علاج|منتج)\s+(اسمه|اسمها|اسمو)\b",
+    r"\b(معلومات|معلومه)\s+عن\b|\b(كلمني|احكيلي|حدثني|قولي|عرفني)\s+(عن|علي|على)\b",
+    r"\bdo you know\b.{0,20}\b(drug|medicine|medication|about)\b|"
+    r"\b(drug|medicine|medication)\s+(called|named)\b",
     r"\bused for\b|\buse(s)? of\b|\bactive ingredient\b|\bside effects?\b|\bdifference between\b|"
     r"\bwhat is\b|\bwhat are\b|\bhow does\b.{0,30}\bwork\b|\bmechanism\b|\bwhat do you think\b|"
     r"\bindications?\b|\btell me (about|what)\b",
