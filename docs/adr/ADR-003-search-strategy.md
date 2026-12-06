@@ -93,3 +93,30 @@ PARAFON, for "بروفن") are another name and get nothing. Nothing is added to
 reindex or migration is needed. Measured on 400 real Arabic brands with one long vowel dropped
 (local copy of the registry): first result right 376 → 392, found (0.8 and above) 0 → 380. The 8
 wrong first results are spellings that fit two brands ("بكتل" for "بكتول" and "بكتال"); both show.
+
+## Update 2026-12-06: a name typed with a slip in a word
+
+A slip (two neighbouring letters swapped, one missing, extra or wrong) breaks up to three of a
+word's letter triples, so the trigram score can put another name first: "FOLCIUM" scored 0.39 on
+CALCIUM FOLINATE and 0.33 on FOLICUM; "EVIATR" 0.33 on EVIT and 0.27 on EVITAR. A hit whose name
+the query spells with such slips now scores 0.85 (`mistyped`), as `arabic_spelling` does: found,
+never confident on a scan. The typed words must be the name's first words (numbers and form words
+skipped), in order, each within its edits (optimal string alignment, a swap counts one): none in a
+word of up to 4 letters, one up to 7, two from 8. A typed word that is a word of a name found, or a
+query that spells a generic name in Arabic, is taken as written ("انسولين" is insulin, not a slip
+of a brand one letter away). A slip that fits two different names counts for neither. Nothing is
+added to the index, so no migration or reindex.
+
+Measured on 300 registry names (local copy, fixed seed), each typed with one slip of each kind:
+
+| slip | first right, before → after | found (0.8 and above), before → after |
+|---|---|---|
+| none (as written) | 300 → 300 | 299 → 299 |
+| two letters swapped | 256 → 294 | 6 → 290 |
+| one letter missing | 295 → 297 | 16 → 277 |
+| one letter extra | 300 → 300 | 83 → 296 |
+| one letter wrong | 294 → 296 | 11 → 290 |
+
+A wrong product scored 0.8 or more for 4 of the 1,200 slips, as before; those come from the
+shorter readings of a long name ("STERILE WATER IRRIGTAION" finds STERILE WATER), not from this
+change.

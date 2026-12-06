@@ -457,6 +457,19 @@ word of a longer name ("ADOL ERCTAL") loses most of its trigrams.
 - The golden set gains more kinds of typing error (a missing or extra letter, Arabic letters
   that sound alike).
 
+**Done (2026-12-06).** Not as planned: the trigram candidates already held the right name (for
+the misspelt cases its score was 0.27 to 0.70), only ranked below names sharing more letter
+triples, so no new candidate search or abbreviation table was needed. A hit whose name the query
+spells with a slip in a word (two letters swapped, one missing, extra or wrong; counted by edits,
+word by word, in order) now scores 0.85, as an Arabic name typed with other long vowels does:
+found, never confident on a scan. A word the registry has is taken as written, and a slip that
+fits two names counts for neither. Misspelt names in this evaluation: first right 75% → 95%, in
+the first 5 85% → 100%. The two left in second place are ties between products with the same
+name, and one is a slip across a space ("MIKOZA LVAG" for "MIKOZAL VAG"). Measured on 300 registry
+names with each kind of slip, and the rules, in ADR-003 (update 2026-12-06). The golden set was
+not changed: the other kinds of slip were measured on the registry instead. Arabic letters that
+sound alike are not handled yet.
+
 ### G. Interactions (symptom 11)
 
 **Fix.**
