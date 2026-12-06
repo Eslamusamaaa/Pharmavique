@@ -219,9 +219,11 @@ _SAUDI = _rx(
 _GUIDANCE = {
     Intent.DRUG_INFO: (
         "Question type: general information about a medicine. Answer it directly from your tools "
-        "(what it is, its active ingredient, what the sources say it is used for, how it works, "
-        "warnings), with citations. Do not ask about the person's symptoms, history or other "
-        "medicines: they asked for information, not treatment."
+        "(what it is, its active ingredient, what it is used for, how it works, warnings), with "
+        "citations. Always say what it is used for: the registry does not state it, so call "
+        "search_documents with its active ingredient and, when no passage says it, web_search "
+        "(trusted health sites); never from memory. Do not ask about the person's symptoms, "
+        "history or other medicines: they asked for information, not treatment."
     ),
     Intent.SYMPTOM_TREATMENT: (
         "Question type: the person describes a symptom and asks what to take. Do not treat a named "

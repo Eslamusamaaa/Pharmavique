@@ -9,10 +9,11 @@ Generic: the fakes use invented medicines, and nothing here knows a condition.
 
 from collections.abc import Sequence
 
-from pharmavique.assistant.application.ask import SOURCE_FIRST, AskAssistant
+from pharmavique.assistant.application.ask import SOURCE_FIRST, USE_FIRST, AskAssistant
 from pharmavique.assistant.application.ports import AgentRun
 from pharmavique.assistant.domain.answers import GENERAL_KNOWLEDGE_NOTE, Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
+from pharmavique.assistant.domain.triage import classify
 
 WEB = Citation("web:1", "page", "https://health.example.gov/a", "web", None)
 DOC = Citation("doc:1", "label", "https://example.org/b", "document", None)
@@ -114,3 +115,33 @@ async def test_what_a_medicine_is_for_from_the_registry_alone_is_checked() -> No
     assert checker.calls[0][1] == ("ZORVEX: ZORVASTATIN",)
     assert "reduces stomach acid" not in answer.text
     assert "ZORVEX is a registered tablet that contains zorvastatin [1]." in answer.text
+
+
+async def test_what_a_medicine_is_for_without_a_leaflet_or_page_is_asked_again() -> None:
+    # QA 2026-12-06: the owner wants every medicine's use, from a leaflet or a trusted health page
+    runner = Runner(run(FROM_MEMORY, REG), run(FROM_PAGE, DOC, REG))
+
+    answer = await AskAssistant(runner, checker=Checker([])).ask(DRUG_USE, Level.PATIENT, None)
+
+    assert len(runner.guidance) == 2
+    assert USE_FIRST in runner.guidance[1]
+    assert FROM_PAGE in answer.text
+
+
+async def test_what_a_medicine_is_for_is_never_answered_from_memory() -> None:
+    checker = Checker(["Zorvastatin reduces stomach acid."])
+    runner = Runner(run(FROM_MEMORY, REG), run(FROM_MEMORY, REG))
+
+    answer = await AskAssistant(runner, checker=checker).ask(DRUG_USE, Level.PATIENT, None)
+
+    assert len(runner.guidance) == 2
+    assert "reduces stomach acid" not in answer.text
+    assert GENERAL_KNOWLEDGE_NOTE not in answer.text
+    assert answer.outcome != "general_knowledge"
+
+
+def test_the_drug_information_guidance_asks_for_the_use_from_a_leaflet_or_the_web() -> None:
+    guidance = classify(DRUG_USE).guidance
+
+    assert "search_documents" in guidance
+    assert "web_search" in guidance

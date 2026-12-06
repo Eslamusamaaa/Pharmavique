@@ -90,6 +90,15 @@ SOURCE_FIRST = (
     "one, answer from general medical knowledge and say plainly that it is general information "
     "without a source; still never a dose."
 )
+# What a medicine is for is not in the registry (owner, 2026-12-06: the assistant must still say
+# it, from a leaflet or a trusted health page, never from memory).
+USE_FIRST = (
+    "You answered without a leaflet or a health page. Say what each medicine asked about is used "
+    "for: call search_documents with its active ingredient and short English words, for example "
+    "'<ingredient> indications and usage'; when no passage says it, call web_search the same way. "
+    "Say what it is used for only with that result's [n]. If neither names a use, say that the "
+    "sources checked do not state it; never from memory."
+)
 # Outcomes that are an answer (the triage's closing notes are added to them).
 ANSWERED = ("answered", "web", "general", "general_knowledge")
 # Questions whose answer is checked against the sources even when only registry rows came back:
@@ -215,19 +224,21 @@ class AskAssistant:
         )
         steps.runs.append(run)
         need = triage is not None and triage.intent is Intent.SYMPTOM_TREATMENT
+        use = triage is not None and triage.intent is Intent.DRUG_INFO
         knowledge = False
-        if need and not _has_free_text(run):
+        if (need or use) and not _has_free_text(run):
             run = await self._runner.run(
                 question,
                 level,
                 register_number,
                 spoken=spoken,
                 history=history,
-                guidance=f"{guidance}\n\n{SOURCE_FIRST}".strip(),
+                guidance=f"{guidance}\n\n{SOURCE_FIRST if need else USE_FIRST}".strip(),
             )
             steps.runs.append(run)
-            # still no page or leaflet: general knowledge, said so (owner's decision, 2026-12-02)
-            knowledge = not _has_free_text(run)
+            # still no page or leaflet: for a need, general knowledge, said so (owner's decision,
+            # 2026-12-02); for a medicine's use, its use sentences go below (never from memory)
+            knowledge = need and not _has_free_text(run)
         answer, missing = await self._guarded(
             question, level, history, triage, run, steps, knowledge=knowledge
         )

@@ -60,7 +60,8 @@ async def test_a_grounded_answer_is_returned_with_its_citations() -> None:
     assert answer.text == "المادة الفعالة هي الباراسيتامول [1]."
     assert answer.citations == (CITE,)
     assert answer.grounded is True
-    assert runner.seen == [("ايه المادة الفعالة؟", Level.PATIENT, "1-1")]
+    # a question about a medicine answered without a leaflet is asked once more for its use
+    assert runner.seen[0] == ("ايه المادة الفعالة؟", Level.PATIENT, "1-1")
 
 
 async def test_a_general_answer_without_a_source_is_kept_and_labelled_general() -> None:

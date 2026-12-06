@@ -71,3 +71,17 @@ with no headache red flags.
   and a number that does not exist. The check now knows Saudi and English phrasings. A question
   about a side effect ("does montelukast cause suicidal thoughts?") is answered from the sources,
   unless it also says the person has these thoughts.
+
+## Amended after a phone screenshot (2026-12-06)
+
+- **A medicine asked about by its name alone is a drug-information question.** "تعرف دوا اسمه
+  اوميز ؟" matched no rule and was `other`, so the claim check did not run and "(للضغط)", a use
+  written from memory, reached the reader. Asking whether the assistant knows a medicine, for
+  information about it or to be told about it (Arabic and English) is now `drug_info`.
+- **What a medicine is used for is always given, from a source** (owner, 2026-12-06). The registry
+  does not state it, so the drug-information guidance asks for the leaflets (`search_documents`)
+  and, when no passage says it, the web search of trusted health sites. An answer that cited
+  neither is asked once more (`USE_FIRST`); if that still finds nothing, the use sentences go, as
+  before. Unlike a treatment request, a medicine's use is never answered from general knowledge.
+- **A check that removes a sentence keeps the other lines** (`keep_sentences`): the use, rule and
+  clearance checks joined the kept sentences with spaces, so a list of strengths became one line.
