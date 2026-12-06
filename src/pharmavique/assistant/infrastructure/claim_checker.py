@@ -38,11 +38,18 @@ Give every sentence one verdict:
   character for character from SOURCES, in the source's own language.
 - "partly": the sentence joins a supported part and, after a comma, a last part no source
   states. Add "quote" for the supported part, and "remove": that last part, copied character
-  for character from the sentence, without the citation marks after it.
+  for character from the sentence, without the comma before it and the citation marks after it.
 - "unsupported": it states a fact (a medicine, product, ingredient or class name, a use, an
   effect, a warning, a number or a date) that no source states.
 - "none": it states no fact about a medicine: advice to ask a pharmacist or doctor, an
   emergency instruction, a greeting, a note, or a sentence saying something was not found.
+
+A quote is never text from SENTENCES: copying the sentence back proves nothing. When the sentence
+is Arabic and the source is English or JSON, the quote is the English or JSON text. Example:
+SOURCES: {"trade_name_en":"LICARB 300MG CAPSULES","ingredients":["LITHIUM CARBONATE"]}
+SENTENCE: 1. المادة الفعالة في ليكارب هي كربونات الليثيوم [1].
+Right: {"n": 1, "verdict": "supported", "quote": "\\"ingredients\\":[\\"LITHIUM CARBONATE\\"]"}
+Wrong: {"n": 1, "verdict": "supported", "quote": "المادة الفعالة في ليكارب هي كربونات الليثيوم"}
 
 Reply with JSON only, one item for every sentence:
 {"sentences": [{"n": 1, "verdict": "supported", "quote": "<copied text>"},
