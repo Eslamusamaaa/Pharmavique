@@ -79,7 +79,7 @@ async def test_an_unchanged_chunk_keeps_its_vector_when_the_list_is_rebuilt(
     async with factory() as session, session.begin():
         await session.execute(
             text(
-                "UPDATE knowledge.chunk SET embedding = array_fill(0.5, ARRAY[1024])::vector, "
+                "UPDATE knowledge.chunk SET embedding = array_fill(0.5, ARRAY[1024])::halfvec, "
                 "embedding_model = 'fake' WHERE chunk_id = :id"
             ),
             {"id": chunks[0].chunk_id},
@@ -132,9 +132,9 @@ _FILL = text(
            'official',
            CASE WHEN i <= 3
                 THEN (SELECT array_agg(CASE WHEN j % 2 = 0 THEN 1 ELSE -1 END)
-                      FROM generate_series(1, 1024) j)::vector
+                      FROM generate_series(1, 1024) j)::halfvec
                 ELSE (SELECT array_agg(((i * 7 + j * 13) % 97) + 1)
-                      FROM generate_series(1, 1024) j)::vector END,
+                      FROM generate_series(1, 1024) j)::halfvec END,
            CASE WHEN i <= 3 THEN 'wanted' ELSE 'other' END
     FROM generate_series(1, 1000) i
     """
