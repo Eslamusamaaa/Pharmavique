@@ -1,8 +1,9 @@
 // The assistant's answer as lines to draw. Models write a little Markdown: "**bold**", "- item"
-// list lines, "## heading" lines, "| a | b |" tables and "> " quotes. Shown as written, the marks reached the screen (QA 2026-12-06:
-// "**أوميز 10 ملجم**"), so they are read here and drawn as bold text, list lines and table rows.
+// list lines, "## heading" lines, "| a | b |" tables and "> " quotes. Shown as written, the marks
+// reached the screen (QA 2026-12-06: "**أوميز 10 ملجم**"), so they are read here and drawn as bold
+// text, list lines and table rows; each source number "[n]" is a span that opens its source.
 
-export type Span = { text: string; bold: boolean };
+export type Span = { text: string; bold: boolean; cite?: number }; // cite: a source number, [n]
 export type AnswerLine = {
   kind: 'text' | 'item' | 'heading' | 'gap' | 'row';
   spans: Span[];
@@ -21,17 +22,34 @@ function cells(row: string): string[] {
   return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
 }
 
-/** "a **b** c" as spans; a lone "**" with no partner stays as text. */
+const CITE = /\[(\d{1,2})\]/g;
+
+/** A piece of text as spans, each source number "[n]" a span of its own (QA 2026-12-06: the owner
+wants a tap on [1] to open that source: the drug's page in the app, or the web page). */
+function withCites(text: string, bold: boolean): Span[] {
+  const out: Span[] = [];
+  let at = 0;
+  for (const match of text.matchAll(CITE)) {
+    const start = match.index ?? 0;
+    if (start > at) out.push({ text: text.slice(at, start), bold });
+    out.push({ text: match[0], bold, cite: Number(match[1]) });
+    at = start + match[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), bold });
+  return out;
+}
+
+/** "a **b** c [1]" as spans; a lone "**" with no partner stays as text. */
 export function spans(text: string): Span[] {
   const out: Span[] = [];
   let at = 0;
   for (const match of text.matchAll(BOLD)) {
     const start = match.index ?? 0;
-    if (start > at) out.push({ text: text.slice(at, start), bold: false });
-    out.push({ text: match[1], bold: true });
+    if (start > at) out.push(...withCites(text.slice(at, start), false));
+    out.push(...withCites(match[1], true));
     at = start + match[0].length;
   }
-  if (at < text.length) out.push({ text: text.slice(at), bold: false });
+  if (at < text.length) out.push(...withCites(text.slice(at), false));
   return out;
 }
 

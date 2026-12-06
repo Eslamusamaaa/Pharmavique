@@ -33,11 +33,23 @@ function openCitation(cite: AssistantAnswer['citations'][number]) {
   if (cite.url) Linking.openURL(cite.url);
 }
 
-function Spans({ spans, size = 16 }: { spans: Span[]; size?: number }) {
+function Spans({ spans, size = 16, onCite }: { spans: Span[]; size?: number; onCite: (n: number) => (() => void) | null }) {
+  const { c } = useTheme();
   return (
     <>
       {spans.map((span, i) =>
-        span.bold ? (
+        span.cite !== undefined && onCite(span.cite) ? (
+          <T
+            key={i}
+            size={size}
+            weight={700}
+            color={c.pr}
+            onPress={onCite(span.cite) ?? undefined}
+            style={{ textDecorationLine: 'underline' }}
+          >
+            {span.text}
+          </T>
+        ) : span.bold ? (
           <T key={i} size={size} weight={700}>
             {span.text}
           </T>
@@ -50,8 +62,13 @@ function Spans({ spans, size = 16 }: { spans: Span[]; size?: number }) {
 }
 
 /** The answer's text with its bold words and list lines drawn, not shown as "**" and "-". */
-function AnswerText({ answer }: { answer: string }) {
+function AnswerText({ answer, citations }: { answer: string; citations: AssistantAnswer['citations'] }) {
   const { c } = useTheme();
+  // A source number opens that source: a registry drug's page in the app, or the web page.
+  const onCite = (n: number) => {
+    const cite = citations.find((item) => item.number === n);
+    return cite ? () => openCitation(cite) : null;
+  };
   return (
     <View style={{ gap: 4 }}>
       {answerLines(answer).map((line, i) =>
@@ -61,7 +78,7 @@ function AnswerText({ answer }: { answer: string }) {
           <Row key={i} gap={8} style={[styles.tableRow, { borderColor: c.ln, backgroundColor: line.header ? c.bg : undefined }]}>
             {(line.cells ?? []).map((cell, j) => (
               <T key={j} size={13.5} weight={line.header ? 700 : 400} style={{ flex: 1, lineHeight: 22 }}>
-                <Spans spans={cell} size={13.5} />
+                <Spans spans={cell} size={13.5} onCite={onCite} />
               </T>
             ))}
           </Row>
@@ -71,12 +88,12 @@ function AnswerText({ answer }: { answer: string }) {
               •
             </T>
             <T size={16} style={{ flex: 1, lineHeight: 28 }}>
-              <Spans spans={line.spans} />
+              <Spans spans={line.spans} onCite={onCite} />
             </T>
           </Row>
         ) : (
           <T key={i} size={16} weight={line.kind === 'heading' ? 700 : 400} style={{ lineHeight: 28 }}>
-            <Spans spans={line.spans} />
+            <Spans spans={line.spans} onCite={onCite} />
           </T>
         ),
       )}
@@ -161,7 +178,7 @@ export function AnswerCard({
   const documentCited = answer.citations.some((cite) => cite.kind === 'document');
   return (
     <View style={[styles.card, { backgroundColor: c.sf }, cardShadow]}>
-      <AnswerText answer={answer.answer} />
+      <AnswerText answer={answer.answer} citations={answer.citations} />
       {answer.citations.length ? (
         <View style={styles.citations}>
           {answer.citations.map((cite) => (

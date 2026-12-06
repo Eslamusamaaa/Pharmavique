@@ -17,14 +17,17 @@ type TProps = {
   align?: 'right' | 'left' | 'center';
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
+  onPress?: () => void; // nested in other text: a tappable part of it, such as a source number
 };
 
 /** Text with the wireframe type scale: Plex Sans Arabic for Arabic, Inter for Latin. */
-export function T({ children, size = 16, weight = 400, color, latin, align, style, numberOfLines }: TProps) {
+export function T({ children, size = 16, weight = 400, color, latin, align, style, numberOfLines, onPress }: TProps) {
   const { c } = useTheme();
   return (
     <Text
       numberOfLines={numberOfLines}
+      onPress={onPress}
+      suppressHighlighting
       style={[
         {
           fontFamily: (latin ? fonts.latin : fonts.ar)[weight],
