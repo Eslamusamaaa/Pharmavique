@@ -152,11 +152,13 @@ class ListCrawler:
         manifest["probed_pages"] = self._spec.probed_pages
         manifest["empty_pages"] = result.holes[:_MAX_RECORDED_ITEMS]
         manifest["duplicates"] = result.duplicates[:_MAX_RECORDED_ITEMS]
+        manifest["repeated_on_site"] = result.repeated_on_site[:_MAX_RECORDED_ITEMS]
         if result.expected is not None:
             manifest["list_completeness"] = {
                 "expected": result.expected,
                 "unique": len(result.known),
-                "gap": max(result.expected - len(result.known), 0),
+                "repeated_on_site": len(result.repeated_on_site),
+                "gap": result.gap,
                 "passes": result.passes,
             }
         self._counts["list_pages"] = result.page_count
@@ -182,7 +184,7 @@ class ListCrawler:
         if not self._spec.sortable or result.expected is None or result.real_last is None:
             return
         for pass_no, sort in self._sorts().items():
-            if len(result.known) >= result.expected:
+            if not result.gap:
                 return
             self._log.info(
                 "sorted sweep %s: %s of %s rows known",

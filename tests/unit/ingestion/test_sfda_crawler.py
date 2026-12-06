@@ -455,7 +455,13 @@ async def test_list_ends_where_the_pager_label_stops_matching_the_request(tmp_pa
     assert [r["key"] for r in store.read_records()] == ["k1", "k2", "k3", "k4", "k5"]
     assert list_requests(site) == [list_url(n) for n in range(4)]  # page 3 is the clamped one
     assert manifest["counts"]["list_pages"] == 3
-    assert manifest["list_completeness"] == {"expected": 5, "unique": 5, "gap": 0, "passes": 1}
+    assert manifest["list_completeness"] == {
+        "expected": 5,
+        "unique": 5,
+        "repeated_on_site": 0,
+        "gap": 0,
+        "passes": 1,
+    }
     assert manifest["status"] == "complete"
 
 
@@ -470,7 +476,13 @@ async def test_a_page_that_repeats_the_one_before_is_fetched_again_and_repaired(
 
     assert [r["key"] for r in store.read_records()] == ["k1", "k2", "k3", "k4", "k5"]
     assert list_requests(site).count(list_url(1)) == 2
-    assert manifest["list_completeness"] == {"expected": 5, "unique": 5, "gap": 0, "passes": 2}
+    assert manifest["list_completeness"] == {
+        "expected": 5,
+        "unique": 5,
+        "repeated_on_site": 0,
+        "gap": 0,
+        "passes": 2,
+    }
     assert manifest["status"] == "complete"
 
 
@@ -487,6 +499,24 @@ async def test_a_gap_that_cannot_be_closed_is_reported_and_does_not_loop(tmp_pat
     assert manifest["status"] == "partial"
     # the first fetch plus three repair passes with nothing new, then it stops
     assert list_requests(site).count(list_url(1)) == 4
+
+
+async def test_a_drug_the_site_lists_twice_is_not_a_gap_and_the_run_is_complete(
+    tmp_path: Path,
+) -> None:
+    # seen live every day in December 2026: one registration number behind two records, one of
+    # them with a leading space in its id (`id=%201405269728`)
+    site = labelled_site([["k1", "k2"], ["%20k2", "k3"], ["k4"]])
+    c, store = crawler(site, tmp_path)
+
+    manifest = await c.run()
+
+    assert [r["key"] for r in store.read_records()] == ["k1", "k2", "k3", "k4"]
+    assert manifest["repeated_on_site"] == ["k2"]
+    assert manifest["list_completeness"]["repeated_on_site"] == 1
+    assert manifest["list_completeness"]["gap"] == 0
+    assert manifest["status"] == "complete"
+    assert list_requests(site).count(list_url(1)) == 1  # nothing missing: no page read again
 
 
 async def test_a_list_that_seems_to_end_far_before_the_pager_says_is_refused(
@@ -520,5 +550,11 @@ async def test_a_page_that_stays_wrong_for_a_few_passes_is_recovered_by_a_later_
     manifest = await c.run()
 
     assert [r["key"] for r in store.read_records()] == ["k1", "k2", "k3", "k4", "k5"]
-    assert manifest["list_completeness"] == {"expected": 5, "unique": 5, "gap": 0, "passes": 4}
+    assert manifest["list_completeness"] == {
+        "expected": 5,
+        "unique": 5,
+        "repeated_on_site": 0,
+        "gap": 0,
+        "passes": 4,
+    }
     assert manifest["status"] == "complete"

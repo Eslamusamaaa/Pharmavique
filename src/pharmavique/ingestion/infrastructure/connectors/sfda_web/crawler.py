@@ -32,6 +32,7 @@ from pharmavique.ingestion.infrastructure.connectors.sfda_web.parser import (
     ParseError,
     parse_details_page,
     parse_list_page,
+    source_record_id,
 )
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.polite_fetch import PoliteFetch
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
@@ -164,6 +165,7 @@ class SfdaCrawler:
         walker = ListWalker[ListRow](
             get_page=self._get_list_page,
             key_of=lambda row: row.registration_key,
+            source_id_of=source_record_id,
             max_pages=self._config.max_pages,
             max_list_pages=self._config.max_list_pages,
             max_list_passes=self._config.max_list_passes,
@@ -175,11 +177,13 @@ class SfdaCrawler:
         manifest["last_page_in_pager"] = result.hint
         manifest["empty_pages"] = result.holes[:_MAX_RECORDED_ITEMS]
         manifest["duplicates"] = result.duplicates[:_MAX_RECORDED_ITEMS]
+        manifest["repeated_on_site"] = result.repeated_on_site[:_MAX_RECORDED_ITEMS]
         if result.expected is not None:
             manifest["list_completeness"] = {
                 "expected": result.expected,
                 "unique": len(result.known),
-                "gap": max(result.expected - len(result.known), 0),
+                "repeated_on_site": len(result.repeated_on_site),
+                "gap": result.gap,
                 "passes": result.passes,
             }
         self._counts["list_pages"] = result.page_count

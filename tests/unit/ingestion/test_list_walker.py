@@ -1,7 +1,7 @@
 """The walker is generic: these tests use plain strings as rows, not SFDA drug rows."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import pytest
@@ -34,7 +34,9 @@ class Site:
         return FakePage(rows, shown, self.hint)
 
 
-def walker(site: Site, **overrides: int | None) -> ListWalker[str]:
+def walker(
+    site: Site, source_id_of: Callable[[str], str] | None = None, **overrides: int | None
+) -> ListWalker[str]:
     settings: dict[str, int | None] = {
         "max_pages": None,
         "max_list_pages": 100,
@@ -44,7 +46,8 @@ def walker(site: Site, **overrides: int | None) -> ListWalker[str]:
     settings.update(overrides)
     return ListWalker[str](
         get_page=site.get,
-        key_of=lambda row: row,
+        key_of=lambda row: row.strip(),
+        source_id_of=source_id_of,
         max_pages=settings["max_pages"],
         max_list_pages=int(settings["max_list_pages"] or 0),
         max_list_passes=int(settings["max_list_passes"] or 0),
@@ -82,6 +85,45 @@ async def test_it_gives_up_after_the_patience_runs_out_and_reports_the_gap() -> 
     assert result.expected == 5
     assert len(result.known) == 4
     assert result.passes == 3  # the first pass plus two with nothing new
+    # the same row on two pages is how a shifted slice looks: it never counts as a site repeat
+    assert result.repeated_on_site == []
+    assert result.gap == 1
+
+
+async def test_a_row_the_site_shows_twice_on_one_page_is_a_repeat_not_a_gap() -> None:
+    # seen live (SFDA drugs list, page 436): one fetch of one page held the same drug twice
+    site = Site({0: [["a", "a"]], 1: [["b"]]}, hint=1)
+
+    result = await walker(site).walk()
+
+    assert sorted(result.known) == ["a", "b"]
+    assert result.expected == 3
+    assert result.repeated_on_site == ["a"]
+    assert result.gap == 0
+    assert result.passes == 1  # nothing is missing, so no page is fetched again
+
+
+async def test_two_site_records_that_share_a_key_are_a_repeat_not_a_gap() -> None:
+    # seen live: the same registration number with and without a leading space in the link's id
+    site = Site({0: [["a", "b"]], 1: [[" b", "c"]], 2: [["d"]]}, hint=2)
+
+    result = await walker(site, source_id_of=lambda row: row).walk()
+
+    assert sorted(result.known) == ["a", "b", "c", "d"]
+    assert result.repeated_on_site == ["b"]
+    assert result.gap == 0
+    assert result.passes == 1
+
+
+async def test_a_repeat_on_the_site_does_not_hide_a_row_that_is_really_missing() -> None:
+    # "a" is listed twice on page 0 and "d" never shows: one repeat, one row still missing
+    site = Site({0: [["a", "a"]], 1: [["b", "c"]], 2: [["c"]]}, hint=2)
+
+    result = await walker(site, list_patience=2).walk()
+
+    assert result.expected == 5
+    assert result.repeated_on_site == ["a"]
+    assert result.gap == 1
 
 
 async def test_a_limited_walk_does_not_try_to_repair() -> None:

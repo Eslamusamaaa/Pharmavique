@@ -8,6 +8,12 @@ Two quirks of the real site shape this, found while crawling the drugs list:
   edges, so one row can appear on two pages while another appears on none. Fetching again and
   keeping the union of everything seen converges on the full list.
 
+A third, found in the daily runs of December 2026: the site itself lists a few records twice (four
+drugs, every day, at the same places). Those rows can never be "found", so they are counted apart
+(`repeated_on_site`) instead of as missing. A row counts as repeated by the site only on proof that
+no shifted slice can produce: twice within one fetch of one page, or two different source records
+(`source_id_of`) behind one key. The same row seen on two pages proves nothing and stays a gap.
+
 The walker is generic: it only needs a way to get a page, and a key for each row.
 """
 
@@ -45,10 +51,19 @@ class WalkResult[R]:
     total_rows: int = 0
     expected: int | None = None  # rows the list should hold, None when it cannot be known
     holes: list[int] = field(default_factory=list)  # pages inside the list that stayed empty
+    # keys the site itself lists more than once, once per extra copy (see the module docstring)
+    repeated_on_site: list[str] = field(default_factory=list)
 
     @property
     def page_count(self) -> int:
         return (self.real_last + 1) if self.real_last is not None else len(self.pages)
+
+    @property
+    def gap(self) -> int | None:
+        """Rows the list holds that were never read, None when that cannot be known."""
+        if self.expected is None:
+            return None
+        return max(self.expected - len(self.repeated_on_site) - len(self.known), 0)
 
 
 def classify_page(
@@ -80,6 +95,7 @@ class ListWalker[R]:
         get_page: Callable[[int, int], Awaitable[PageLike[R]]],
         key_of: Callable[[R], str],
         max_pages: int | None,
+        source_id_of: Callable[[R], str] | None = None,
         max_list_pages: int,
         max_list_passes: int,
         list_patience: int,
@@ -87,6 +103,9 @@ class ListWalker[R]:
     ) -> None:
         self._get_page = get_page
         self._key_of = key_of
+        self._source_id_of = source_id_of
+        self._most_in_one_fetch: dict[str, int] = {}  # key -> most copies seen in one page fetch
+        self._source_ids: dict[str, set[str]] = {}  # key -> the source records seen behind it
         self._max_pages = max_pages
         self._max_list_pages = max_list_pages
         self._max_list_passes = max_list_passes
@@ -123,6 +142,7 @@ class ListWalker[R]:
                 continue
             holes_in_a_row = 0
             pages[page_no] = tuple(parsed.rows)
+            self._note_copies(parsed.rows)
             if page_no % 20 == 0:
                 self._log.info("list page %s of %s", page_no, hint)
             page_no += 1
@@ -142,7 +162,7 @@ class ListWalker[R]:
         if self._max_pages is None and real_last is not None:
             passes = await self._repair(pages, known, real_last, holes)
             expected = self._expected_total(pages, real_last)
-            if len(known) < expected:
+            if len(known) + len(self._repeated_on_site()) < expected:
                 self._log.warning(
                     "the list shows %s rows but %s were expected; see the manifest",
                     len(known),
@@ -159,6 +179,7 @@ class ListWalker[R]:
             total_rows=sum(len(page) for page in pages.values()),
             expected=expected,
             holes=holes,
+            repeated_on_site=self._repeated_on_site() if expected is not None else [],
         )
 
     async def _repair(
@@ -177,7 +198,7 @@ class ListWalker[R]:
         passes = 1
         idle = 0
         while passes < self._max_list_passes:
-            if len(known) >= self._expected_total(pages, real_last):
+            if len(known) + len(self._repeated_on_site()) >= self._expected_total(pages, real_last):
                 break
             suspects = self._suspect_pages(pages)
             targets = (suspects if passes < _TARGETED_PASSES and suspects else set(pages)) | set(
@@ -201,6 +222,7 @@ class ListWalker[R]:
                         continue  # still a hole
                     holes.remove(number)  # it answers now
                 pages[number] = tuple(parsed.rows)
+                self._note_copies(parsed.rows)
                 for row in parsed.rows:
                     key = self._key_of(row)
                     if key not in known:
@@ -210,6 +232,26 @@ class ListWalker[R]:
             if idle >= self._list_patience:
                 break
         return passes
+
+    def _note_copies(self, rows: Sequence[R]) -> None:
+        """Record the proof that the site lists a key more than once (module docstring)."""
+        in_this_fetch: dict[str, int] = {}
+        for row in rows:
+            key = self._key_of(row)
+            in_this_fetch[key] = in_this_fetch.get(key, 0) + 1
+            if self._source_id_of is not None:
+                self._source_ids.setdefault(key, set()).add(self._source_id_of(row))
+        for key, count in in_this_fetch.items():
+            if count > self._most_in_one_fetch.get(key, 1):
+                self._most_in_one_fetch[key] = count
+
+    def _repeated_on_site(self) -> list[str]:
+        """Every key the site proved to list more than once, once per extra copy."""
+        repeated: list[str] = []
+        for key in sorted(set(self._most_in_one_fetch) | set(self._source_ids)):
+            copies = max(self._most_in_one_fetch.get(key, 1), len(self._source_ids.get(key, ())))
+            repeated.extend([key] * (copies - 1))
+        return repeated
 
     @staticmethod
     def _expected_total(pages: dict[int, tuple[R, ...]], real_last: int) -> int:

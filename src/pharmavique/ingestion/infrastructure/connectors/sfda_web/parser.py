@@ -77,6 +77,17 @@ def _column_indexes(headers: list[str]) -> dict[str, int] | None:
     return indexes
 
 
+def source_record_id(row: ListRow) -> str:
+    """The `id` of the row's details link exactly as the site wrote it, spaces kept.
+
+    SFDA lists a few drugs twice, as two records whose ids differ only by a leading space
+    (`id=%201405269728` and `id=1405269728`). The registration key strips that space, so both rows
+    share one key; this tells the two records apart.
+    """
+    ids = parse_qs(urlparse(row.details_href).query).get("id")
+    return ids[0] if ids else row.registration_key
+
+
 def _registration_key(href: str) -> str:
     ids = parse_qs(urlparse(href).query).get("id")
     if not ids or not ids[0].strip():
