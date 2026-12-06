@@ -10,6 +10,7 @@ from pharmavique.interactions.contracts.queries import (
     ProductIngredients,
 )
 from pharmavique.interactions.domain.names import candidate_keys
+from pharmavique.interactions.domain.records import ContraindicationRecord
 
 __all__ = ["ListContraindications"]
 
@@ -162,6 +163,17 @@ def _more_specific_named(disease: str, others: set[str], text: str) -> bool:
     return any(other != disease and disease in other and other in said for other in others)
 
 
+def _label_says(record: ContraindicationRecord, others: set[str]) -> bool:
+    """The label text says the drug is contraindicated with the condition, by its name or by one
+    of its synonyms; the row keeps the source's name."""
+    return any(
+        names_the_condition(name, record.text)
+        and says_it_is_contraindicated(name, record.text, record.ingredient)
+        and not _more_specific_named(name, others, record.text)
+        for name in (record.disease, *record.synonyms)
+    )
+
+
 class ListContraindications:
     def __init__(self, store: ContraindicationStore) -> None:
         self._store = store
@@ -183,17 +195,7 @@ class ListContraindications:
         for register, name, keys in entries:
             for record in records:
                 if record.ingredient in keys:
-                    if register in local or not (
-                        names_the_condition(record.disease, record.text)
-                        and says_it_is_contraindicated(
-                            record.disease, record.text, record.ingredient
-                        )
-                        and not _more_specific_named(
-                            record.disease,
-                            conditions[record.ingredient],
-                            record.text,
-                        )
-                    ):
+                    if register in local or not _label_says(record, conditions[record.ingredient]):
                         hidden.add((register, record.ingredient, record.disease))
                         continue
                     # one row per substance, even when the registry names it twice

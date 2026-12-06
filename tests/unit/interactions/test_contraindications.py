@@ -319,3 +319,38 @@ async def test_nothing_from_a_label_is_shown_for_a_product_used_on_the_skin_or_t
 
     assert [i.register_number for i in report.items] == ["2"]
     assert report.hidden_unverified == 1
+
+
+# MeDIC names a condition by its ontology name; the label says it in other words (evaluation
+# 2026-12-03, root cause E: 3,530 of 7,214 rows were hidden because the text never used the name).
+OXYBUTYNIN = (
+    "Oxybutynin chloride is contraindicated in patients with urinary retention, gastric retention "
+    "and other severe decreased gastrointestinal motility conditions, uncontrolled narrow-angle "
+    "glaucoma and in patients who are at risk for these conditions."
+)
+
+
+def with_synonyms(disease: str, text: str, *synonyms: str) -> ContraindicationRecord:
+    return ContraindicationRecord("oxybutynin", disease, "MONDO:1", text, "medic", synonyms)
+
+
+async def test_a_condition_the_label_names_by_a_synonym_is_shown_by_its_own_name() -> None:
+    found = await shown(
+        with_synonyms("angle-closure glaucoma", OXYBUTYNIN, "narrow-angle glaucoma", "pacg")
+    )
+
+    assert found == ["angle-closure glaucoma"]
+
+
+async def test_a_synonym_named_outside_a_contraindicated_sentence_is_not_shown() -> None:
+    text = "Oxybutynin is contraindicated in urinary retention. Cardiac failure was reported."
+
+    found = await shown(with_synonyms("heart failure", text, "cardiac failure"))
+
+    assert found == []
+
+
+async def test_without_synonyms_a_condition_worded_otherwise_stays_hidden() -> None:
+    found = await shown(with_synonyms("angle-closure glaucoma", OXYBUTYNIN))
+
+    assert found == []

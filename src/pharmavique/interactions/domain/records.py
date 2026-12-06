@@ -26,3 +26,6 @@ class ContraindicationRecord:
     disease_id: str  # the source's ontology id, for example "MONDO:0002476"; may be empty
     text: str  # the label text it came from
     source: str  # for example "medic"
+    # other names of the disease, from its ontology id (MONDO's exact synonyms): a label may say
+    # "narrow-angle glaucoma" for MeDIC's "angle-closure glaucoma"
+    synonyms: tuple[str, ...] = ()
