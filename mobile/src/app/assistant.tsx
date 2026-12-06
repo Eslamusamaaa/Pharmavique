@@ -377,10 +377,7 @@ function AssistantScreen() {
             if (turn.role === 'pending')
               return (
                 <Row key={turn.id} gap={8} style={[styles.pending, { backgroundColor: c.sf }]}>
-                  <ActivityIndicator size="small" color={c.ink2} />
-                  <T size={14} color={c.ink2}>
-                    جارٍ البحث في بياناتنا…
-                  </T>
+                  <ActivityIndicator size="small" color={c.ink2} accessibilityLabel="جارٍ تجهيز الإجابة" />
                 </Row>
               );
             if (turn.role === 'error')
