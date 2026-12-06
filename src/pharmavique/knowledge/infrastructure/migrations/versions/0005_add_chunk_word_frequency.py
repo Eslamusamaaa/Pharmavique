@@ -1,7 +1,7 @@
 """Add how many chunks hold each search word, so a rare word (a drug name) weighs more.
 
-Revision ID: knowledge_0004
-Revises: knowledge_0003
+Revision ID: knowledge_0005
+Revises: knowledge_0004
 Create Date: 2026-12-06
 
 The word search ranked by `ts_rank_cd`, where every query word counts the same: "patient" is in 68%
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "knowledge_0004"
-down_revision: str | None = "knowledge_0003"
+revision: str = "knowledge_0005"
+down_revision: str | None = "knowledge_0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -23,7 +23,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         "CREATE MATERIALIZED VIEW IF NOT EXISTS knowledge.word_frequency AS "
-        "SELECT word, ndoc AS chunks FROM ts_stat('SELECT search FROM knowledge.chunk')"
+        "SELECT word, ndoc AS chunks FROM ts_stat('SELECT words FROM knowledge.chunk_search')"
     )
     op.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS ix_word_frequency_word "

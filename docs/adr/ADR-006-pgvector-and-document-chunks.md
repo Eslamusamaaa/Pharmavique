@@ -53,3 +53,22 @@ index scan, so a plain scan can return fewer rows than asked, or none. The query
 scanning until enough rows pass the filters. A test makes the wanted rows the farthest from the
 query and checks they are still found.
 
+
+## Update 2026-12-06: half-precision vectors and the search words in their own table
+
+Neon's free plan holds 1,024 MB, and a migration failed with 150 MB free (docs/DEPLOY_VERCEL_NEON.md,
+"Room on Neon"). The vectors are now `halfvec(1024)`, indexed with `halfvec_cosine_ops`
+(`knowledge_0006`, `knowledge_0007`). The HNSW index went from 281 MB to 93 MB and the `knowledge`
+schema from 699 MB to 360 MB (local database, 35,955 chunks). The unused trigram index on the chunk
+text is gone (`knowledge_0003`). The full-text words live in `knowledge.chunk_search`, one row per
+chunk, kept in step by triggers on insert and on a change of title or text (`knowledge_0004`).
+Adding them as a stored column would have rewritten the chunk table and all its indexes.
+
+An index on the words worked out at query time was tried first. It needs no table, but ranking a
+common word ("patient", in 24,000 chunks) took 6.5 s, so the words are stored.
+
+Retrieval on the same golden questions (`retrieval-20261206-1310-after-room`, against
+`retrieval-20261206-0914-mix-lists`): what the assistant reads kept MRR 0.84 in English and Arabic.
+English hit@6 went from 95% to 94% (one question of 149). The search by meaning alone went from
+87% to 89% hit@6 in English and from 73% to 74% in Arabic. The word search ranks tied scores by
+chunk id, so it returns the same passages each time.

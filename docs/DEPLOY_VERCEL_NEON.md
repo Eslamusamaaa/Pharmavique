@@ -74,6 +74,30 @@ before `catalog.city_locations` existed and the schema drop fails.
 - Neon Free: 1 GB per project, 100 CU-hours a month, compute sleeps after 5 minutes idle.
 - Vercel Cron on Hobby runs once a day at most.
 
+## Room on Neon (2026-12-06)
+
+The free plan stops any write past 1,024 MB for all databases of the project
+(`neon.max_cluster_size`). On 2026-12-06, 874 MB were used: 671 MB of it was `knowledge`, with a
+280 MB vector index and an 86 MB trigram index that no search read any more. A migration that
+added a stored column to `knowledge.chunk` needed the whole table again (about 670 MB) and failed.
+All migrations then ran in one transaction, so the run also rolled back the migrations before it.
+
+What changed:
+
+- `knowledge_0003` drops the unused trigram index. `knowledge_0004` keeps the search words in a
+  table of their own (`knowledge.chunk_search`, kept in step by a trigger), so the chunk table is
+  not rewritten. `knowledge_0006` and `knowledge_0007` store the vectors at half precision
+  (`halfvec`): the index went from 281 MB to 93 MB, and the local database from 883 MB to 544 MB.
+- Each migration commits on its own (`transaction_per_migration` in `migrations/env.py`). The space
+  a dropped index held comes back at its commit, and a failure keeps the migrations before it.
+- A migration that rewrites a table or builds a vector index declares `NEEDS_FREE_MB` and calls
+  `require_room` (`foundation/db/room.py`) first. It reads the limit and the size of every database
+  and stops before writing, with the numbers. A unit test fails for such a migration without it.
+- `scripts/db_size_report.py` prints the room used, per schema and per relation, in the migrate and
+  check workflows and after every daily refresh. Past 80% of the limit it prints a GitHub warning.
+- A migrate run waits for a running daily refresh (one concurrency group). The run of 2026-12-06
+  waited 1 h 25 min and then failed in 22 s.
+
 ## Pictures
 
 The 6,320 picture files (832 MB) are not in git and do not fit the Hobby upload limit. Neon object

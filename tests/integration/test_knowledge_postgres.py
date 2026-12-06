@@ -1,6 +1,7 @@
 """The knowledge chunk store against the real Postgres (pgvector schema from knowledge_0001)."""
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import text
@@ -36,7 +37,7 @@ def doc(row_key: str, body: str, list_name: str = "dhpc") -> SourceDocument:
 async def factory(migrated_url: URL) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     engine = create_engine(migrated_url.render_as_string(hide_password=False))
     async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE knowledge.chunk"))
+        await connection.execute(text("TRUNCATE knowledge.chunk, knowledge.chunk_search"))
     yield create_session_factory(engine)
     await engine.dispose()
 
@@ -120,7 +121,7 @@ async def test_the_chunk_vectors_have_an_hnsw_cosine_index(
         )
         definitions = [row[0] for row in result]
 
-    assert any("hnsw" in d and "vector_cosine_ops" in d for d in definitions)
+    assert any("hnsw" in d and "halfvec_cosine_ops" in d for d in definitions)
 
 
 _FILL = text(
@@ -196,6 +197,27 @@ async def test_text_search_uses_an_index(factory: async_sessionmaker[AsyncSessio
         definitions = [row[0] for row in result]
 
     assert any("gin" in d.lower() and "search" in d for d in definitions)
+
+
+async def test_the_search_words_follow_the_chunks_when_they_are_added_retitled_and_dropped(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # the words live in knowledge.chunk_search, kept in step by a trigger (knowledge_0004)
+    store = PostgresChunkStore(factory)
+    search = PostgresPassageSearch(factory)
+    first = chunk_document(doc("a", "Rasagiline is a MAO-B inhibitor.", "us-labels"))
+    await store.replace("us-labels", first)
+    assert [p.row_key for p in await search.by_name("rasagiline", 5)] == ["a"]
+
+    retitled = [replace(c, title="AZILECT label") for c in first]
+    await store.replace("us-labels", retitled)
+    assert [p.row_key for p in await search.by_name("azilect", 5)] == ["a"]
+
+    await store.replace("us-labels", [])
+    assert await search.by_name("rasagiline", 5) == []
+    async with factory() as session:
+        left = await session.execute(text("SELECT count(*) FROM knowledge.chunk_search"))
+        assert left.scalar_one() == 0
 
 
 async def test_a_name_search_finds_the_passages_that_name_it_as_a_whole(

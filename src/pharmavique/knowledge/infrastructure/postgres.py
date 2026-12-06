@@ -102,7 +102,7 @@ _MISSING = text(
 )
 _SAVE = text(
     """
-    UPDATE knowledge.chunk SET embedding = CAST(:vector AS vector), embedding_model = :model
+    UPDATE knowledge.chunk SET embedding = CAST(:vector AS halfvec), embedding_model = :model
     WHERE chunk_id = :chunk_id
     """
 )
@@ -114,7 +114,7 @@ _BY_VECTOR = text(
     WHERE embedding_model = :model
       AND (cardinality(CAST(:numbers AS text[])) = 0
            OR register_numbers && CAST(:numbers AS text[]))
-    ORDER BY embedding <=> CAST(:vector AS vector)
+    ORDER BY embedding <=> CAST(:vector AS halfvec)
     LIMIT :limit
     """
 )
@@ -140,18 +140,20 @@ _BY_TEXT = text(
         FROM words JOIN knowledge.word_frequency f ON f.word = words.word, total
     ), scored AS (
         SELECT c.chunk_id, sum(weighted.weight) AS score
-        FROM weighted JOIN knowledge.chunk c ON c.search @@ weighted.one
+        FROM weighted JOIN knowledge.chunk_search s ON s.words @@ weighted.one
+        JOIN knowledge.chunk c ON c.chunk_id = s.chunk_id
         WHERE cardinality(CAST(:numbers AS text[])) = 0
               OR c.register_numbers && CAST(:numbers AS text[])
         GROUP BY c.chunk_id
-        ORDER BY score DESC
+        ORDER BY score DESC, c.chunk_id  -- chunks with the same words tie: the same ones each time
         LIMIT :limit * 5
     )
     SELECT c.chunk_id, c.list_name, c.title, c.text, c.source_ref, c.published,
            c.register_numbers, c.ocr, c.row_key, c.position
     FROM scored JOIN knowledge.chunk c ON c.chunk_id = scored.chunk_id
+        JOIN knowledge.chunk_search s ON s.chunk_id = scored.chunk_id
     ORDER BY scored.score DESC,
-             ts_rank_cd(c.search, plainto_tsquery('english', :query)) DESC, c.chunk_id
+             ts_rank_cd(s.words, plainto_tsquery('english', :query)) DESC, c.chunk_id
     LIMIT :limit
     """
 )
@@ -166,11 +168,11 @@ _BY_NAME = text(
             nullif(CAST(phraseto_tsquery('arabic', :name) AS text), '')
         ), '') AS tsquery) AS words
     )
-    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
-           row_key, position
-    FROM knowledge.chunk, q
-    WHERE q.words IS NOT NULL AND search @@ q.words
-    ORDER BY ts_rank_cd(search, q.words) DESC, chunk_id
+    SELECT c.chunk_id, c.list_name, c.title, c.text, c.source_ref, c.published,
+           c.register_numbers, c.ocr, c.row_key, c.position
+    FROM knowledge.chunk_search s JOIN knowledge.chunk c ON c.chunk_id = s.chunk_id, q
+    WHERE q.words IS NOT NULL AND s.words @@ q.words
+    ORDER BY ts_rank_cd(s.words, q.words) DESC, c.chunk_id
     LIMIT :limit
     """
 )

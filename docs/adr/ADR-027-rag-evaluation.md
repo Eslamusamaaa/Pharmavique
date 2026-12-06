@@ -129,7 +129,8 @@ in the report, root cause D.
 The retrieval changed in four ways:
 
 - The trigram text search is replaced by a stored English and Arabic full-text vector with a
-  GIN index (`knowledge_0003`).
+  GIN index (`knowledge_0004`; numbered `knowledge_0003` until 2026-12-06, see
+  docs/DEPLOY_VERCEL_NEON.md, "Room on Neon").
 - The HNSW scan reads 200 candidates.
 - The model's English search words are searched beside the user's own question.
 - The SFDA list chunks carry the register numbers their rows are linked to (by product, or by
@@ -148,7 +149,7 @@ new `read` mode scores what the assistant is given: 4 passages of 800 characters
 Three changes raised it from 77% to 95% for both languages:
 
 - Each search word weighs by its rarity (BM25 inverse document frequency, read from the
-  `knowledge.word_frequency` view, migration `knowledge_0004`).
+  `knowledge.word_frequency` view, migration `knowledge_0005`).
 - The word search counts as much as the search by meaning.
 - Cloudflare's free `bge-reranker-base` orders the 20 candidates. It uses the same account as the
   embeddings and adds 0.3 s; if it fails, the search order is kept.

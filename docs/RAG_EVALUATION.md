@@ -284,7 +284,8 @@ infusion reactions (kept, was cut), the Erwinase price and the XYLO-MEPHA shorta
 **Built (2026-12-03).** Nothing in it names a medicine or a list row, so a product or document
 added or removed needs no change.
 
-- **Word search.** Each chunk has a stored `tsvector` (migration `knowledge_0003`, reversible):
+- **Word search.** Each chunk has a stored `tsvector` (migration `knowledge_0004`, reversible; in
+  `knowledge.chunk_search` since 2026-12-06, so adding it does not rewrite the chunk table):
   title above text, with both the English and the Arabic stemmer, because part of the SFDA lists is
   Arabic. A GIN index serves it. A question is not a phrase, so its words are joined by OR, and
   `ts_rank_cd` ranks first the passages that hold more of them, closer together.
@@ -335,7 +336,7 @@ or pieces of OCR noise and contact details. Changes, each measured on the same q
    are joined and take one place. A new evaluation mode, `read`, scores exactly this.
 3. **Rare words weigh more.** The word search weighs each word by the BM25 inverse document
    frequency. It reads this from `knowledge.word_frequency`, a materialised view (migration
-   `knowledge_0004`) that the chunk store refreshes after every change. The Arabic stemmer is used
+   `knowledge_0005`) that the chunk store refreshes after every change. The Arabic stemmer is used
    only for Arabic words, because it keeps English stop words. The word search alone went from
    31% to 93% (English, hit@6).
 4. **Equal weight.** The word search now counts as much as the search by meaning. Weight 2 scored
@@ -561,3 +562,10 @@ uv run python -m pharmavique.bootstrap.cli facts-eval-answers --label <name>
 
 Document retrieval takes about 20 minutes (mostly the slow text search), the tools a few seconds,
 and each answer run 30 to 40 minutes. Each writes a `.jsonl` with every case and a `.md` summary.
+
+## 2026-12-06: the same retrieval in less room
+
+The vectors are stored at half precision and the search words in their own table, so the database
+fits Neon's free plan (ADR-006, update 2026-12-06). On the same questions (`after-room`), what the
+assistant reads kept MRR 0.84 in both languages, and English hit@6 went from 95% to 94% (one
+question). The search by meaning alone gained 1 to 2 points.
