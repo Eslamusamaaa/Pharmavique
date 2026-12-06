@@ -74,6 +74,12 @@ function currencyLabel(price: Price): string {
 const ALLERGY_NOTE =
   'المقارنة باسم المادة الفعالة بس. حساسية الفصيلة (مثل البنسلين والأموكسيسيلين) ما تنحسب، وعدم التطابق ما يعني إنه آمن.';
 
+/** The brand name a possible shortage row gives, for the sentence that says it may be another product. */
+function possibleBrand(shortage: Shortage): string {
+  const names = shortage.items.filter((i) => i.confidence === 'possible').flatMap((i) => i.trade_names);
+  return names.length > 0 ? Array.from(new Set(names)).join(' / ') : 'هذا الاسم التجاري';
+}
+
 export default function DrugScreen() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -293,7 +299,8 @@ export default function DrugScreen() {
 
         {history && history.compared_with.length > 0 ? <HistoryCard check={history} /> : null}
 
-        {/* SFDA's shortage list: shown only when the list names this product. Never "switch". */}
+        {/* SFDA's shortage list: shown when the list names this product, or names its brand with no
+            strength or form (possibly_listed, said as not sure). Never "switch". */}
         {shortage && shortage.status !== 'not_listed' ? (
           <View
             style={[
@@ -302,14 +309,26 @@ export default function DrugScreen() {
             ]}
           >
             <Row gap={8}>
-              <WarningIcon size={20} color={shortage.status === 'listed_in_shortage' ? c.wn : c.ink2} weight="fill" />
+              <WarningIcon
+                size={20}
+                color={shortage.status === 'resolved' ? c.ink2 : c.wn}
+                weight={shortage.status === 'possibly_listed' ? 'regular' : 'fill'}
+              />
               <T weight={700} style={{ flex: 1 }}>
                 {shortage.status === 'listed_in_shortage'
                   ? 'الهيئة مدرجة هذا الدواء في قائمة النواقص'
-                  : 'الهيئة سجّلت أن نقص هذا الدواء انحل'}
+                  : shortage.status === 'possibly_listed'
+                    ? 'يمكن يكون هذا الدواء ضمن قائمة النواقص'
+                    : 'الهيئة سجّلت أن نقص هذا الدواء انحل'}
               </T>
             </Row>
-            {shortage.status === 'listed_in_shortage' ? (
+            {shortage.status === 'possibly_listed' ? (
+              <T size={13} color={c.ink2}>
+                الهيئة ذكرت {possibleBrand(shortage)} في قائمة النواقص بدون ما تحدد التركيز أو الشكل الدوائي،
+                فيمكن يكون هذا المنتج أو منتج ثاني بنفس الاسم التجاري. تأكد من الصيدلي.
+              </T>
+            ) : null}
+            {shortage.status === 'listed_in_shortage' || shortage.status === 'possibly_listed' ? (
               <T size={13} color={c.ink2}>
                 المنتجات اللي بنفس المادة الفعالة تحت. الصيدلي أو الطبيب هو من يقرر إذا كان ينفع تحل محله.
               </T>

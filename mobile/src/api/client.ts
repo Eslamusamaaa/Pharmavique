@@ -209,11 +209,13 @@ export function getCompare(a: string, b: string, signal?: AbortSignal): Promise<
 /** A drug's place on SFDA's shortage list, with the products that share its ingredients. */
 export type Shortage = {
   register_number: string;
-  status: 'listed_in_shortage' | 'resolved' | 'not_listed';
+  // possibly_listed: the list names the brand with no strength or form, so it may be another product
+  status: 'listed_in_shortage' | 'possibly_listed' | 'resolved' | 'not_listed';
   items: {
     list_name: string;
     availability: string | null;
     confidence: 'matched' | 'possible';
+    why: string | null;
     trade_names: string[];
     source_ref: string;
     fetched_at: string | null;

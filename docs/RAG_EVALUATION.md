@@ -528,6 +528,18 @@ model's answers they show 40 right and no wrong one (ADR-008, update 2026-12-06)
 lists FABRAZYME as in shortage without saying which strength". The matching rules stay; they are
 right.
 
+**Done (2026-12-06).** A row of the current shortage list that names the brand with no strength or
+form now gives the status `possibly_listed`:
+- The API returns the row with `why` ("SFDA lists FABRAZYME as in shortage without saying which
+  strength or form, so it may or may not be this product"), a note that sends the reader to the
+  pharmacist, and the products with the same active ingredients.
+- The assistant gets kind `shortage_possible` with the same `why`. Its rule 9 says to never call
+  such a product short.
+- The drug page shows "يمكن يكون هذا الدواء ضمن قائمة النواقص" with the brand name and the reason.
+
+On the local database this is 714 products from 207 rows of the current list, all of them hidden
+before. A link to another strength of the brand, or one naming only the substance, stays hidden.
+
 ### I. The evaluation itself (symptom 2)
 
 Every fix above is measured with it, so it comes first.
