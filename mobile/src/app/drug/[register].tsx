@@ -207,8 +207,9 @@ export default function DrugScreen() {
     { k: 'رمز ATC', v: d.atc_codes.join('، ') || null },
     { k: 'الحالة النظامية', v: d.legal_status ? LEGAL_AR[d.legal_status] ?? d.legal_status : null },
     { k: 'جهة التوزيع', v: d.distribution_site ? DIST_AR[d.distribution_site] ?? d.distribution_site : null },
-    // The source states no unit for shelf life, so none is added (never guessed).
-    { k: 'مدة الصلاحية', v: d.shelf_life },
+    // SFDA states no unit for shelf life (both language pages give "24"), so none is guessed; the
+    // reader is told so instead of seeing a bare number (QA 2026-12-06).
+    { k: 'مدة الصلاحية', v: d.shelf_life ? `${d.shelf_life} (الهيئة ما ذكرت الوحدة)` : null },
     { k: 'التخزين', v: d.storage_ar, en: d.storage_ar ? null : d.storage_en },
   ];
 
