@@ -651,3 +651,33 @@ Now a reply that does not parse moves to the next model, the chain is asked once
 model broke it, the check waits 12 s instead of 25 s on a backup that is not last, and it has 60 s
 instead of 20 s. Run again on the 38 recorded document answers, one after the other: the check ran
 on 36 (was 9), median 16.8 s, slowest 60 s; one broken JSON twice and one timeout.
+
+### The claim check removed supported sentences (2026-12-07)
+
+Once it ran, the check cost answers: on the same questions, facts fell from 26/30 to 24/30 right
+and documents from 19/30 right and 0 wrong to 16/30 and 7 wrong (runs `answers-20261206-1926-
+fulltest` and `answers-20261206-1949-fulltest`). In 11 of the 13 wrong answers the model had judged
+the core sentence "supported", and the code that looks its quote up in the sources rejected it:
+
+- **A line break of the JSON text.** The tool outputs are JSON text, where a line break is a
+  backslash and an "n": "relationship\nbetween" became "relationship nbetween", so no quote across a
+  line of an SFDA alert was ever found (rosuvastatin).
+- **A quote made of pieces of one source.** The model copied the register number, the English name
+  and the ingredient and left out the Arabic name between them (HYMPAVZI), or joined two rows of
+  the signals table. Such a quote now counts when its pieces are copied text of one source, at
+  most one piece per four words; the pieces the model marks apart ("...", a line break) each count
+  when all are in that source. Single words picked across a page, or pieces of two sources, do not.
+- **A backslash** of a name ("ZERTAZINE 5MG\5ML", two backslashes in the JSON text).
+- **A clause copied with the comma before it**: the clause was not found as the last clause, and
+  the whole sentence went instead of the clause.
+- **Gemma copied the answer sentence as its quote** ("المادة الفعالة في ليكارب هي كربونات
+  الليثيوم" instead of `"ingredients":["LITHIUM CARBONATE"]`). The prompt now says a quote is never
+  text of the sentences, with that example.
+
+Replayed on the recorded answers, Gemma on Cloudflare (the model that judges when Groq is rate
+limited): on the 9 facts answers that lost sentences, 14 of 18 sentences were removed before the
+prompt change and 7 of 16 after, and every core sentence (the ingredient, the interaction and its
+severity) stayed; what still goes is what the model added from memory ("lithium regulates mood").
+On 15 document answers, 17 of 37 before and 18 of 37 after (one broken JSON each way): the HYMPAVZI,
+rosuvastatin, Cellcept, azithromycin and midazolam answers now keep their sentences. Not measured:
+the full answer evals, because Groq's daily token limit was used up on 2026-12-07.
