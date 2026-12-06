@@ -34,6 +34,7 @@ from pharmavique.bootstrap import (
     knowledge_cli,
     labels_cli,
     lists_cli,
+    mentions_cli,
     notify_cli,
     offers_cli,
     pictures_cli,
@@ -236,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_cli.add_arguments(commands)
     lists_cli.add_arguments(commands)
     interactions_cli.add_arguments(commands)
+    mentions_cli.add_arguments(commands)
     identity_cli.add_arguments(commands)
     relay_cli.add_arguments(commands)
     analytics_cli.add_arguments(commands)
@@ -815,6 +817,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(interactions_cli.load_mondo(args))
     if args.command == "interactions-load-medic":
         return asyncio.run(interactions_cli.load_medic(args))
+    if args.command == "interactions-judge-mentions":
+        return asyncio.run(mentions_cli.judge_mentions(args))
+    if args.command == "interactions-load-verdicts":
+        return asyncio.run(mentions_cli.load_verdicts(args))
     if args.command == "interactions-load":
         return asyncio.run(interactions_cli.load(args))
     if args.command == "offers-crawl":

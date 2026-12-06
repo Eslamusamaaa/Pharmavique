@@ -6,7 +6,11 @@ from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from pharmavique.interactions.domain.records import ContraindicationRecord, InteractionRecord
+from pharmavique.interactions.domain.records import (
+    ContraindicationRecord,
+    InteractionRecord,
+    MentionVerdict,
+)
 from pharmavique.interactions.domain.severity import Severity
 
 _UPSERT = text(
@@ -188,5 +192,57 @@ class PostgresContraindicationStore:
                     [
                         {"disease_id": term, "synonym": name, "snapshot_id": snapshot_id}
                         for term, name in rows[start : start + _BATCH]
+                    ],
+                )
+
+
+_REJECTED = text(
+    """
+    SELECT label_key, other_key, quote_id FROM interactions.mention_verdict
+    WHERE verdict = 'no' AND label_key = ANY(:labels) AND other_key = ANY(:others)
+    """
+)
+_INSERT_VERDICT = text(
+    """
+    INSERT INTO interactions.mention_verdict (label_key, other_key, quote_id, verdict, model)
+    VALUES (:label_key, :other_key, :quote_id, :verdict, :model) ON CONFLICT DO NOTHING
+    """
+)
+
+
+class PostgresMentionVerdicts:
+    """A language model's answers about label mentions (`MentionVerdicts`)."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def rejected(
+        self, mentions: Collection[tuple[str, str, str]]
+    ) -> set[tuple[str, str, str]]:
+        if not mentions:
+            return set()
+        labels = sorted({m[0] for m in mentions})
+        others = sorted({m[1] for m in mentions})
+        async with self._session_factory() as session:
+            rows = await session.execute(_REJECTED, {"labels": labels, "others": others})
+            found = {(row.label_key, row.other_key, row.quote_id) for row in rows}
+        return found & set(mentions)
+
+    async def replace(self, rows: Sequence[MentionVerdict], *, model: str) -> None:
+        """Make the answers exactly `rows`, in one transaction."""
+        async with self._session_factory() as session, session.begin():
+            await session.execute(text("DELETE FROM interactions.mention_verdict"))
+            for start in range(0, len(rows), _BATCH):
+                await session.execute(
+                    _INSERT_VERDICT,
+                    [
+                        {
+                            "label_key": r.label_key,
+                            "other_key": r.other_key,
+                            "quote_id": r.quote_id,
+                            "verdict": r.verdict,
+                            "model": model,
+                        }
+                        for r in rows[start : start + _BATCH]
                     ],
                 )

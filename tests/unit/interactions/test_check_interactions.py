@@ -3,6 +3,7 @@
 from collections.abc import Collection
 
 from pharmavique.interactions.application.check import CheckInteractions, ProductIngredients
+from pharmavique.interactions.domain.label_mentions import quote_id
 from pharmavique.interactions.domain.records import InteractionRecord, LabelSection
 from pharmavique.interactions.domain.severity import Severity
 
@@ -217,3 +218,68 @@ async def test_a_label_naming_the_same_substance_under_a_longer_name_is_not_a_me
     report = await check.run([product("1", "MYCOPHENOLATE"), product("2", "MYCOPHENOLATE MOFETIL")])
 
     assert [f.kind for f in report.findings] == []
+
+
+class FakeVerdicts:
+    def __init__(self, *rejected: tuple[str, str, str]) -> None:
+        self.no = set(rejected)
+
+    async def rejected(
+        self, mentions: Collection[tuple[str, str, str]]
+    ) -> set[tuple[str, str, str]]:
+        return self.no & set(mentions)
+
+
+PONESIMOD_LABEL = LabelSection(
+    "ponesimod",
+    "PONESIMOD: drug interactions",
+    (
+        "PONVORY can generally be started immediately after discontinuation of beta interferon "
+        "or glatiramer acetate.",
+    ),
+    "u",
+)
+SWITCH = PONESIMOD_LABEL.texts[0]
+
+
+async def test_a_mention_the_model_judged_not_an_interaction_is_hidden() -> None:
+    # sample reviewed 2026-12-06: switching from glatiramer is not taking the two together
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN),
+        FakeLabels({"ponesimod": PONESIMOD_LABEL}),
+        FakeVerdicts(("ponesimod", "glatiramer", quote_id(SWITCH))),
+    )
+
+    report = await check.run([product("1", "PONESIMOD"), product("2", "GLATIRAMER ACETATE")])
+
+    assert report.findings == ()
+
+
+async def test_a_judgement_of_another_sentence_does_not_hide_the_mention() -> None:
+    # the label changed since it was judged: the new sentence is shown until it is judged
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN),
+        FakeLabels({"ponesimod": PONESIMOD_LABEL}),
+        FakeVerdicts(("ponesimod", "glatiramer", quote_id("An older sentence."))),
+    )
+
+    report = await check.run([product("1", "PONESIMOD"), product("2", "GLATIRAMER ACETATE")])
+
+    assert [f.quote for f in report.findings] == [SWITCH]
+
+
+async def test_when_one_labels_sentence_is_rejected_the_other_label_is_read() -> None:
+    glatiramer = LabelSection(
+        "glatiramer", "GLATIRAMER: drug interactions", ("Ponesimod adds to the effect.",), "g"
+    )
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN),
+        FakeLabels({"ponesimod": PONESIMOD_LABEL, "glatiramer": glatiramer}),
+        FakeVerdicts(("ponesimod", "glatiramer", quote_id(SWITCH))),
+    )
+
+    report = await check.run([product("1", "PONESIMOD"), product("2", "GLATIRAMER ACETATE")])
+
+    assert [(f.quote, f.source_ref) for f in report.findings] == [
+        ("Ponesimod adds to the effect.", "g")
+    ]

@@ -3,34 +3,41 @@
 from collections.abc import Sequence
 from itertools import combinations
 
-from pharmavique.interactions.application.ports import InteractionStore, LabelSections
+from pharmavique.interactions.application.mentions import VEHICLES, FindMentions
+from pharmavique.interactions.application.ports import (
+    InteractionStore,
+    LabelSections,
+    MentionVerdicts,
+)
 from pharmavique.interactions.contracts.queries import (
     Finding,
     InteractionReport,
     ProductIngredients,
 )
-from pharmavique.interactions.domain.label_mentions import mention
 from pharmavique.interactions.domain.names import base_key, candidate_keys
 from pharmavique.interactions.domain.severity import Severity
 
-__all__ = ["CheckInteractions", "ProductIngredients"]
+__all__ = ["VEHICLES", "CheckInteractions", "ProductIngredients"]
 
 _KIND_RANK = {"interaction": 0, "label_mention": 1, "duplicate_ingredient": 2}
 LABEL_SOURCE = "dailymed"
-# Solvents and infusion bases: a label names them as things ("an ice water bath", "dilute in
-# dextrose"), not as medicines that act with it, so they are not looked for.
-VEHICLES = frozenset({"water", "dextrose", "sodium chloride"})
 
 Entry = tuple[str, str, tuple[str, ...]]  # register number, registry name, candidate keys
 
 
 class CheckInteractions:
     """`labels`, when given, is read for a pair the source has no record of because it lacks one
-    of the two ingredients (evaluation 2026-12-03, root cause G)."""
+    of the two ingredients (evaluation 2026-12-03, root cause G). `verdicts`, when given, hides
+    a label sentence a language model judged not to describe the two used together."""
 
-    def __init__(self, store: InteractionStore, labels: LabelSections | None = None) -> None:
+    def __init__(
+        self,
+        store: InteractionStore,
+        labels: LabelSections | None = None,
+        verdicts: MentionVerdicts | None = None,
+    ) -> None:
         self._store = store
-        self._labels = labels
+        self._mentions = FindMentions(labels, verdicts) if labels is not None else None
 
     async def run(self, products: Sequence[ProductIngredients]) -> InteractionReport:
         entries = [
@@ -87,37 +94,28 @@ class CheckInteractions:
 
     async def _label_mentions(self, pairs: list[tuple[Entry, Entry]]) -> list[Finding]:
         """For each pair, the first label of the two that names the other ingredient."""
-        if self._labels is None or not pairs:
+        if self._mentions is None or not pairs:
             return []
-        # labels are stored under the key of the registry's own spelling ("torsemide"), which
-        # may differ from the source's spelling the name resolves to ("torasemide")
-        keys = {key for pair in pairs for _, name, own in pair for key in (base_key(name), *own)}
-        sections = await self._labels.interaction_sections(keys - {""})
+        named = [
+            ((name_a, keys_a), (name_b, keys_b))
+            for (_, name_a, keys_a), (_, name_b, keys_b) in pairs
+        ]
         found: list[Finding] = []
-        for (reg_a, name_a, keys_a), (reg_b, name_b, keys_b) in pairs:
-            if VEHICLES & {base_key(name_a), base_key(name_b)}:
-                continue
-            words_a, words_b = set(base_key(name_a).split()), set(base_key(name_b).split())
-            if words_a <= words_b or words_b <= words_a:
-                continue  # one name inside the other: the same substance ("calcium chloride")
-            for own, own_keys, other_keys in ((name_a, keys_a, keys_b), (name_b, keys_b, keys_a)):
-                section = next(
-                    (sections[k] for k in (base_key(own), *own_keys) if k in sections), None
-                )
-                quote = section and mention(section.texts, other_keys)
-                if section and quote:
-                    found.append(
-                        Finding(
-                            "label_mention",
-                            None,
-                            (reg_a, reg_b),
-                            (name_a, name_b),
-                            LABEL_SOURCE,
-                            quote,
-                            section.source_ref,
-                        )
+        for ((reg_a, name_a, _), (reg_b, name_b, _)), first in zip(
+            pairs, await self._mentions.first(named), strict=True
+        ):
+            if first is not None:
+                found.append(
+                    Finding(
+                        "label_mention",
+                        None,
+                        (reg_a, reg_b),
+                        (name_a, name_b),
+                        LABEL_SOURCE,
+                        first.quote,
+                        first.source_ref,
                     )
-                    break
+                )
         return found
 
 

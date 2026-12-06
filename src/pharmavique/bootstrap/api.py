@@ -94,6 +94,7 @@ from pharmavique.interactions.contracts.queries import ContraindicationChecks, I
 from pharmavique.interactions.infrastructure.postgres import (
     PostgresContraindicationStore,
     PostgresInteractionStore,
+    PostgresMentionVerdicts,
 )
 from pharmavique.knowledge.infrastructure.postgres import PostgresLabelSections
 from pharmavique.recognition.application.scan import ScanImage
@@ -219,6 +220,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.interactions = CheckInteractions(
                 PostgresInteractionStore(session_factory),
                 KnowledgeLabelSections(PostgresLabelSections(session_factory)),
+                PostgresMentionVerdicts(session_factory),
             )
             app.state.conversations = ConversationService(
                 PostgresConversationStore(session_factory), SystemClock()

@@ -28,3 +28,19 @@ class LabelSections(Protocol):
     async def interaction_sections(self, keys: Collection[str]) -> dict[str, LabelSection]:
         """The US label drug-interactions section of each base key that has one."""
         ...
+
+
+class MentionVerdicts(Protocol):
+    async def rejected(
+        self, mentions: Collection[tuple[str, str, str]]
+    ) -> set[tuple[str, str, str]]:
+        """Which (label key, other key, quote id) a language model judged not to describe the two
+        used together. A mention never judged, or judged `yes` or `unclear`, is not among them."""
+        ...
+
+
+class MentionJudge(Protocol):
+    async def judge(self, label_drug: str, other_drug: str, quote: str) -> str:
+        """`yes`, `no` or `unclear`: does the sentence of `label_drug`'s label describe
+        `other_drug` used together with it?"""
+        ...

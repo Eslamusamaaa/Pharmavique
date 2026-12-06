@@ -10,8 +10,10 @@ a sentence cut where the stored label pieces meet, other wordings of "no dose ch
 that is part of another term ("calcium free", "alanine transaminase", "FLUDARABINE PHOSPHATE").
 """
 
+import hashlib
 import re
 from collections.abc import Iterable, Sequence
+from functools import lru_cache
 
 from pharmavique.interactions.domain.names import SALT_WORDS
 
@@ -98,22 +100,40 @@ def _cut(sentence: str, at: int) -> str:
     )
 
 
+@lru_cache(maxsize=4096)
+def _readable(texts: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
+    """A section's text in lower case and its sentences that do not say there is no interaction:
+    worked out once per section, since every pair of the registry may read the same label."""
+    whole = _joined(texts)
+    return whole.lower(), tuple(s for s in _SENTENCE.split(whole) if not _NONE.search(s))
+
+
+@lru_cache(maxsize=16384)
+def _whole_word(name: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
+
+
 def mention(texts: Sequence[str], names: Iterable[str]) -> str | None:
     """The first sentence of `texts` (the pieces of one section, in order) that names one of
     `names` as a whole word, as the medicine, and does not say there is no interaction, as written
     (cut to `QUOTE` characters around the name)."""
-    wanted = [n for n in dict.fromkeys(n.strip() for n in names) if len(n) >= MIN_NAME]
-    patterns = [
-        (name, re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE))
-        for name in wanted
+    lower, sentences = _readable(tuple(texts))
+    wanted = [
+        n
+        for n in dict.fromkeys(n.strip() for n in names)
+        if len(n) >= MIN_NAME and n.lower() in lower
     ]
-    if not patterns:
+    if not wanted:
         return None
-    for sentence in _SENTENCE.split(_joined(texts)):
-        if _NONE.search(sentence):
-            continue
+    patterns = [(name, _whole_word(name)) for name in wanted]
+    for sentence in sentences:
         for name, pattern in patterns:
             for found in pattern.finditer(sentence):
                 if not _part_of_another_term(sentence, found.start(), found.end(), name):
                     return _cut(sentence.strip(), found.start())
     return None
+
+
+def quote_id(quote: str) -> str:
+    """A short fingerprint of a quoted sentence: a judgement holds only for the sentence it read."""
+    return hashlib.sha256(" ".join(quote.split()).encode("utf-8")).hexdigest()[:16]

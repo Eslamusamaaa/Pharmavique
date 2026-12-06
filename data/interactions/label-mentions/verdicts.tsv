@@ -1,0 +1,81 @@
+# judged by groq openai/gpt-oss-120b
+label_key	other_key	quote_id	verdict
+adapalene	salicylic acid	fbd40e4275e5887f	yes
+atogepant	itraconazole	2758e7f454b8cd31	yes
+atorvastatin	pibrentasvir	8dea90d549924f8d	yes
+belimumab	mycophenolate	026c16a0bace0016	no
+brinzolamide	salicylate	b0612b061b7efe4a	unclear
+calcium chloride dihydrate	calcipotriene	c8cb62f75a2cdb13	yes
+calcium chloride dihydrate	teriparatide	c8cb62f75a2cdb13	yes
+carbamazepine	dabigatran	7eab11d0c2620235	yes
+carbidopa levodopa	metoclopramide	648ab3f4fe120cac	yes
+carbidopa levodopa	risperidone	9d300157e834b5fa	yes
+cobicistat	methylergonovine	4dae97cb40d636ad	yes
+diclofenac epolamine	aspirin	d71e9993f414809b	yes
+diclofenac epolamine	meloxicam	4f26adbf87cf4e8a	no
+dorzolamide	salicylate	be43f42d9b0ad4cd	yes
+efavirenz	pibrentasvir	fd8c1e009fd87a36	yes
+eltrombopag olamine	glyburide	018690b6ce87a9b7	yes
+eltrombopag olamine	lapatinib	f5a49294a26e6288	unclear
+eltrombopag olamine	repaglinide	7bc238b70f28163d	yes
+eltrombopag olamine	rosuvastatin	083c54d7022d8cdd	yes
+eltrombopag olamine	sulfasalazine	8865e9b5de1f469b	yes
+etanercept	pneumococcal polysaccharide	4f87430843357f93	yes
+exagamglogene autotemcel	hydroxyurea	fe3741083a73f1f1	yes
+fosaprepitant dimeglumine	midazolam	f8270907b6d0b314	yes
+fosaprepitant dimeglumine	phenytoin	d2da1534071a2a25	yes
+fosaprepitant dimeglumine	rifampin	d2da1534071a2a25	yes
+gemfibrozil	atrasentan	1e72cfd09ae394aa	yes
+human immunoglobulin g	rubella	8ed3cdf44d4c469e	yes
+insulin aspart	clozapine	87eb8dcbfd19ba0b	yes
+insulin aspart	isoniazid	87eb8dcbfd19ba0b	yes
+insulin aspart	olanzapine	87eb8dcbfd19ba0b	yes
+insulin aspart	terbutaline	3666a27e1a34d88f	yes
+insulin glargine	somatotropin	250f88da6e091845	yes
+itraconazole	finerenone	5a296c1dc95dc864	yes
+itraconazole	saccharomyces boulardii	ce27f3fd8afcb22d	yes
+itraconazole	tenofovir disoproxil	031ffc3b3ef2222f	yes
+lanadelumab	heparin	e6a97b5401751710	no
+levofloxacin	zinc	f90fb56c3972355d	yes
+lidocaine	benzocaine	0601c96088c4fc67	no
+maribavir	cyclosporine	96a5cbeec78efe84	yes
+maribavir	rifampin	ba096934db523f74	yes
+mepivacaine	benzocaine	4e58aed12021c216	no
+methylergonovine	clarithromycin	7e2fa7189a681d2d	unclear
+methylergonovine	clotrimazole	3bbb1ad3a292ce5b	yes
+methylergonovine	ergotamine	ea3fab55ed689f94	no
+methylergonovine	ketoconazole	7e2fa7189a681d2d	yes
+methylergonovine	nevirapine	eb4be4486365d6f8	yes
+methylergonovine	voriconazole	7e2fa7189a681d2d	yes
+metronidazole	propylene glycol	101befdc1706eb3c	yes
+mitapivat	estradiol	d18e762e7e5eee38	yes
+momelotinib	rosuvastatin	cbedaf17a4cf34c4	yes
+mycophenolate	aluminum hydroxide	6d8d5c71e1992b31	yes
+mycophenolate	telmisartan	6d8d5c71e1992b31	yes
+norepinephrine bitartrate	clomipramine	c5888ff0e4b050a5	yes
+norepinephrine bitartrate	imipramine	f9adab7f5f102aa9	yes
+onasemnogene abeparvovec	rubella	e57e97d1f2658c92	no
+phytonadione	heparin	72c729c7091d8e2f	no
+polystyrene sulfonate	aluminum hydroxide	57f5866ffc8d762a	yes
+ponesimod	amiodarone	881e23a30f969c79	yes
+ponesimod	glatiramer	81c553f2ce4e35ea	no
+pralidoxime chloride	aminophylline	55ca730f86aee446	yes
+pralidoxime chloride	atropine	3b016b223651894b	yes
+pyridostigmine	dexpanthenol	3a87734ee70a9596	yes
+rabeprazole	mycophenolate	4126db6bd4e4c2dc	yes
+remibrutinib	digoxin	6567802adf6cf028	yes
+ritonavir	pibrentasvir	1b0df346b1e9ad87	yes
+rizatriptan benzoate	propranolol	cba374336a867f5b	yes
+roflumilast	gestodene	33252e7de898f73a	yes
+secnidazole	propylene glycol	f05e21240a827283	yes
+tazarotene	benzoyl peroxide	23b685c158a4abec	yes
+tenofovir alafenamide	carbamazepine	4a79bc079d251e13	yes
+tenofovir alafenamide	cidofovir	f704fc1ffcfe35da	unclear
+tenofovir disoproxil	gentamicin	10faf05046f997b3	yes
+tenofovir disoproxil	sofosbuvir	12b0475dbc4e3d52	yes
+valproate	diazepam	691a541662c4abc7	yes
+valproate	rifampin	86cc5cab8afa82c1	yes
+vonoprazan	atazanavir	512f9a76897ecf1c	yes
+vonoprazan	citalopram	9ff95f1d0942a297	yes
+vonoprazan	mycophenolate	e4d1d944b1147b5f	yes
+vonoprazan	mycophenolate mofetil	e4d1d944b1147b5f	yes

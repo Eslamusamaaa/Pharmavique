@@ -39,3 +39,24 @@ class LabelSection:
     title: str
     texts: tuple[str, ...]  # the section, in the pieces it is stored in
     source_ref: str  # the DailyMed page of the label
+
+
+@dataclass(frozen=True, slots=True)
+class LabelMention:
+    """A sentence of one ingredient's US label that names another ingredient."""
+
+    label_key: str  # the key the label is stored under
+    other_key: str  # the base key of the ingredient it names
+    quote: str  # the sentence, as written
+    source_ref: str  # the DailyMed page of the label
+
+
+@dataclass(frozen=True, slots=True)
+class MentionVerdict:
+    """A language model's answer to "does this sentence describe the two used together?" for one
+    sentence: `yes`, `no` or `unclear`. It holds only for the sentence it was given (`quote_id`)."""
+
+    label_key: str
+    other_key: str
+    quote_id: str
+    verdict: str

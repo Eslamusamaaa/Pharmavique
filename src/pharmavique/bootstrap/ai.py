@@ -38,6 +38,7 @@ from pharmavique.interactions.application.contraindications import ListContraind
 from pharmavique.interactions.infrastructure.postgres import (
     PostgresContraindicationStore,
     PostgresInteractionStore,
+    PostgresMentionVerdicts,
 )
 from pharmavique.knowledge.application.retrieve import RetrievePassages
 from pharmavique.knowledge.infrastructure.cloudflare_reranker import CloudflareReranker
@@ -457,6 +458,7 @@ def build_drug_facts(
         interactions=CheckInteractions(
             PostgresInteractionStore(session_factory),
             KnowledgeLabelSections(PostgresLabelSections(session_factory)),
+            PostgresMentionVerdicts(session_factory),
         ),
         contraindication_checks=ListContraindications(
             PostgresContraindicationStore(session_factory)
