@@ -3,7 +3,7 @@
 import pytest
 
 from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
-from pharmavique.bootstrap.ai import build_chat_model
+from pharmavique.bootstrap.ai import CHECK_BACKUP_TIMEOUT, build_chat_model
 from pharmavique.bootstrap.settings import Settings
 
 
@@ -209,3 +209,18 @@ def test_the_reranker_runs_on_the_cloudflare_account_and_is_off_without_it(
         "https://api.cloudflare.com/client/v4/accounts/abc123/ai/run/@cf/baai/bge-reranker-base"
     )
     assert build_reranker(settings(monkeypatch, {"OPENROUTER_API_KEY": "o"})) is None
+
+
+def test_the_claim_check_gives_up_on_a_slow_backup_sooner(monkeypatch: pytest.MonkeyPatch) -> None:
+    # measured 2026-12-06: with Groq rate limited, Nemotron took 25 s to be cut off on 5 of 6
+    # checks, while Gemma on Cloudflare then judged in 3 to 8 s
+    env = {"GROQ_API_KEY": "g", "OPENROUTER_API_KEY": "o"}
+    answer = build_chat_model(settings(monkeypatch, env))
+    check = build_chat_model(settings(monkeypatch, env), backup_timeout=CHECK_BACKUP_TIMEOUT)
+
+    assert isinstance(answer, FallbackChatModel)
+    assert isinstance(check, FallbackChatModel)
+    assert check.model_names == answer.model_names
+    assert check.timeouts[1:-1] == [CHECK_BACKUP_TIMEOUT] * 2  # Groq's second model, Nemotron
+    assert CHECK_BACKUP_TIMEOUT <= 12
+    assert all(t is not None and t > 12 for t in answer.timeouts[1:-1])

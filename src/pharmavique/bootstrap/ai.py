@@ -127,9 +127,16 @@ def has_chat_model(settings: Settings) -> bool:
     )
 
 
-def build_chat_model(settings: Settings) -> Any | None:
+# Seconds the claim check gives each backup but the last. Measured 2026-12-06: with Groq rate
+# limited after the answer, Nemotron used its 25 s and was cut off on 5 of 6 checks, while Gemma on
+# Cloudflare, last in the chain, judged in 3 to 8 s.
+CHECK_BACKUP_TIMEOUT = 12.0
+
+
+def build_chat_model(settings: Settings, backup_timeout: float | None = None) -> Any | None:
     """The chain of `chat_models` as one model: a plain model when there is only one, else a
-    `FallbackChatModel`; None without any key."""
+    `FallbackChatModel`; None without any key. `backup_timeout` shortens the wait on each backup
+    but the last (the claim check)."""
     from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
 
     models = chat_models(settings)
@@ -139,7 +146,9 @@ def build_chat_model(settings: Settings) -> Any | None:
         alone: Any = models[0]
         alone.max_retries = 4  # alone, wait out short limits instead of failing
         return alone
-    return FallbackChatModel(*models)
+    if backup_timeout is None:
+        return FallbackChatModel(*models)
+    return FallbackChatModel(*models, backup_timeout=backup_timeout)
 
 
 def chat_models(settings: Settings) -> list[Any]:
@@ -256,7 +265,9 @@ class _LazyClaimChecker:
         if self._inner is None:
             from pharmavique.assistant.infrastructure.claim_checker import ModelClaimChecker
 
-            self._inner = ModelClaimChecker(build_chat_model(self._settings))
+            self._inner = ModelClaimChecker(
+                build_chat_model(self._settings, backup_timeout=CHECK_BACKUP_TIMEOUT)
+            )
         result: list[str] = await self._inner.unsupported(answer, sources)
         return result
 

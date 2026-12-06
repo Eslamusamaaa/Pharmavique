@@ -150,6 +150,11 @@ class FallbackChatModel:
     def model_names(self) -> list[str]:
         return [str(getattr(m, "model_name", "?")) for m in self._models]
 
+    @property
+    def timeouts(self) -> list[float | None]:
+        """Seconds each model is given before the next is asked (the last one in line: no limit)."""
+        return list(self._timeouts)
+
     def bind_tools(self, tools: Sequence[Any]) -> _BoundWithBackup:
         return _BoundWithBackup(
             [m.bind_tools(tools) for m in self._models], self._timeouts, self._chain
