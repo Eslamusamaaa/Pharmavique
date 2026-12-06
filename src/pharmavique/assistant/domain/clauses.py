@@ -8,6 +8,7 @@ sentence with its citations. Nothing here knows any medicine.
 """
 
 import re
+from collections.abc import Callable
 
 _CLAUSE_START = re.compile(r"[,،;؛]\s*$")
 _SEPARATOR = re.compile(r"[,،;؛]")
@@ -51,3 +52,39 @@ def last_clause_span(sentence: str) -> tuple[int, int] | None:
     if body_end - start < _MIN_CLAUSE or not sentence[: separators[-1].start()].strip():
         return None
     return start, body_end
+
+
+# Sentence ends: a line break, ! ? ؟ ؛, or a full stop followed by spaces or tabs (never inside
+# 26.6). A line break is never consumed, so each piece keeps the break that ends its line.
+_PIECE_ENDS = re.compile(r"(?<=[!?؟؛\n])[ \t]*|(?<=\.)[ \t]+")
+
+
+def keep_sentences(text: str, keep: Callable[[str], str | None]) -> tuple[str, bool]:
+    """`text` with each sentence or list line replaced by `keep(sentence)`, or dropped when that
+    is None, and whether anything changed. The kept lines stay on their own lines (QA 2026-12-06:
+    a list joined with spaces became one line)."""
+    pieces: list[str] = []
+    for piece in _PIECE_ENDS.split(text):
+        if piece.strip():
+            pieces.append(piece)
+        elif pieces:
+            pieces[-1] += piece  # a blank line stays with the line before it
+    kept: list[str] = []
+    changed = False
+    for piece in pieces:
+        core = piece.strip()
+        line_end = piece[len(piece.rstrip()) :]
+        new = keep(core)
+        if new != core:
+            changed = True
+        if new is not None:
+            kept.append(new + line_end)
+        elif "\n" in line_end and kept and "\n" not in kept[-1]:
+            kept[-1] = kept[-1].rstrip() + line_end  # the line's last sentence went, not its break
+    if not changed:
+        return text, False
+    joined = "".join(
+        piece if i == 0 or kept[i - 1].endswith("\n") else f" {piece}"
+        for i, piece in enumerate(kept)
+    )
+    return re.sub(r"\n{3,}", "\n\n", joined).strip(), True

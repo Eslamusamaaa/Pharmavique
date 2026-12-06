@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-from pharmavique.assistant.domain.clauses import last_clause_span, without_span
+from pharmavique.assistant.domain.clauses import keep_sentences, last_clause_span, without_span
 
 NOT_IN_SOURCES = (
     "ما لقيت معلومة كافية أرد فيها على هذا السؤال. اسأل الصيدلي أو الطبيب، أو جرّب تكتب اسم الدواء."
@@ -257,11 +257,9 @@ def states_a_use(sentence: str) -> bool:
 def without_unsupported_use_claims(text: str) -> str | None:
     """The text without the sentences that say what a medicine is used for, plus a note that our
     data does not state it. Text with no such sentence is returned unchanged."""
-    sentences = [s for s in _SENTENCES.split(text) if s.strip()]
-    kept = [shorter for s in sentences if (shorter := _without_use(s)) is not None]
-    if kept == sentences:
+    rest, changed = keep_sentences(text, _without_use)
+    if not changed:
         return text
-    rest = " ".join(s.strip() for s in kept).strip()
     return f"{rest}\n\n{NO_USE_SOURCE_NOTE}" if rest else NO_USE_SOURCE_NOTE
 
 
@@ -289,11 +287,9 @@ def _breaks(sentence: str) -> bool:
 def without_rule_breaking_sentences(text: str) -> str | None:
     """The text without the sentences that break a rule, with a short note; None when what
     is left is too short to stand as an answer. Unchanged text is returned as it is."""
-    sentences = [s for s in _SENTENCES.split(text) if s.strip()]
-    kept = [s for s in sentences if not _breaks(s)]
-    if len(kept) == len(sentences):
+    rest, changed = keep_sentences(text, lambda s: None if _breaks(s) else s)
+    if not changed:
         return text
-    rest = " ".join(s.strip() for s in kept).strip()
     if len(rest) < MIN_KEPT_CHARS:
         return None
     return f"{rest}\n\n{DOSE_NOTE}"

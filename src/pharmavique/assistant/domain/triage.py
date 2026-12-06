@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+from pharmavique.assistant.domain.clauses import keep_sentences
 from pharmavique.shared_kernel.text import normalize_text
 
 
@@ -345,7 +346,6 @@ _QUALIFIED = _rx(
     r"\b(not|isn t|aren t|un)\s*safe\b|\bnot (mean|proof|a guarantee|a clearance)\b",
     r"\b(recorded|documented|listed|found|reported)\b|\bin (our|the) (sources?|records?)\b",
 )
-_SENTENCES = re.compile(r"(?<=[!?؟؛\n])\s*|(?<=\.)\s+")
 
 
 def gives_clearance(sentence: str) -> bool:
@@ -356,11 +356,9 @@ def gives_clearance(sentence: str) -> bool:
 def without_clearance(text: str) -> str:
     """The text without sentences that clear a medicine or a combination as safe, plus a note that
     no record is not a clearance. Text without such a sentence comes back unchanged."""
-    sentences = [s for s in _SENTENCES.split(text) if s.strip()]
-    kept = [s for s in sentences if not gives_clearance(s)]
-    if len(kept) == len(sentences):
+    rest, changed = keep_sentences(text, lambda s: None if gives_clearance(s) else s)
+    if not changed:
         return text
-    rest = " ".join(s.strip() for s in kept).strip()
     return f"{rest}\n\n{NO_CLEARANCE_NOTE}" if rest else NO_CLEARANCE_NOTE
 
 
