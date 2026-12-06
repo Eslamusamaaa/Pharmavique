@@ -59,6 +59,23 @@ def test_the_first_candidate_is_the_name_as_written_but_normalized(
         ("ALENDRONIC ACID", "alendronate"),
         ("CALCIUM FOLINATE", "leucovorin"),
         ("PHENOXYMETHYLPENICILLIN", "penicillin v"),
+        # registry spellings the interaction source does not know (2026-12-06): misspellings
+        # and other names of the same medicine, each checked against its product
+        ("Ciprofloxacine", "ciprofloxacin"),
+        ("DROSPINENONE", "drospirenone"),
+        ("FORMTEROL", "formoterol"),
+        ("PROGUNAIL", "proguanil"),
+        ("ORPHENANDRINE CITRATE", "orphenadrine"),
+        ("LEVOCITRIZINE", "levocetirizine"),
+        ("GINKO BILOBA", "ginkgo biloba"),
+        ("SIMETICONE", "simethicone"),
+        ("MENOTROPHIN", "menotropins"),
+        ("BENZTROPINE", "benzatropine"),
+        ("CYCLOSPORIN", "cyclosporine"),
+        ("MECLOZINE", "meclizine"),
+        ("SOMATROPIN", "somatotropin"),
+        ("TORSEMIDE", "torasemide"),
+        ("HUMAN CYTOMEGALOVIRUS IMMUNOGLOBULIN", "human cytomegalovirus immune globulin"),
     ],
 )
 def test_salts_esters_and_inn_spellings_resolve_to_the_name_sources_use(

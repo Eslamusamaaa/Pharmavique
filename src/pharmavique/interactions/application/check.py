@@ -89,14 +89,18 @@ class CheckInteractions:
         """For each pair, the first label of the two that names the other ingredient."""
         if self._labels is None or not pairs:
             return []
-        keys = {base_key(name) for pair in pairs for _, name, _ in pair}
+        # labels are stored under the key of the registry's own spelling ("torsemide"), which
+        # may differ from the source's spelling the name resolves to ("torasemide")
+        keys = {key for pair in pairs for _, name, own in pair for key in (base_key(name), *own)}
         sections = await self._labels.interaction_sections(keys - {""})
         found: list[Finding] = []
         for (reg_a, name_a, keys_a), (reg_b, name_b, keys_b) in pairs:
             if VEHICLES & {base_key(name_a), base_key(name_b)}:
                 continue
-            for own, other_keys in ((name_a, keys_b), (name_b, keys_a)):
-                section = sections.get(base_key(own))
+            for own, own_keys, other_keys in ((name_a, keys_a, keys_b), (name_b, keys_b, keys_a)):
+                section = next(
+                    (sections[k] for k in (base_key(own), *own_keys) if k in sections), None
+                )
                 quote = section and mention(section.texts, other_keys)
                 if section and quote:
                     found.append(

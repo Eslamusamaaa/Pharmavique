@@ -30,6 +30,8 @@ _BARE_ANIONS = frozenset(
         "bicarbonate",
     }
 )  # fmt: skip
+# A word that names a salt or an anion: in "FLUDARABINE PHOSPHATE" it belongs to another drug.
+SALT_WORDS = _SALT_WORDS | _BARE_ANIONS
 # International names the registry uses, to the names the interaction sources use.
 _ALIASES = {
     "paracetamol": "acetaminophen",
@@ -72,6 +74,24 @@ _ALIASES = {
     "phenoxymethylpenicillin": "penicillin v",
     "gadoteric acid": "gadoterate",
     "rifampicin": "rifampin",
+    # Registry spellings the source does not know (2026-12-06), each checked against its product:
+    # misspellings ("DROSPINENONE" in YASMIN) and other names of the same medicine. PIRFENOXONE
+    # (CATALIN eye drops) is pirenoxine, not pirfenidone, so it is not here.
+    "ciprofloxacine": "ciprofloxacin",
+    "drospinenone": "drospirenone",
+    "formterol": "formoterol",
+    "progunail": "proguanil",
+    "orphenandrine": "orphenadrine",
+    "levocitrizine": "levocetirizine",
+    "ginko biloba": "ginkgo biloba",
+    "simeticone": "simethicone",
+    "menotrophin": "menotropins",
+    "benztropine": "benzatropine",
+    "cyclosporin": "cyclosporine",
+    "meclozine": "meclizine",
+    "somatropin": "somatotropin",
+    "torsemide": "torasemide",
+    "human cytomegalovirus immunoglobulin": "human cytomegalovirus immune globulin",
 }  # fmt: skip
 
 

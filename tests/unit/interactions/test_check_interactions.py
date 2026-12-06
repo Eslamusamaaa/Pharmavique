@@ -184,3 +184,18 @@ async def test_a_solvent_named_in_a_label_is_not_a_mention() -> None:
     report = await check.run([product("1", "RASBURICASE"), product("2", "WATER")])
 
     assert report.findings == ()
+
+
+async def test_a_label_stored_under_the_registry_spelling_is_still_found() -> None:
+    # labels are stored under the registry's own key ("torsemide"); the source's spelling
+    # ("torasemide") is what the name resolves to
+    torsemide = LabelSection(
+        "torsemide", "TORSEMIDE: drug interactions", ("Dabigatran exposure may rise.",), "u"
+    )
+    check = CheckInteractions(FakeStore(WARFARIN_ASPIRIN), FakeLabels({"torsemide": torsemide}))
+
+    report = await check.run([product("1", "TORSEMIDE"), product("2", "DABIGATRAN ETEXILATE")])
+
+    assert [(f.kind, f.quote) for f in report.findings] == [
+        ("label_mention", "Dabigatran exposure may rise.")
+    ]
