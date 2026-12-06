@@ -21,7 +21,10 @@ from pharmavique.assistant.domain.grounding import (
 )
 from pharmavique.assistant.domain.guardrails import split_sentences
 
-TIMEOUT_SECONDS = 20.0
+# Measured 2026-12-06: after the answer Groq is often rate limited, and the backups took 25 s (a
+# slow one cut off by the chain) plus 4 to 10 s; at 20 s the check was skipped on 29 of 38 answers.
+TIMEOUT_SECONDS = 60.0
+ATTEMPTS = 2  # the whole chain is asked once more when every model broke its reply
 # What the tools returned, cut to fit one call of the free plans (about 3,000 to 4,000 tokens).
 MAX_SOURCE_CHARS = 12_000
 _PROMPT = """You check a drug-information answer against its sources.
@@ -107,9 +110,23 @@ class ModelClaimChecker:
             SystemMessage(_PROMPT),
             HumanMessage(f"SOURCES:\n{joined}\n\nSENTENCES:\n{numbered}"),
         ]
-        reply = await asyncio.wait_for(self._model.ainvoke(messages), TIMEOUT_SECONDS)
-        content = reply.content if isinstance(reply.content, str) else ""
-        try:
-            return unsupported_sentences(sentences, parse_verdicts(content), sources)
-        except IncompleteVerdicts as error:
-            raise ClaimCheckError(str(error)) from error
+
+        def read(reply: Any) -> list[str]:
+            content = reply.content if isinstance(reply.content, str) else ""
+            try:
+                return unsupported_sentences(sentences, parse_verdicts(content), sources)
+            except IncompleteVerdicts as error:
+                raise ClaimCheckError(str(error)) from error
+
+        async def ask() -> list[str]:
+            # a broken reply moves to the next model in the chain, then the chain is asked once
+            # more: measured 2026-12-06, a model that broke its JSON answered clean JSON next time
+            for attempt in range(ATTEMPTS):
+                try:
+                    return read(await self._model.ainvoke(messages, accept=read))
+                except ClaimCheckError:
+                    if attempt == ATTEMPTS - 1:
+                        raise
+            raise ClaimCheckError("not reached")
+
+        return await asyncio.wait_for(ask(), TIMEOUT_SECONDS)

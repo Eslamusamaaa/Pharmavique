@@ -8,6 +8,7 @@ import pytest
 from pharmavique.assistant.domain.grounding import Verdict
 from pharmavique.assistant.infrastructure.claim_checker import (
     MAX_SOURCE_CHARS,
+    TIMEOUT_SECONDS,
     ClaimCheckError,
     ModelClaimChecker,
     fit_sources,
@@ -21,13 +22,16 @@ class Reply:
 
 
 class Model:
-    def __init__(self, content: str) -> None:
-        self.content = content
+    def __init__(self, content: str, *later: str) -> None:
+        self.contents = [content, *later]
         self.seen: list[Any] = []
 
-    async def ainvoke(self, messages: Any) -> Reply:
+    async def ainvoke(self, messages: Any, accept: Any = None) -> Reply:
         self.seen.append(messages)
-        return Reply(self.content)
+        reply = Reply(self.contents[min(len(self.seen), len(self.contents)) - 1])
+        if accept is not None:
+            accept(reply)
+        return reply
 
 
 async def test_a_sentence_is_flagged_unless_its_quote_is_really_in_the_sources() -> None:
@@ -118,3 +122,28 @@ def test_short_sources_are_kept_whole_and_long_ones_share_the_rest() -> None:
 
     assert kept[0] == "a" * 100
     assert len(kept[1]) == len(kept[2]) == 5_000
+
+
+async def test_a_broken_reply_is_asked_for_once_more() -> None:
+    # measured 2026-12-06: Gemma copied a JSON source into a quote without escaping it; asked
+    # again, it answered clean JSON
+    model = Model("{broken", '{"sentences": [{"n": 1, "verdict": "none"}]}')
+
+    flagged = await ModelClaimChecker(model).unsupported("Ask your pharmacist.", ["s"])
+
+    assert flagged == []
+    assert len(model.seen) == 2
+
+
+async def test_a_reply_broken_twice_is_a_failure() -> None:
+    model = Model("{broken")
+
+    with pytest.raises(ClaimCheckError):
+        await ModelClaimChecker(model).unsupported("Ask your pharmacist.", ["s"])
+    assert len(model.seen) == 2
+
+
+def test_the_check_waits_for_the_backup_models() -> None:
+    # measured 2026-12-06: with Groq rate limited after the answer, the backups took 25 s (a slow
+    # one cut off by the chain) plus 4 to 10 s; 20 s skipped the check on 29 of 38 answers
+    assert TIMEOUT_SECONDS >= 60
