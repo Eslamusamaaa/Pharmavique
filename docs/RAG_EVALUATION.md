@@ -318,6 +318,53 @@ Retrieval, hit@6 on the same questions (two marked wrong are left out):
 | fusion, English | 76% | 79% |
 | fusion, Arabic question with the model's English words | 62% | 78% (hit@20 89%) |
 
+**Second round (2026-12-06).** The owner asked for more than 78%. The 33 Arabic misses were read
+one by one. 5 were scoring errors, because another piece of the same document held the answer.
+In 12, the right document came back, but the 6 places went to neighbouring pieces of the same
+section. In 12, US label pieces (32,281 of 35,955) filled the places for a question about an SFDA
+notice. A few more were drug names that counted no more than "patient" (in 68% of the pieces),
+or pieces of OCR noise and contact details. Changes, each measured on the same questions:
+
+1. **Scoring by content.** A passage now counts when it is of the question's document and holds
+   the quote. For a quote of 12 or more words, holding half of it is enough, because a chunk
+   boundary may cut it. The score no longer depends on how the documents are cut.
+2. **What the assistant reads.** The documents tool gives the model 4 passages of 800 characters,
+   because a larger call is refused by the free model plans. The passages were cut from their
+   start, so 29 of the 150 answers ended after character 800 and were never shown. The model now
+   gets the 800 characters holding most of the query's words. Neighbouring pieces of one section
+   are joined and take one place. A new evaluation mode, `read`, scores exactly this.
+3. **Rare words weigh more.** The word search weighs each word by the BM25 inverse document
+   frequency. It reads this from `knowledge.word_frequency`, a materialised view (migration
+   `knowledge_0004`) that the chunk store refreshes after every change. The Arabic stemmer is used
+   only for Arabic words, because it keeps English stop words. The word search alone went from
+   31% to 93% (English, hit@6).
+4. **Equal weight.** The word search now counts as much as the search by meaning. Weight 2 scored
+   higher still, but the evaluation's questions borrow their passage's words, which favours the
+   word search, so the weight is not tuned past equal.
+5. **Reranker.** Cloudflare Workers AI's `bge-reranker-base` reads the English search words with
+   each of the 20 candidates, and the candidates are ordered by its score. It runs on the account
+   that makes the embeddings and is free within the daily allowance: 10,000 neurons, shared with
+   the embeddings and the Gemma backup, at about 2 per question. It adds 0.3 s to a question
+   (0.4 s at the 90th percentile). If it fails, the search order is kept. It reads English, which
+   is why it gets the model's English words.
+
+The answer in what the assistant reads (4 passages of 800 characters), same questions:
+
+| step | Arabic | English |
+|---|---|---|
+| before (first 800 characters of the first 4) | 77% | 77% |
+| 2. the part holding the query's words, neighbours joined | 78% | 80% |
+| 3. rare words weigh more | 84% | 86% |
+| 4. equal weight | 86% | 92% |
+| 5. reranker | **95%** | **95%** |
+| answer in the first passage, after step 5 | 76% | 77% |
+
+After step 4, step 2 makes no difference on its own (86% and 91% against 86% and 92%). It is kept
+for the answers past character 800, which the reranker also brings forward. Weakest now: safety
+alerts 88% and DHPC 90%. Not done: a reserved place for SFDA notices, and removing contact-detail
+pieces and OCR noise. Rerankers on a real user's Arabic wording are not measured: the evaluation
+gives the reranker the question's English wording, and the model writes shorter search words.
+
 ### D. Equivalence (symptom 7)
 
 1. **Units.** Use the unit table of A:

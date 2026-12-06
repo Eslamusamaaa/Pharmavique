@@ -139,6 +139,23 @@ The retrieval changed in four ways:
 name a medicine the registry does not have. On the same questions, Arabic hit@6 went from 62% to
 78%. Details are in the report, root cause C.
 
+## Addition, 2026-12-06: scoring by content, and what the assistant reads
+
+Retrieval is scored by content. A passage counts when it is of the question's document and holds
+the quote (half of a long one), so re-cutting the documents does not break the golden file. The
+new `read` mode scores what the assistant is given: 4 passages of 800 characters.
+
+Three changes raised it from 77% to 95% for both languages:
+
+- Each search word weighs by its rarity (BM25 inverse document frequency, read from the
+  `knowledge.word_frequency` view, migration `knowledge_0004`).
+- The word search counts as much as the search by meaning.
+- Cloudflare's free `bge-reranker-base` orders the 20 candidates. It uses the same account as the
+  embeddings and adds 0.3 s; if it fails, the search order is kept.
+
+Each passage is now cut to the part that holds the query's words, with neighbouring pieces
+joined. Details are in the report, root cause C, second round.
+
 ## Consequences
 
 - Any change to retrieval or to the stored documents is measured with the same two commands before
