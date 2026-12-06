@@ -29,13 +29,19 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        transaction_per_migration=True,
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def _run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    # Each migration commits on its own: space a dropped index or table held comes back only at
+    # commit, and a failure keeps the migrations before it (Neon's free plan holds 1,024 MB in
+    # all; one transaction for every migration failed for want of room on 2026-12-06).
+    context.configure(
+        connection=connection, target_metadata=target_metadata, transaction_per_migration=True
+    )
     with context.begin_transaction():
         context.run_migrations()
 
