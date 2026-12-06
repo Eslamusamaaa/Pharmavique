@@ -106,7 +106,8 @@ _SAVE = text(
 )
 _BY_VECTOR = text(
     """
-    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
+    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
+           row_key, position
     FROM knowledge.chunk
     WHERE embedding_model = :model
       AND (cardinality(CAST(:numbers AS text[])) = 0
@@ -129,7 +130,8 @@ _BY_TEXT = text(
             nullif(replace(CAST(plainto_tsquery('arabic', :query) AS text), ' & ', ' | '), '')
         ), '') AS tsquery) AS words
     )
-    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
+    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
+           row_key, position
     FROM knowledge.chunk, q
     WHERE q.words IS NOT NULL AND search @@ q.words
       AND (cardinality(CAST(:numbers AS text[])) = 0
@@ -148,7 +150,8 @@ _BY_NAME = text(
             nullif(CAST(phraseto_tsquery('arabic', :name) AS text), '')
         ), '') AS tsquery) AS words
     )
-    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr
+    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
+           row_key, position
     FROM knowledge.chunk, q
     WHERE q.words IS NOT NULL AND search @@ q.words
     ORDER BY ts_rank_cd(search, q.words) DESC, chunk_id
@@ -171,6 +174,8 @@ def _passage(row: Any) -> Passage:
         published=row.published,
         register_numbers=tuple(row.register_numbers or ()),
         ocr=bool(row.ocr),
+        row_key=row.row_key,
+        position=row.position,
     )
 
 

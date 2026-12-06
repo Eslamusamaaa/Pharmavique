@@ -10,15 +10,34 @@ they are stored, each with its official source.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from pharmavique.knowledge.application.ports import Embedder, PassageSearch
-from pharmavique.knowledge.domain.retrieval import Passage, fuse
+from pharmavique.knowledge.domain.retrieval import Passage, excerpt, fuse, gather
 
 CANDIDATES = 20
 # The word search counts half as much as a search by meaning: measured on the evaluation's 150
 # questions (2026-12-03), equal weight pulled the right passage out of the first 6 for one English
 # question in ten, and half weight kept every gain it brings with the English query.
 TEXT_WEIGHT = 0.5
+# What the assistant reads of one passage: more is refused by the free model plans (six passages
+# of 1,200 characters made one call of 12,500 tokens). The part holding the query's words is kept.
+PASSAGE_CHARS = 800
+
+
+def assemble(
+    rankings: Sequence[Sequence[Passage]],
+    weights: Sequence[float],
+    words: str,
+    limit: int,
+    chars: int = PASSAGE_CHARS,
+) -> list[Passage]:
+    """The passages the assistant reads: the rankings fused, neighbouring pieces of one section
+    joined in one place, and of each the part holding most of `words`."""
+    ranked = fuse(*rankings, limit=CANDIDATES, weights=weights)
+    return [
+        replace(found, text=excerpt(found.text, words, chars)) for found in gather(ranked, limit)
+    ]
 
 
 class RetrievePassages:
@@ -53,7 +72,7 @@ class RetrievePassages:
                 rankings = []
         weights = [1.0] * len(rankings) + [TEXT_WEIGHT]
         rankings.append(await self._search.by_text(query, register_numbers, CANDIDATES))
-        return fuse(*rankings, limit=limit, weights=weights)
+        return assemble(rankings, weights, " ".join(texts), limit)
 
     async def named(self, name: str, limit: int = 6) -> list[Passage]:
         """Passages that name `name` as written: a brand not registered here is named in the

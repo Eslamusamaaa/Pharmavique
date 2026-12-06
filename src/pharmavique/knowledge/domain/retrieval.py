@@ -1,11 +1,14 @@
 """Retrieved passages and how two ranked lists are fused (reciprocal rank fusion).
 
 A passage is a chunk of an official document with everything needed to cite it. Retrieval never
-rewrites text: the assistant quotes and cites passages as they are.
+rewrites text: the assistant quotes and cites passages as they are. What it reads of them is cut
+to fit (a larger call is refused by the free model plans), so neighbouring pieces of one section
+are joined and the part holding the query's words is kept, always as the document's own words.
 """
 
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 RRF_K = 60  # the usual constant: dampens the weight of the very top ranks
 
@@ -20,6 +23,8 @@ class Passage:
     published: str | None
     register_numbers: tuple[str, ...]
     ocr: bool
+    row_key: str = ""  # the section of the document the chunk was cut from
+    position: int = 0  # its order in that section
 
 
 def fuse(*rankings: Sequence[Passage], limit: int, weights: Sequence[float] = ()) -> list[Passage]:
@@ -34,3 +39,91 @@ def fuse(*rankings: Sequence[Passage], limit: int, weights: Sequence[float] = ()
             first_seen.setdefault(item.chunk_id, item)
     order = sorted(scores, key=lambda chunk_id: -scores[chunk_id])
     return [first_seen[chunk_id] for chunk_id in order[:limit]]
+
+
+def _join(left: str, right: str) -> str:
+    """Two neighbouring pieces as one text: the overlap the chunking repeats is kept once."""
+    for size in range(min(len(left), len(right)), 0, -1):
+        whole_words = size == len(right) or right[size].isspace()
+        long_enough = size >= _MIN_OVERLAP or " " in right[:size].strip()
+        if whole_words and long_enough and left.endswith(right[:size]):
+            return left + right[size:]
+    return f"{left} {right}"
+
+
+_MIN_OVERLAP = 8
+
+
+def gather(ranked: Sequence[Passage], limit: int) -> list[Passage]:
+    """The first `limit` places of a ranking, where a piece next to one already placed (same
+    section, neighbouring position) joins it instead of taking a place of its own."""
+    places: list[list[Passage]] = []
+    for item in ranked:
+        home = next(
+            (
+                group
+                for group in places
+                if item.row_key
+                and group[0].list_name == item.list_name
+                and group[0].row_key == item.row_key
+                and any(abs(member.position - item.position) == 1 for member in group)
+            ),
+            None,
+        )
+        if home is not None:
+            home.append(item)
+        elif len(places) < limit:
+            places.append([item])
+    found = []
+    for group in places:
+        ordered = sorted(group, key=lambda member: member.position)
+        text = ordered[0].text
+        for member in ordered[1:]:
+            text = _join(text, member.text)
+        found.append(replace(group[0], text=text))
+    return found
+
+
+_TERM = re.compile(r"\w+")
+_STEM = 5  # letters compared: "reactions" and "reaction" are one term
+# Question words that say nothing about where the answer is.
+_COMMON = frozenset(
+    {
+        "what", "which", "when", "where", "does", "should", "with", "from", "that", "this",
+        "have", "been", "were", "will", "into", "than", "then", "they", "them", "their", "there",
+        "about", "after", "before", "take", "taking", "used", "using", "patients", "patient",
+        "drug", "drugs", "medicine", "risk", "risks", "associated",
+    }
+)  # fmt: skip
+_SENTENCE = re.compile(r"(?<=[.!?;:])\s+|\n+")
+
+
+def _terms(text: str) -> set[str]:
+    return {
+        word[:_STEM]
+        for word in _TERM.findall(text.casefold())
+        if len(word) >= 4 and word not in _COMMON
+    }
+
+
+def excerpt(text: str, query: str, size: int) -> str:
+    """At most `size` characters of `text`, starting at a sentence: the window holding most of the
+    query's words, the earliest of equals. The words are the text's own."""
+    if len(text) <= size:
+        return text
+    wanted = _terms(query)
+    starts = [0] + [m.end() for m in _SENTENCE.finditer(text) if m.end() < len(text)]
+    best, best_score = 0, -1
+    for start in starts:
+        window = _window(text, start, size)
+        score = len(wanted & _terms(window))
+        if score > best_score:
+            best, best_score = start, score
+    return _window(text, best, size)
+
+
+def _window(text: str, start: int, size: int) -> str:
+    window = text[start : start + size]
+    if start + size < len(text) and " " in window:
+        window = window.rsplit(" ", 1)[0]
+    return window

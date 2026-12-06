@@ -22,6 +22,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -47,7 +48,7 @@ from pharmavique.catalog.infrastructure.persistence.price_changes import (
 )
 from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProductReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
-from pharmavique.knowledge.application.retrieve import TEXT_WEIGHT
+from pharmavique.knowledge.application.retrieve import PASSAGE_CHARS, TEXT_WEIGHT, assemble
 from pharmavique.knowledge.domain.evaluation import (
     first_answering_rank,
     parse_answer_verdict,
@@ -80,6 +81,7 @@ PER_LIST = {
 CUTS = (1, 3, 6, 20)  # 6: what the assistant receives; 20: the candidates each search returns
 CANDIDATES = 20
 _WEIGHTS = (1.0, TEXT_WEIGHT)  # by meaning, by words: as production weighs them
+READ = 4  # passages the assistant's documents tool gives the model (MAX_DOCUMENTS)
 MODEL_TIMEOUT = 90.0
 # Made-up medicine names (checked against the registry by `rag-eval-golden`): the right answer is
 # "not found", never a description.
@@ -350,6 +352,22 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
             ranks["hybrid_on_drug_page"] = rank(
                 fuse(vector_on_page, text_on_page, limit=CANDIDATES, weights=_WEIGHTS)
             )
+        # what the assistant reads: READ passages of PASSAGE_CHARS, before and after they were
+        # gathered by section and cut to the part holding the query's words
+        own = ([by_vector, by_text], list(_WEIGHTS), question)
+        if language == "ar" and (item["id"], "en") in english:
+            english_vector, english_question = english[(item["id"], "en")]
+            by_english = await search.by_vector(embedder.model, english_vector, [], CANDIDATES)
+            text_english = await search.by_text(english_question, [], CANDIDATES)
+            own = (
+                [by_english, by_vector, text_english],
+                [1.0, 1.0, TEXT_WEIGHT],
+                f"{english_question} {question}",
+            )
+        rankings, weights, words = own
+        first = fuse(*rankings, limit=READ, weights=weights)
+        ranks["read_before"] = rank([replace(p, text=p.text[:PASSAGE_CHARS]) for p in first])
+        ranks["read"] = rank(assemble(rankings, weights, words, READ))
         if language == "ar" and (item["id"], "en") in english:
             # what production does: the model's English query (here the question's English
             # wording, a proxy) by meaning and by words, beside the user's own words
@@ -386,8 +404,23 @@ def _table(title: str, groups: dict[str, list[int | None]]) -> list[str]:
 
 
 def _retrieval_report(rows: Sequence[dict[str, Any]]) -> str:
-    modes = ("vector", "text", "hybrid", "hybrid_with_english_query", "hybrid_on_drug_page")
-    lines = ["# Retrieval", "", f"(questions marked wrong in `{REVIEW.name}` are left out)", ""]
+    modes = (
+        "vector",
+        "text",
+        "hybrid",
+        "hybrid_with_english_query",
+        "hybrid_on_drug_page",
+        "read_before",
+        "read",
+    )
+    lines = [
+        "# Retrieval",
+        "",
+        f"(questions marked wrong in `{REVIEW.name}` are left out; a passage counts when it is of",
+        "the question's document and holds the answer. `read`: what the assistant reads, "
+        f"{READ} passages of {PASSAGE_CHARS} characters, so hit@6 and hit@20 there are hit@{READ})",
+        "",
+    ]
     by_mode: dict[str, list[int | None]] = {}
     for mode in modes:
         for language in ("en", "ar"):
@@ -399,6 +432,11 @@ def _retrieval_report(rows: Sequence[dict[str, Any]]) -> str:
     for row in rows:
         by_list[f"{row['list_name']} ({row['language']})"].append(row["hybrid"])
     lines += _table("list", dict(sorted(by_list.items())))
+    lines += ["", "## read by list", ""]
+    read: dict[str, list[int | None]] = defaultdict(list)
+    for row in rows:
+        read[f"{row['list_name']} ({row['language']})"].append(row["read"])
+    lines += _table("list", dict(sorted(read.items())))
     return "\n".join(lines) + "\n"
 
 
