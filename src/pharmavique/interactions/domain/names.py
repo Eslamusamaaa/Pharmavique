@@ -71,6 +71,7 @@ _ALIASES = {
     "folinic acid": "leucovorin",
     "phenoxymethylpenicillin": "penicillin v",
     "gadoteric acid": "gadoterate",
+    "rifampicin": "rifampin",
 }  # fmt: skip
 
 

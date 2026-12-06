@@ -1,7 +1,11 @@
 from collections.abc import Collection
 from typing import Protocol
 
-from pharmavique.interactions.domain.records import ContraindicationRecord, InteractionRecord
+from pharmavique.interactions.domain.records import (
+    ContraindicationRecord,
+    InteractionRecord,
+    LabelSection,
+)
 
 
 class InteractionStore(Protocol):
@@ -17,4 +21,10 @@ class InteractionStore(Protocol):
 class ContraindicationStore(Protocol):
     async def for_ingredients(self, keys: Collection[str]) -> list[ContraindicationRecord]:
         """Every record whose ingredient key is among `keys`."""
+        ...
+
+
+class LabelSections(Protocol):
+    async def interaction_sections(self, keys: Collection[str]) -> dict[str, LabelSection]:
+        """The US label drug-interactions section of each base key that has one."""
         ...

@@ -29,3 +29,13 @@ class ContraindicationRecord:
     # other names of the disease, from its ontology id (MONDO's exact synonyms): a label may say
     # "narrow-angle glaucoma" for MeDIC's "angle-closure glaucoma"
     synonyms: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class LabelSection:
+    """The drug-interactions section of an ingredient's US label, as stored with its source."""
+
+    key: str  # the ingredient's base key (see `names.base_key`)
+    title: str
+    texts: tuple[str, ...]  # the section, in the pieces it is stored in
+    source_ref: str  # the DailyMed page of the label

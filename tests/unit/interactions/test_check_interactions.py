@@ -3,7 +3,7 @@
 from collections.abc import Collection
 
 from pharmavique.interactions.application.check import CheckInteractions, ProductIngredients
-from pharmavique.interactions.domain.records import InteractionRecord
+from pharmavique.interactions.domain.records import InteractionRecord, LabelSection
 from pharmavique.interactions.domain.severity import Severity
 
 
@@ -98,3 +98,89 @@ async def test_findings_come_most_severe_first_and_the_report_says_it_is_not_a_s
 
     assert [f.severity for f in report.findings] == ["major", "minor"]
     assert report.complete is False  # absence of a finding is never "safe"
+
+
+class FakeLabels:
+    def __init__(self, sections: dict[str, LabelSection]) -> None:
+        self.sections = sections
+        self.asked: list[set[str]] = []
+
+    async def interaction_sections(self, keys: Collection[str]) -> dict[str, LabelSection]:
+        self.asked.append(set(keys))
+        return {k: v for k, v in self.sections.items() if k in keys}
+
+
+DABIGATRAN_LABEL = LabelSection(
+    "dabigatran",
+    "DABIGATRAN ETEXILATE: drug interactions (US label for oral use, DailyMed)",
+    (
+        "The concomitant use of dabigatran with P-gp inducers (e.g., rifampin) reduces exposure "
+        "to dabigatran and should generally be avoided.",
+    ),
+    "https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=27e95caf",
+)
+
+
+async def test_an_ingredient_the_source_lacks_is_read_in_its_us_label() -> None:
+    # evaluation 2026-12-03, root cause G: DDInter has no record of dabigatran, so a combination
+    # with rifampicin came back as "not covered"; its US label names it
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN), FakeLabels({"dabigatran": DABIGATRAN_LABEL})
+    )
+
+    report = await check.run([product("1", "DABIGATRAN ETEXILATE"), product("2", "RIFAMPICIN")])
+
+    [finding] = report.findings
+    assert (finding.kind, finding.severity, finding.registers) == (
+        "label_mention",
+        None,
+        ("1", "2"),
+    )
+    assert finding.source == "dailymed"
+    assert finding.quote is not None
+    assert "rifampin" in finding.quote
+    assert finding.source_ref == DABIGATRAN_LABEL.source_ref
+    assert ("1", "DABIGATRAN ETEXILATE") in report.unmatched  # DDInter still cannot grade it
+
+
+async def test_the_other_ingredients_label_is_read_too() -> None:
+    warfarin = LabelSection(
+        "warfarin", "WARFARIN: drug interactions", ("Dabigatran increases the bleeding risk.",), "u"
+    )
+    check = CheckInteractions(FakeStore(WARFARIN_ASPIRIN), FakeLabels({"warfarin": warfarin}))
+
+    report = await check.run([product("1", "DABIGATRAN ETEXILATE"), product("2", "WARFARIN")])
+
+    assert [(f.kind, f.quote) for f in report.findings] == [
+        ("label_mention", "Dabigatran increases the bleeding risk.")
+    ]
+
+
+async def test_labels_are_not_read_when_the_source_has_both_ingredients() -> None:
+    labels = FakeLabels({})
+    check = CheckInteractions(FakeStore(WARFARIN_ASPIRIN), labels)
+
+    await check.run([product("1", "WARFARIN"), product("2", "ASPIRIN")])
+
+    assert labels.asked == []
+
+
+async def test_a_label_that_does_not_name_the_other_ingredient_adds_nothing() -> None:
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN), FakeLabels({"dabigatran": DABIGATRAN_LABEL})
+    )
+
+    report = await check.run([product("1", "DABIGATRAN ETEXILATE"), product("2", "ASPIRIN")])
+
+    assert report.findings == ()
+
+
+async def test_a_solvent_named_in_a_label_is_not_a_mention() -> None:
+    rasburicase = LabelSection(
+        "rasburicase", "RASBURICASE: drug interactions", ("Use an ice water bath.",), "u"
+    )
+    check = CheckInteractions(FakeStore(WARFARIN_ASPIRIN), FakeLabels({"rasburicase": rasburicase}))
+
+    report = await check.run([product("1", "RASBURICASE"), product("2", "WATER")])
+
+    assert report.findings == ()

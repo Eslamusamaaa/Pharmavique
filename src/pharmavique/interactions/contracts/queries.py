@@ -21,11 +21,15 @@ class ProductIngredients:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    kind: str  # "interaction" or "duplicate_ingredient"
-    severity: str | None  # "major", "moderate", "minor", "unknown"; None for a duplicate
+    kind: str  # "interaction", "label_mention" or "duplicate_ingredient"
+    # "major", "moderate", "minor", "unknown"; None for a duplicate and for a label mention (a
+    # label states it in words, it does not grade it)
+    severity: str | None
     registers: tuple[str, str]
     ingredients: tuple[str, str]  # the registry's names, in the order of `registers`
     source: str | None  # None for a duplicate: it comes from our own registry data
+    quote: str | None = None  # a label mention: the label's sentence, as written
+    source_ref: str | None = None  # a label mention: the label's page
 
 
 @dataclass(frozen=True, slots=True)
