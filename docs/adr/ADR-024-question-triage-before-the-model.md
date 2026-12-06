@@ -85,3 +85,6 @@ with no headache red flags.
   before. Unlike a treatment request, a medicine's use is never answered from general knowledge.
 - **A check that removes a sentence keeps the other lines** (`keep_sentences`): the use, rule and
   clearance checks joined the kept sentences with spaces, so a list of strengths became one line.
+- **A medicine's class and its look-alikes are drug-information questions** ("هو يعتبر مضاد حيوي
+  صح؟ ايه اللي شبهه؟", "بدائل ..."). They were `other`, and "an antibiotic of the penicillin group"
+  was written from memory with no check. Asking for one ("عايز مضاد حيوي") stays a request.

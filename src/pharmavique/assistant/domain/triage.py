@@ -196,6 +196,11 @@ _DRUG_INFO = _rx(
     r"\b(تعرف|تعرفي|تعرفش|عارف|عارفه)\b.{0,15}\b(دوا|دواء|عن)\b",
     r"\b(دوا|دواء|علاج|منتج)\s+(اسمه|اسمها|اسمو)\b",
     r"\b(معلومات|معلومه)\s+عن\b|\b(كلمني|احكيلي|حدثني|قولي|عرفني)\s+(عن|علي|على)\b",
+    # its class and its look-alikes (QA 2026-12-06: "هو يعتبر مضاد حيوي صح؟ ايه اللي شبهه؟")
+    r"\b(يعتبر|تعتبر|هل هو|هل هي|هو|هي)\s+(مضاد|مضادات|مسكن|كورتيزون|هرمون|فيتامين|منوم|مهدئ)",
+    r"\b(شبهه|شبهها|زيه|زيها|زي|مثله|مثلها|مثيل|مثيله|بديل|بدائل|بديله|بدايل)\b",
+    r"\bis it an? (antibiotic|painkiller|steroid|hormone|vitamin|sedative)\b|"
+    r"\b(alternatives?|substitutes?|similar)\b",
     r"\bdo you know\b.{0,20}\b(drug|medicine|medication|about)\b|"
     r"\b(drug|medicine|medication)\s+(called|named)\b",
     r"\bused for\b|\buse(s)? of\b|\bactive ingredient\b|\bside effects?\b|\bdifference between\b|"

@@ -26,6 +26,15 @@ from pharmavique.assistant.domain.triage import Dialect, Intent, classify
         "كلمني عن البنادول",
         "Do you know a drug called Omiz?",
         "Tell me about Omiz",
+        # QA 2026-12-06: a medicine's class and its look-alikes were "other", so "an antibiotic of
+        # the penicillin group" came from memory unchecked
+        "طيب بقولك هو يعتبر مضاد حيوي صح ؟ ايه الحاجات اللي ممكن تكون شبهه شويه ؟",
+        "هو مضاد حيوي؟",
+        "ايه بديل البنادول؟",
+        "بدائل الاوجمنتين",
+        "ايه اللي زي البنادول",
+        "is it an antibiotic?",
+        "what are the alternatives to Panadol?",
     ],
 )
 def test_general_drug_questions_are_drug_information(question: str) -> None:
@@ -180,3 +189,7 @@ def test_asking_what_to_take_for_an_allergy_stays_a_treatment_request(question: 
 def test_a_follow_up_about_another_medicine_keeps_the_safety_question() -> None:
     earlier = ("عندي حساسية من البنسلين. ايش هو كونكور؟", "هل ينفع آخذ اوقمنتين؟")
     assert classify("طيب وايش عن اموكسيل؟", earlier).intent is Intent.DRUG_SAFETY
+
+
+def test_asking_for_an_antibiotic_is_not_asking_about_one() -> None:
+    assert classify("عايز مضاد حيوي للزور").intent is not Intent.DRUG_INFO
