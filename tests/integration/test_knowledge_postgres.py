@@ -218,3 +218,26 @@ async def test_a_name_search_finds_the_passages_that_name_it_as_a_whole(
         "Take Plan B as soon as possible."
     ]
     assert await search.by_name("   ", 5) == []
+
+
+async def test_a_rare_word_like_a_drug_name_counts_more_than_common_ones(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # evaluation 2026-12-06: "patient" is in 68% of the chunks and "Glypressin" in 2, yet each
+    # counted as much, so "What are the risks associated with Glypressin?" found risk passages
+    store = PostgresChunkStore(factory)
+    common = [
+        doc(
+            f"c{n}", "Patients at risk: the risks associated with the drug are listed.", "us-labels"
+        )
+        for n in range(4)
+    ]
+    rare = doc("g", "Glypressin: respiratory failure and sepsis.", "rmm")
+    await store.replace("us-labels", [c for d in common for c in chunk_document(d)])
+    await store.replace("rmm", chunk_document(rare))
+
+    found = await PostgresPassageSearch(factory).by_text(
+        "What are the risks associated with Glypressin?", [], 5
+    )
+
+    assert found[0].text == "Glypressin: respiratory failure and sepsis."

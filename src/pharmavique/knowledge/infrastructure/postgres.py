@@ -48,11 +48,13 @@ class PostgresChunkStore:
                 _DELETE_GONE,
                 {"list_name": list_name, "ids": [chunk.chunk_id for chunk in chunks]},
             )
+            await session.execute(_REFRESH_WORDS)
 
     async def add(self, list_name: str, chunks: Sequence[Chunk]) -> None:
         """Upsert only: every other chunk of the list stays, and so does its vector."""
         async with self._session_factory() as session, session.begin():
             await self._upsert(session, [c for c in chunks if c.list_name == list_name])
+            await session.execute(_REFRESH_WORDS)
 
     async def row_keys(self, list_name: str) -> set[str]:
         async with self._session_factory() as session:
@@ -120,26 +122,40 @@ _ITERATIVE_SCAN = text("SET LOCAL hnsw.iterative_scan = strict_order")
 # The index's default breadth (40) missed nearest passages: 70% of English questions found the
 # right one in the first 6, against 83% at 200 (evaluation 2026-12-03, root cause C).
 _EF_SEARCH = text("SET LOCAL hnsw.ef_search = 200")
-# Any of the query's words, English or Arabic, stemmed: a question is not a phrase, so its words
-# are joined by OR and the passages holding more of them, closer together, rank first.
+# Any of the query's words, English or Arabic, stemmed: a question is not a phrase. Each word
+# weighs by its rarity (the BM25 inverse document frequency): a drug name in 2 chunks counts far
+# more than "patient" in 68% of them (evaluation 2026-12-06). The title-weighted rank breaks ties.
 _BY_TEXT = text(
     """
-    WITH q AS (
-        SELECT CAST(nullif(concat_ws(' | ',
-            nullif(replace(CAST(plainto_tsquery('english', :query) AS text), ' & ', ' | '), ''),
-            nullif(replace(CAST(plainto_tsquery('arabic', :query) AS text), ' & ', ' | '), '')
-        ), '') AS tsquery) AS words
+    WITH words AS (
+        SELECT word FROM unnest(tsvector_to_array(to_tsvector('english', :query))) AS word
+        UNION  -- the Arabic stemmer keeps English stop words, so only for Arabic words
+        SELECT word FROM unnest(tsvector_to_array(to_tsvector('arabic', :query))) AS word
+        WHERE word ~ '[^[:ascii:]]'
+    ), total AS (
+        SELECT count(*)::float AS n FROM knowledge.chunk
+    ), weighted AS (
+        SELECT f.word, ln(1 + (total.n - f.chunks + 0.5) / (f.chunks + 0.5)) AS weight,
+               CAST(quote_literal(f.word) AS tsquery) AS one
+        FROM words JOIN knowledge.word_frequency f ON f.word = words.word, total
+    ), scored AS (
+        SELECT c.chunk_id, sum(weighted.weight) AS score
+        FROM weighted JOIN knowledge.chunk c ON c.search @@ weighted.one
+        WHERE cardinality(CAST(:numbers AS text[])) = 0
+              OR c.register_numbers && CAST(:numbers AS text[])
+        GROUP BY c.chunk_id
+        ORDER BY score DESC
+        LIMIT :limit * 5
     )
-    SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
-           row_key, position
-    FROM knowledge.chunk, q
-    WHERE q.words IS NOT NULL AND search @@ q.words
-      AND (cardinality(CAST(:numbers AS text[])) = 0
-           OR register_numbers && CAST(:numbers AS text[]))
-    ORDER BY ts_rank_cd(search, q.words) DESC, chunk_id
+    SELECT c.chunk_id, c.list_name, c.title, c.text, c.source_ref, c.published,
+           c.register_numbers, c.ocr, c.row_key, c.position
+    FROM scored JOIN knowledge.chunk c ON c.chunk_id = scored.chunk_id
+    ORDER BY scored.score DESC,
+             ts_rank_cd(c.search, plainto_tsquery('english', :query)) DESC, c.chunk_id
     LIMIT :limit
     """
 )
+_REFRESH_WORDS = text("REFRESH MATERIALIZED VIEW knowledge.word_frequency")
 
 # A name, not a question: its words together and in order, in English or Arabic.
 _BY_NAME = text(
