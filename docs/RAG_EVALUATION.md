@@ -491,6 +491,23 @@ sound alike are not handled yet.
   instead of "unknown".
 - What no source covers (etoricoxib is not sold in the US) stays "not covered", said plainly.
 
+**Done in part (2026-12-06).** The US labels were already fetched for every ingredient (3,398
+label files), so the first point needed nothing. Measured on the registry: DDInter has no record
+for 695 of its ingredient names; 113 of them have a US label with a drug-interactions section.
+When a pair has no DDInter record because DDInter lacks one of the two, the check now reads both
+labels' sections; the first that names the other ingredient (with its aliases, as a whole word)
+gives a finding of kind `label_mention`, source `dailymed`, no severity, the label's sentence as
+written and its DailyMed page. A sentence that says there is no interaction or no dose change, a
+name used as a measure or a class ("calcium channel blocker", "prothrombin time", "serum
+potassium") and the solvents water, dextrose and sodium chloride do not count. Result: 453
+ingredient pairs found, and 96 of the 695 ingredients have at least one. "rifampicin" was added
+to the aliases (its US name is rifampin). No migration: the sections are the stored label chunks.
+
+Not done: the other 582 ingredients have no US label section (not sold in the US, such as
+etoricoxib, vildagliptin, betahistine; or nutrients and amino acids). They stay in `unmatched`,
+and marking nutrients "not assessed" needs a classification the registry does not give (no ATC
+code). Wrong or missed mentions are possible; a pharmacist's look at a sample is still to do.
+
 ### H. Shortage (symptom 10)
 
 **Fix.** Show the "possible" links with their reason instead of hiding them, for example: "SFDA

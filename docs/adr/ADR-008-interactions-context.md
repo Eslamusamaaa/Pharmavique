@@ -59,3 +59,16 @@ found inside other words, so neither is used. The sentence rules are unchanged.
 What it does not change: MeDIC knows 404 of the registry's 1,674 ingredient names, so 3,998 of
 9,265 products have an ingredient it knows (3,263 have all of them). The rest have no
 contraindication rows from any source, and the tool says so instead of "none".
+
+## Update 2026-12-06: US label mentions for ingredients DDInter lacks
+
+DDInter has no record for 695 of the registry's ingredient names (dabigatran, candesartan and
+others), so any pair with one of them was only "not covered". The check takes an optional
+`LabelSections` port: for such a pair it reads the drug-interactions section of each ingredient's
+US label, stored as chunks by the knowledge context, and a section that names the other
+ingredient gives a `label_mention` finding: no severity (a label states, it does not grade), the
+sentence as written and the DailyMed page. The port is implemented in `bootstrap/label_sections.py`
+over the knowledge context's stored chunks, so neither context imports the other. Rules of what
+counts are in `domain/label_mentions.py` (whole words; no "no interaction" or "no dose change"
+sentences; not a name used as a measure or a drug class; not a solvent). Measured: 453 ingredient
+pairs, 96 of the 695 ingredients covered by at least one.
