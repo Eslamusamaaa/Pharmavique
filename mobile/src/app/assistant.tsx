@@ -46,6 +46,7 @@ import { roleInfo, useRole } from '@/state/role';
 import { useSpeaker, useVoiceInput } from '@/state/voice';
 import { cardShadow, fonts, radius, useTheme } from '@/theme';
 import { SignInGate } from '@/components/SignInGate';
+import { plainAnswer } from '@/lib/answer-text';
 
 type Turn =
   | { id: string; role: 'user'; text: string; sent?: string; photo?: string }
@@ -173,7 +174,7 @@ function AssistantScreen() {
         if (answer.new_conversation) writeTitle(answer.conversation_id).catch(() => undefined);
       }
       // A question asked by voice is answered by voice too (Saudi Arabic).
-      if (spoken && !answer.refused) speaker.speak(pendingId, answer.answer);
+      if (spoken && !answer.refused) speaker.speak(pendingId, plainAnswer(answer.answer));
     } catch (e) {
       if (e instanceof ApiError && e.conversationId) setConversationId(e.conversationId);
       setTurns((all) =>
@@ -408,7 +409,7 @@ function AssistantScreen() {
                 <AnswerCard
                   answer={turn.answer}
                   listening={speaker.loadingId === turn.id}
-                  onListen={() => speaker.speak(turn.id, turn.answer.answer)}
+                  onListen={() => speaker.speak(turn.id, plainAnswer(turn.answer.answer))}
                   savedAt={turn.savedAt}
                 />
                 {turn.answer.history_check ? <HistoryCard check={turn.answer.history_check} /> : null}

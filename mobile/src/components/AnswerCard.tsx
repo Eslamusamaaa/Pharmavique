@@ -16,6 +16,7 @@ import {
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import type { AssistantAnswer } from '@/api/client';
+import { answerLines, type Span } from '@/lib/answer-text';
 import { Row, T, TrustBadge } from '@/components/ui';
 import { cardShadow, radius, useTheme } from '@/theme';
 
@@ -30,6 +31,57 @@ function openCitation(cite: AssistantAnswer['citations'][number]) {
     }
   }
   if (cite.url) Linking.openURL(cite.url);
+}
+
+function Spans({ spans, size = 16 }: { spans: Span[]; size?: number }) {
+  return (
+    <>
+      {spans.map((span, i) =>
+        span.bold ? (
+          <T key={i} size={size} weight={700}>
+            {span.text}
+          </T>
+        ) : (
+          span.text
+        ),
+      )}
+    </>
+  );
+}
+
+/** The answer's text with its bold words and list lines drawn, not shown as "**" and "-". */
+function AnswerText({ answer }: { answer: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 4 }}>
+      {answerLines(answer).map((line, i) =>
+        line.kind === 'gap' ? (
+          <View key={i} style={{ height: 6 }} />
+        ) : line.kind === 'row' ? (
+          <Row key={i} gap={8} style={[styles.tableRow, { borderColor: c.ln, backgroundColor: line.header ? c.bg : undefined }]}>
+            {(line.cells ?? []).map((cell, j) => (
+              <T key={j} size={13.5} weight={line.header ? 700 : 400} style={{ flex: 1, lineHeight: 22 }}>
+                <Spans spans={cell} size={13.5} />
+              </T>
+            ))}
+          </Row>
+        ) : line.kind === 'item' ? (
+          <Row key={i} gap={8} style={{ alignItems: 'flex-start' }}>
+            <T size={16} color={c.pr} style={{ lineHeight: 28 }}>
+              •
+            </T>
+            <T size={16} style={{ flex: 1, lineHeight: 28 }}>
+              <Spans spans={line.spans} />
+            </T>
+          </Row>
+        ) : (
+          <T key={i} size={16} weight={line.kind === 'heading' ? 700 : 400} style={{ lineHeight: 28 }}>
+            <Spans spans={line.spans} />
+          </T>
+        ),
+      )}
+    </View>
+  );
 }
 
 /** "إجابة بتاريخ ..." for an answer read again later: the registry may have changed since. */
@@ -109,9 +161,7 @@ export function AnswerCard({
   const documentCited = answer.citations.some((cite) => cite.kind === 'document');
   return (
     <View style={[styles.card, { backgroundColor: c.sf }, cardShadow]}>
-      <T size={16} style={{ lineHeight: 28 }}>
-        {answer.answer}
-      </T>
+      <AnswerText answer={answer.answer} />
       {answer.citations.length ? (
         <View style={styles.citations}>
           {answer.citations.map((cite) => (
@@ -186,6 +236,7 @@ export function AnswerCard({
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, padding: 16, gap: 10 },
+  tableRow: { alignItems: 'flex-start', borderBottomWidth: 1, paddingVertical: 4 },
   citations: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
   citeChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill },
   listen: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, minHeight: 36 },
