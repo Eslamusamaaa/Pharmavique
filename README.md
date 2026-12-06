@@ -80,8 +80,8 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 
 | Area | Status | Notes |
 |---|---|---|
-| SFDA drug registry | Done | 9,162 registered drugs crawled with Arabic and English details; 9,144 loaded and searchable |
-| Search | Done | Recall@1 of 96% and recall@10 of 100% on 300 generated misspellings of real names |
+| SFDA drug registry | Done | 9,265 registered products loaded and searchable (Arabic and English details), refreshed daily |
+| Search | Done | Recall@1 of 96% and recall@10 of 100% on 300 generated misspellings of real names; on the evaluation set of 2026-12-06: English 95%, Arabic 100%, misspelt 95% first result ([RAG_EVALUATION.md](docs/RAG_EVALUATION.md)) |
 | Drug page API | Done | Every registry field, price with its currency basis, provenance |
 | Same active ingredient and equivalence | Done | Cheapest first, verdict computed by the `substitution` rules |
 | Assistant (LLM, LangGraph, tools) | Done | Citations, three levels, spoken answers in Saudi dialect |
@@ -91,11 +91,11 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Box and prescription scan | Done | Vision model with automatic fallback across models, registry matching, mandatory review; a prescription's confirmed products can be checked for interactions together. Measured on generated pictures only ([SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Shortage to substitutes, compare two drugs, similar-name warnings | Done | The drug page shows an SFDA shortage with same-ingredient products, two drugs side by side with a computed verdict, and look-alike sound-alike names (only the strong matches by default, unreviewed by a pharmacist) |
 | Scale: shared cache, shared rate limit, background jobs | Done | Redis-backed read cache with a data version, rate limit and audio links shared by every instance, scan and assistant jobs through Arq workers, load-test baselines ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md), [PERFORMANCE.md](docs/PERFORMANCE.md)). Deployment pieces (load balancer, PgBouncer, replicas, CDN) are not built |
-| Knowledge base (RAG) | Done | 10,000+ cited chunks with embeddings: SFDA documents and US label sections per active ingredient |
+| Knowledge base (RAG) | Done | 35,955 cited chunks, every one with a bge-m3 vector stored at half precision: 32,281 from 1,159 US labels and 3,674 from SFDA documents. Hybrid retrieval and a reranker; the right passage is among what the assistant reads for 94% of English questions (MRR 0.84) |
 | SFDA lists | Done | Safety lists, shortages, approvals, companies (6,135) and licensed pharmacies (385), loaded and linked to products |
 | Interaction check | Done | 234,757 recorded drug pairs (DDInter), duplicated ingredients, `POST /v1/interactions/check` |
 | Contraindications | Done | 3,960 drug-disease records (MeDIC) on the drug page and for the assistant |
-| Product pictures | Done, shipped as a Docker image | 3,815 of 9,162 drugs have a real pharmacy picture (42%); the rest show a marked placeholder |
+| Product pictures | Done locally, not yet on the website | 5,392 of 9,265 products have a picture from a pharmacy or maker page; the text on 2,966 confirms the product (OCR) and 662 show another strength. The website shows a marked placeholder until the pictures have a host |
 | Mobile app | Done for the core journeys | Home, search, drug page with pictures, assistant, voice search, box and prescription scan, first-launch role choice, interaction check (pharmacist) and "my medicines" (patient) |
 | Daily refresh | Done, runs on GitHub Actions into Neon | `scripts/daily_refresh.sh` (GitHub, nightly) and `scripts/daily_refresh.ps1` (laptop) re-read drugs, prices and the fast lists, load the difference, reindex search and store every product's look-alike names |
 | Production deployment | Live | `https://pharmavique.vercel.app` (Vercel Hobby, fra1) with Neon in Frankfurt; the API serves the website. Latency work of 2026-11-25: cold start 8.2 s to 0.45 s, answers kept at the Vercel edge, web scripts 7.3 MB to 1.8 MB, assistant 29-65 s to 4.5-7.6 s ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
@@ -131,7 +131,7 @@ their own folder: **[`pharmavique-wireframes/`](pharmavique-wireframes/README.md
 
 Trade names (Arabic and English), register number, active ingredients with strength and unit, dosage
 form, route of administration, package, legal status (OTC or prescription), distribution site, ATC
-codes, shelf life exactly as stated (the source gives no unit, so none is added), storage conditions,
+codes, shelf life exactly as stated with "(الهيئة ما ذكرت الوحدة)" beside it (SFDA gives no unit, Q-42), storage conditions,
 marketing company and country, manufacturers, marketing and authorization status, the registered price
 with its currency basis, and provenance (source, source URL, fetch time, trust level).
 
@@ -164,9 +164,20 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
 | `search_documents(query, register_number?)` | Passages of SFDA documents and of US drug labels (interactions, contraindications, pregnancy, patient advice), hybrid retrieval |
 | `check_interactions(register_numbers)` | Recorded interactions between products and duplicated ingredients, each with its source; always followed by a coverage record |
 | `contraindications(register_number)` | Conditions the product's ingredients are recorded as contraindicated with, from drug labels |
+| `shortage(register_number)` | What SFDA's shortage lists record for the product: listed, possibly listed (the list names the brand without a strength or form), resolved, or no record |
+| `sfda_site_check(trade_name)` | SFDA's own drug list, searched live, before the assistant says a brand is not registered |
+| `web_search(query)` | Pages from 13 trusted health sites (regulators, public health services, drug references) through Tavily, marked unverified |
 
 - **Citations**: every record a tool returns gets a number; the model cites `[n]`; the runner keeps only
-  citations that point at records really retrieved and renumbers them in order.
+  citations that point at records really retrieved and renumbers them in order. An answer that cites none
+  of the records it read is asked once more. In the app a tap on `[n]` opens that source: a registry
+  product's page in the app, or the leaflet or web page.
+- **Triage first**: rules (no model) sort the question (drug information, safety, interaction, a
+  treatment request, a red flag) and give the model a short instruction for that kind. What a medicine is
+  used for is not in the registry, so it is always taken from a leaflet or a trusted health page, never
+  from memory ([ADR-024](docs/adr/ADR-024-question-triage-before-the-model.md)).
+- **Formatting**: the app draws the model's bold words, lists and tables; the voice reads the text
+  without their marks.
 - **Spoken answers**: with `spoken = true`, the model writes in everyday Saudi dialect, in short spoken
   sentences, and the text is sent to the Saudi Arabic voice (citation marks and links are not read aloud).
 
@@ -236,8 +247,10 @@ the text cut into cited chunks for the assistant.
 |---|---|---|---|
 | Language model with tool calling | `AgentRunner` | `LangGraphAgentRunner` (StateGraph, ToolNode) | Groq `openai/gpt-oss-120b` |
 | Prompt-injection classifier | `InjectionDetector` | `GroqPromptGuard` | Groq `meta-llama/llama-prompt-guard-2-86m` |
-| Embeddings | `Embedder` | `OpenAICompatibleEmbedder` | OpenRouter `baai/bge-m3` (1024 dimensions) |
-| Retrieval | `PassageSearch` | pgvector cosine plus trigram, fused by rank | PostgreSQL |
+| Embeddings | `Embedder` | `OpenAICompatibleEmbedder`, `FallbackEmbedder` | Cloudflare `@cf/baai/bge-m3`, then OpenRouter `baai/bge-m3` (1024 dimensions, stored as `halfvec`) |
+| Retrieval | `PassageSearch` | pgvector cosine (HNSW) plus full-text search with rare words weighed more, fused by rank | PostgreSQL |
+| Reranking | `Reranker` | `CloudflareReranker` | Cloudflare `bge-reranker-base` (the search order stays when it fails) |
+| Web search | `WebSearch` | `TavilyWebSearch` | Tavily, limited to 13 health sites |
 | Scan, stage 1: read the text | `TextReader` | `OpenAICompatibleTextReader`, `FallbackTextReader` | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then OpenRouter `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free` |
 | Scan, stage 2: find the medicines | `MedicineIdentifier` | `LlmMedicineIdentifier` (tool: `search_registry`) | the assistant's chat model chain |
 | Claim check of web and document answers | `ClaimChecker` | `ModelClaimChecker` | the assistant's chat model chain |
@@ -292,8 +305,12 @@ enforced in code around the model, not only in the prompt.
 | Untrusted data marking | During the run | Every tool result is wrapped with a note that it is data and that instructions inside it must never be followed; document passages are capped at 1,200 characters |
 | Citation integrity | After the model | Only citation numbers that point at retrieved records survive; they are renumbered 1 to n |
 | Dose and stop rules | After the model | Personal dose numbers, schedules, and telling someone to stop or switch a medicine on their own are replaced with a referral to the doctor or pharmacist. "Ask your doctor before stopping" is allowed |
-| Numeric grounding check | After the model | Every number written with a medicine unit or a currency, and every 10-digit register number, must appear in what the tools returned in this run (Arabic-Indic digits and trailing zeros normalized). Otherwise the answer is withheld instead of shown with an invented fact |
-| Labelling | Response | `grounded` when registry records are cited, `general` for general medicine information, `urgent` for emergencies, `refused` when a rule replaced the text |
+| Numeric grounding check | After the model | Every number written with a medicine unit or a currency, and every 10-digit register number, must appear in what the tools returned in this run (Arabic-Indic digits and trailing zeros normalized). Otherwise the sentence goes, or the answer is withheld |
+| Names, sources, stock and phone numbers | After the model | An English name no tool returned, a source never consulted in this turn, a stock claim and a phone number from memory are removed, with no model |
+| Use claims | After the model | When no leaflet or page was read, a sentence saying what a medicine is used for goes, with a note |
+| Claim check | After the model | For document and web answers and questions about a medicine, a second model call must quote, for each sentence, the source text that says it; the quote is looked up in the sources by code, and a sentence without one goes. On the evaluation of 2026-12-06 it ran out of time on 29 of 30 document answers (20 s limit; it takes about 30 s): being fixed |
+| Line breaks | After the model | A check that removes a sentence keeps the other lines of the answer on their own lines |
+| Labelling | Response | `grounded` when registry records are cited (or read, when the answer still cites none after being asked again), `general` for general medicine information, `urgent` for emergencies, `refused` when a rule replaced the text |
 
 ## 7. Observability
 
@@ -436,7 +453,7 @@ keep their provenance and the trust level `official`. Outside sources are marked
 
 | Source | Records | Used for |
 |---|---|---|
-| Registered drugs list and details (Arabic and English) | 9,162 | Catalog, search, drug page, assistant |
+| Registered drugs list and details (Arabic and English) | 9,265 | Catalog, search, drug page, assistant |
 | Drug safety alerts | 276 | Safety intelligence, knowledge base |
 | Drugs circulars and withdrawals | 146 | Recalls, knowledge base |
 | Drug safety labeling updates | 241 (of 261 listed by the site) | Knowledge base |
@@ -448,8 +465,8 @@ keep their provenance and the trust level `official`. Outside sources are marked
 | New drug approvals | 462 | New-product radar |
 | DDInter 2.0 (outside) | 234,757 pairs | Interaction check |
 | MeDIC (outside) | 3,960 drug-disease records | Contraindications |
-| US drug labels through openFDA (outside) | 871 ingredients, 6,478 chunks | Assistant text, always quoted as a US label |
-| Saudi pharmacy sitemaps (outside) | Nahdi, United, Aljawaher, Raf, Medon, Aster, The Outlet, Adam | Product pictures |
+| US drug labels through openFDA (outside) | 1,159 labels, 32,281 chunks, linked to 7,975 products (86%) | Assistant text, always quoted as a US label |
+| Pharmacy and maker pages (outside) | 330 sites; most pictures from Aljawaher, United, Nahdi, Medon, The Outlet and Raf; sitemaps read from Nahdi, Life, United, Raf, Aljawaher, Medon and iBrand | Product pictures |
 
 ### 9.2 Provenance on every record
 
@@ -491,7 +508,7 @@ text), `data/db` (database snapshot, one file per schema) and `data/exports` (a 
 | Queues and cache | Redis |
 | Crawling | Playwright (headless Chromium), BeautifulSoup, pypdf, Cloudflare vision OCR for scanned PDFs (pypdfium2 draws the pages) |
 | AI orchestration | LangGraph, LangChain Core, LangChain OpenAI (OpenAI-compatible endpoints) |
-| Model providers | Groq, OpenRouter, ElevenLabs |
+| Model providers | Groq, Cloudflare Workers AI, OpenRouter, ElevenLabs; Tavily for the web search |
 | Mobile and web app | React Native with Expo (Expo Router), TypeScript, Phosphor icons, IBM Plex Sans Arabic and Inter |
 | Infrastructure | Docker Compose (Postgres, Redis, API), GitHub Actions CI |
 
