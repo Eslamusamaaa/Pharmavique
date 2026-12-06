@@ -1,0 +1,1874 @@
+# MONDO releases/2026-12-01, exact synonyms of the diseases MeDIC names (https://mondo.monarchinitiative.org/, CC BY 4.0)
+disease_id	synonym
+MONDO:0000004	adrenal cortical hypofunction
+MONDO:0000004	adrenal cortical insufficiency
+MONDO:0000004	adrenal gland insufficiency
+MONDO:0000004	adrenal insufficiency
+MONDO:0000004	adrenocortical insufficiency
+MONDO:0000004	hypocortisolemia
+MONDO:0000004	hypocortisolism
+MONDO:0000088	pubertas praecox
+MONDO:0000088	sexual precocity
+MONDO:0000190	fibrillation, ventricular
+MONDO:0000190	ventricular fibrillation
+MONDO:0000190	ventricular fibrillation (disease)
+MONDO:0000190	vfib
+MONDO:0000313	hypophosphatemia
+MONDO:0000313	hypophosphatemia (disease)
+MONDO:0000328	hyperphosphatemia
+MONDO:0000328	hyperphosphatemia (disease)
+MONDO:0000448	neoplasm of paraganglion
+MONDO:0000448	neoplasm of the paraganglion
+MONDO:0000448	paraganglioma
+MONDO:0000448	paragangliomas
+MONDO:0000448	paraganglion neoplasm
+MONDO:0000448	paraganglion tumor
+MONDO:0000448	paraganglionic neoplasm
+MONDO:0000448	paraganglionic tumor
+MONDO:0000448	tumor of paraganglion
+MONDO:0000448	tumor of the paraganglion
+MONDO:0000453	short qt syndrome
+MONDO:0000453	ventricular arrhythmia associated with short qt syndrome
+MONDO:0000465	atrioventricular block
+MONDO:0000465	atrioventricular block (disease)
+MONDO:0000465	av block
+MONDO:0000465	av nodal block
+MONDO:0000466	atrioventricular block first degree
+MONDO:0000466	atrioventricular block, first degree
+MONDO:0000466	av block first degree
+MONDO:0000466	first degree atrioventricular block
+MONDO:0000466	first degree av block
+MONDO:0000467	atrioventricular block second degree
+MONDO:0000467	atrioventricular block, second degree
+MONDO:0000467	av block second degree
+MONDO:0000467	second degree atrioventricular block
+MONDO:0000467	second degree av block
+MONDO:0000468	atrioventricular block complete
+MONDO:0000468	atrioventricular block, third degree
+MONDO:0000468	av block third degree
+MONDO:0000468	complete atrioventricular block
+MONDO:0000468	complete av block
+MONDO:0000468	complete heart block
+MONDO:0000468	non-congenital complete atrioventricular block
+MONDO:0000468	third degree atrioventricular block
+MONDO:0000468	third degree av block
+MONDO:0000469	disease of sinoatrial node
+MONDO:0000469	disease or disorder of sinoatrial node
+MONDO:0000469	disorder of sinoatrial node
+MONDO:0000469	sinoatrial node disease
+MONDO:0000469	sinoatrial node disease or disorder
+MONDO:0000473	arterial disease
+MONDO:0000473	arterial disorder
+MONDO:0000473	arteriopathy
+MONDO:0000473	artery disease
+MONDO:0000473	artery disease or disorder
+MONDO:0000473	disease of artery
+MONDO:0000473	disease or disorder of artery
+MONDO:0000473	disorder of artery
+MONDO:0000474	disease of pericardium
+MONDO:0000474	disease or disorder of pericardium
+MONDO:0000474	disorder of pericardium
+MONDO:0000474	pericardium disease
+MONDO:0000474	pericardium disease or disorder
+MONDO:0000605	hypersensitive
+MONDO:0000605	hypersensitivity
+MONDO:0000605	hypersensitivity reaction
+MONDO:0000705	c. diff colitis
+MONDO:0000705	c. diff infection
+MONDO:0000705	clostridioides difficile caused colitis (disease)
+MONDO:0000705	clostridioides difficile colitis (disease)
+MONDO:0000705	clostridium difficile infection
+MONDO:0000705	pseudomembranous colitis
+MONDO:0000745	circulatory arrest
+MONDO:0000755	extrauterine pregnancy
+MONDO:0000755	pregnancy, ectopic
+MONDO:0000775	allergy of exposure to drug
+MONDO:0000775	exposure to drug allergic disease
+MONDO:0000831	blood clot
+MONDO:0000831	blood clots
+MONDO:0000831	clot, blood
+MONDO:0000831	clots, blood
+MONDO:0000831	thromboses
+MONDO:0000831	thrombosis
+MONDO:0000831	thrombotic disorder
+MONDO:0000831	thrombus
+MONDO:0000922	pelvic inflammatory disease
+MONDO:0000960	diabetic angiopathy
+MONDO:0000960	diabetic vascular disorder
+MONDO:0000992	cardiac conduction disease
+MONDO:0000992	cardiac conduction disorder
+MONDO:0000992	conduction disease of heart
+MONDO:0000992	disease of cardiac conduction
+MONDO:0000992	disorder of cardiac conduction
+MONDO:0000995	familial periodic paralysis
+MONDO:0000995	hereditary periodic paralysis (disease)
+MONDO:0001081	acute cervicitis (disease)
+MONDO:0001081	cervicitis (disease), acute
+MONDO:0001085	tubulointerstitial nephritis
+MONDO:0001106	failure, renal
+MONDO:0001106	renal failure
+MONDO:0001106	renal failure syndrome
+MONDO:0001106	renal insufficiency
+MONDO:0001117	methemoglobinemias
+MONDO:0001133	accelerated essential hypertension
+MONDO:0001133	malignant essential hypertension
+MONDO:0001166	inflammation of kidney
+MONDO:0001166	kidney inflammation
+MONDO:0001208	acute respiratory failure
+MONDO:0001208	respiratory failure, acute
+MONDO:0001221	esophageal varices
+MONDO:0001221	esophageal varix
+MONDO:0001221	esophagus varicose disease
+MONDO:0001221	varicose disease of esophagus
+MONDO:0001242	disseminated intravascular coagulation in newborn
+MONDO:0001242	neonatal disseminated intravascular coagulation
+MONDO:0001243	coagulation (dic), disseminated intravascular
+MONDO:0001243	consumptive coagulopathy
+MONDO:0001243	defibrination syndrome
+MONDO:0001243	dic, disseminated intravascular coagulation
+MONDO:0001243	diffuse or disseminated intravascular coagulation
+MONDO:0001243	disseminated intravascular coagulation
+MONDO:0001243	disseminated intravascular coagulation (dic)
+MONDO:0001243	intravascular coagulation (dic), disseminated
+MONDO:0001244	deficiency of vitamin k
+MONDO:0001244	vitamin k deficiency
+MONDO:0001244	vitamin k deficiency coagulation disorder
+MONDO:0001256	arteriovenous angioma
+MONDO:0001256	arteriovenous hemangioma
+MONDO:0001256	arteriovenous hemangioma/malformation
+MONDO:0001256	racemose aneurysm (morphologic abnormality)
+MONDO:0001256	racemose hemangioma (morphologic abnormality)
+MONDO:0001261	av block second degree mobitz type ii
+MONDO:0001261	av block second degree möbitz type ii
+MONDO:0001261	mobitz (type) ii atrioventricular block
+MONDO:0001261	mobitz ii
+MONDO:0001261	mobitz type ii second degree av block
+MONDO:0001261	möbitz ii
+MONDO:0001261	möbitz type ii second degree av block
+MONDO:0001261	second degree atrioventricular block mobitz type ii
+MONDO:0001261	second degree atrioventricular block möbitz type ii
+MONDO:0001261	type 2 2nd degree av block
+MONDO:0001261	type 2 second degree av block
+MONDO:0001261	type ii second degree atrioventricular block
+MONDO:0001261	type ii second degree av block
+MONDO:0001297	pericardial tamponade
+MONDO:0001300	autonomic nervous system peripheral neuropathy
+MONDO:0001300	autonomic peripheral neuropathy
+MONDO:0001300	peripheral neuropathy of autonomic nervous system
+MONDO:0001302	hypertensive heart disease
+MONDO:0001341	immunoglobulin a deficiency
+MONDO:0001341	selective iga immunodeficiency
+MONDO:0001341	sigad
+MONDO:0001358	bronchial disorder
+MONDO:0001358	bronchospasm
+MONDO:0001358	bronchus disease
+MONDO:0001358	bronchus disease or disorder
+MONDO:0001358	disease of bronchus
+MONDO:0001358	disease or disorder of bronchus
+MONDO:0001358	disorder of bronchus
+MONDO:0001370	fluid, pericardial
+MONDO:0001370	pericardial effusion
+MONDO:0001370	pericardial effusion (disease)
+MONDO:0001370	pericardial fluid
+MONDO:0001416	cancer of female reproductive organ
+MONDO:0001416	female reproductive cancer
+MONDO:0001416	female reproductive organ cancer
+MONDO:0001416	gynecologic cancer
+MONDO:0001416	malignant female reproductive organ neoplasm
+MONDO:0001416	malignant female reproductive system neoplasm
+MONDO:0001416	malignant female reproductive system tumor
+MONDO:0001416	malignant gynecologic neoplasm
+MONDO:0001416	malignant gynecologic tumor
+MONDO:0001416	malignant neoplasm of female reproductive organ
+MONDO:0001416	malignant neoplasm of female reproductive system
+MONDO:0001416	malignant neoplasm of the female reproductive system
+MONDO:0001416	malignant tumor of female reproductive system
+MONDO:0001416	malignant tumor of the female reproductive system
+MONDO:0001446	hypertonicity of bladder
+MONDO:0001446	low bladder compliance
+MONDO:0001475	neutropenia
+MONDO:0001475	neutropenic disorder
+MONDO:0001517	diarrheal disease, infectious
+MONDO:0001517	dysenteric diarrhea
+MONDO:0001517	infectious diarrhea
+MONDO:0001517	infectious diarrheal disease
+MONDO:0001517	infectious diarrheal diseases
+MONDO:0001517	infective diarrhea
+MONDO:0001531	blood coagulation disorder
+MONDO:0001531	coagulation defect
+MONDO:0001531	coagulation disorder
+MONDO:0001531	coagulation disorder, blood
+MONDO:0001531	coagulation disorders, blood
+MONDO:0001531	coagulopathy
+MONDO:0001531	disorder, blood coagulation
+MONDO:0001531	disorders, blood coagulation
+MONDO:0001534	hyperemia eye
+MONDO:0001534	hyperemia of conjunctiva
+MONDO:0001549	hemolytic uremic syndrome
+MONDO:0001561	gastric outlet obstruction
+MONDO:0001561	pyloric stenosis
+MONDO:0001561	pyloric stenosis (disease)
+MONDO:0001562	congenital hiatus hernia
+MONDO:0001566	hypercalcemia
+MONDO:0001572	fibroid
+MONDO:0001572	fibroid neoplasm
+MONDO:0001572	fibroid tumor
+MONDO:0001572	leiomyoma, benign
+MONDO:0001572	leiomyomatous neoplasm (morphologic abnormality)
+MONDO:0001593	disease of rectum
+MONDO:0001593	disease or disorder of rectum
+MONDO:0001593	disorder of rectum
+MONDO:0001593	rectal disorder
+MONDO:0001593	rectum disease
+MONDO:0001593	rectum disease or disorder
+MONDO:0001609	granulocytopenia
+MONDO:0001639	deficiency anemias
+MONDO:0001639	unspecified deficiency anemia
+MONDO:0001673	diarrhea
+MONDO:0001673	diarrheal disease
+MONDO:0001673	diarrheal disorder
+MONDO:0001673	frequent stools
+MONDO:0001673	loose stools
+MONDO:0001676	epp (erythropoietic protoporphyria porphyria)
+MONDO:0001700	megaloblastic anemia
+MONDO:0001700	megaloblastic anemia (disease)
+MONDO:0001705	pure red cell aplasia
+MONDO:0001705	pure red cell aplasia, acquired
+MONDO:0001711	portal-systemic encephalopathy
+MONDO:0001744	angle closure glaucoma
+MONDO:0001744	closed angle glaucoma
+MONDO:0001744	closed-angle glaucoma
+MONDO:0001744	narrow angle glaucoma
+MONDO:0001744	narrow-angle glaucoma
+MONDO:0001751	obstruction of bile duct
+MONDO:0001754	eclampsia, postpartum
+MONDO:0001817	acute angle-closure glaucoma
+MONDO:0001817	angle-closure glaucoma, acute
+MONDO:0001860	folate deficiency anemia
+MONDO:0001860	folate-deficiency anemia
+MONDO:0001860	folate-deficient megaloblastic anemia
+MONDO:0001966	anatomical narrow angle glaucoma
+MONDO:0001966	angle-closure glaucoma, chronic
+MONDO:0001966	chronic angle-closure glaucoma
+MONDO:0002009	major depression
+MONDO:0002009	major depressive disorder
+MONDO:0002009	major depressive disorder and accelerated response to antidepressant drug treatment
+MONDO:0002009	major depressive disorder, response to citalopram therapy in
+MONDO:0002009	unipolar depression
+MONDO:0002009	unipolar depression, susceptibility to
+MONDO:0002041	fungi caused disease or disorder
+MONDO:0002041	fungi disease or disorder
+MONDO:0002041	fungi infection
+MONDO:0002041	fungi infectious disease
+MONDO:0002041	mycosis
+MONDO:0002046	alcohol abuse
+MONDO:0002048	immune thrombocytopenia
+MONDO:0002048	thrombocytopenia due to immune destruction
+MONDO:0002049	platelet count decreased
+MONDO:0002049	thrombocytopenic disorder
+MONDO:0002076	pneumothorax
+MONDO:0002076	pneumothorax (disease)
+MONDO:0002125	grand mal status
+MONDO:0002154	trichomonas infection
+MONDO:0002155	acute and chronic cholecystitis
+MONDO:0002155	gall bladder inflammation
+MONDO:0002155	inflammation of gall bladder
+MONDO:0002203	constipation
+MONDO:0002234	inflammation of vagina
+MONDO:0002234	vagina inflammation
+MONDO:0002234	vaginal inflammation
+MONDO:0002234	vaginitis
+MONDO:0002234	vaginitis (disease)
+MONDO:0002242	coagulation factor deficiency
+MONDO:0002242	coagulation factor deficiency syndrome
+MONDO:0002243	bleeding diathesis
+MONDO:0002243	bleeding disorder
+MONDO:0002243	bleeding predisposition
+MONDO:0002243	bleeding tendency
+MONDO:0002251	hepatitis
+MONDO:0002251	inflammation of liver
+MONDO:0002251	liver inflammation
+MONDO:0002258	inflammation of throat
+MONDO:0002258	sore throat
+MONDO:0002258	throat inflammation
+MONDO:0002269	inflammation of intestine
+MONDO:0002269	intestine inflammation
+MONDO:0002277	arterial sclerosis
+MONDO:0002277	arteriosclerosis
+MONDO:0002277	arteriosclerotic cardiovascular disease
+MONDO:0002277	vascular sclerosis
+MONDO:0002280	anemia
+MONDO:0002280	anemia (disease)
+MONDO:0002304	protein s deficiency
+MONDO:0002304	protein s deficiency disease
+MONDO:0002331	nephroses
+MONDO:0002356	disease of pancreas
+MONDO:0002356	disease or disorder of pancreas
+MONDO:0002356	disorder of pancreas
+MONDO:0002356	pancreas disease
+MONDO:0002356	pancreas disease or disorder
+MONDO:0002356	pancreatic disorder
+MONDO:0002406	inflammation of skin
+MONDO:0002406	inflammation of the skin
+MONDO:0002406	inflammation of zone of skin
+MONDO:0002406	inflammatory skin disease
+MONDO:0002406	skin inflammation
+MONDO:0002406	zone of skin inflammation
+MONDO:0002412	glycogen storage disease
+MONDO:0002412	glycogen storage disorder
+MONDO:0002412	glycogenoses
+MONDO:0002412	glycogenosis
+MONDO:0002412	inborn error of glycogen metabolic process
+MONDO:0002412	inborn glycogen metabolic process disorder
+MONDO:0002412	inborn glycogen storage disorder
+MONDO:0002412	rare inborn error of glycogen metabolic process
+MONDO:0002442	long qt syndrome
+MONDO:0002442	ventricular arrhythmia associated with long qt syndrome
+MONDO:0002447	carcinoma of endometrium
+MONDO:0002447	carcinoma of the endometrium
+MONDO:0002447	carcinoma, endometrial, malignant
+MONDO:0002447	endometrial carcinoma
+MONDO:0002447	endometrial carcinoma (disease)
+MONDO:0002447	endometrium carcinoma
+MONDO:0002476	suppression of urinary secretion
+MONDO:0002492	acute kidney failure
+MONDO:0002492	acute renal failure
+MONDO:0002492	kidney failure, acute
+MONDO:0002520	hepatic porphyria
+MONDO:0002520	liver porphyria
+MONDO:0002520	porphyria of liver
+MONDO:0002602	central nervous disease
+MONDO:0002602	central nervous system disease
+MONDO:0002602	central nervous system disease or disorder
+MONDO:0002602	central nervous system disorder
+MONDO:0002602	cns disorder
+MONDO:0002602	disease of central nervous system
+MONDO:0002602	disease of the central nervous system
+MONDO:0002602	disease or disorder of central nervous system
+MONDO:0002602	disorder of central nervous system
+MONDO:0002654	disease of uterus
+MONDO:0002654	disease or disorder of uterus
+MONDO:0002654	disorder of uterus
+MONDO:0002654	uterine disease
+MONDO:0002654	uterine disorder
+MONDO:0002654	uterus disease
+MONDO:0002654	uterus disease or disorder
+MONDO:0002691	cancer of liver
+MONDO:0002691	hepatic cancer
+MONDO:0002691	liver cancer
+MONDO:0002691	malignant liver neoplasm
+MONDO:0002691	malignant neoplasm of liver
+MONDO:0002691	malignant neoplasm of liver, not specified as primary or secondary
+MONDO:0002691	malignant neoplasm of liver, primary
+MONDO:0002691	primary liver cancer
+MONDO:0002691	primary malignant liver neoplasm
+MONDO:0002691	primary malignant neoplasm of liver
+MONDO:0002715	cancer of the uterus
+MONDO:0002715	cancer of uterus
+MONDO:0002715	malignant neoplasm of the uterus
+MONDO:0002715	malignant neoplasm of uterus
+MONDO:0002715	malignant tumor of the uterus
+MONDO:0002715	malignant tumor of uterus
+MONDO:0002715	malignant uterine neoplasm
+MONDO:0002715	malignant uterine tumor
+MONDO:0002715	malignant uterus neoplasm
+MONDO:0002715	uterine cancer
+MONDO:0002715	uterus cancer
+MONDO:0002771	pulmonary interstitial fibrosis
+MONDO:0002800	phlebitis and thrombophlebitis of superficial vessels of lower extremities
+MONDO:0002869	cardial valve disease
+MONDO:0002869	cardial valve disease or disorder
+MONDO:0002869	disease of cardial valve
+MONDO:0002869	disease or disorder of cardial valve
+MONDO:0002869	disorder of cardial valve
+MONDO:0002869	disorder of heart valve
+MONDO:0002869	heart valve disorder
+MONDO:0002869	valvular heart disorder
+MONDO:0002967	dermatophytosis of scalp and beard
+MONDO:0002967	scalp dermatophytosis
+MONDO:0002967	scalp ringworm
+MONDO:0002974	cancer of uterine cervix
+MONDO:0002974	cervical cancer, somatic
+MONDO:0002974	malignant cervical neoplasm
+MONDO:0002974	malignant cervical tumor
+MONDO:0002974	malignant cervix neoplasm
+MONDO:0002974	malignant cervix tumor
+MONDO:0002974	malignant cervix uteri neoplasm
+MONDO:0002974	malignant cervix uteri tumor
+MONDO:0002974	malignant neoplasm of cervix
+MONDO:0002974	malignant neoplasm of cervix uteri
+MONDO:0002974	malignant neoplasm of the cervix
+MONDO:0002974	malignant neoplasm of the cervix uteri
+MONDO:0002974	malignant neoplasm of the uterine cervix
+MONDO:0002974	malignant neoplasm of uterine cervix
+MONDO:0002974	malignant tumor of cervix
+MONDO:0002974	malignant tumor of cervix uteri
+MONDO:0002974	malignant tumor of the cervix
+MONDO:0002974	malignant tumor of the cervix uteri
+MONDO:0002974	malignant tumor of the uterine cervix
+MONDO:0002974	malignant tumor of uterine cervix
+MONDO:0002974	malignant uterine cervix neoplasm
+MONDO:0002974	malignant uterine cervix tumor
+MONDO:0002974	uterine cervix cancer
+MONDO:0003014	inflammation of nasal cavity mucosa
+MONDO:0003014	nasal cavity mucosa inflammation
+MONDO:0003019	hypokalemia
+MONDO:0003159	disorder, vascular hemostatic
+MONDO:0003159	disorders, vascular hemostatic
+MONDO:0003159	hemostatic disorder
+MONDO:0003159	hemostatic disorder, vascular
+MONDO:0003159	hemostatic disorders, vascular
+MONDO:0003159	vascular hemostatic disorder
+MONDO:0003159	vascular hemostatic disorders
+MONDO:0003240	disease of thyroid gland
+MONDO:0003240	disease or disorder of thyroid gland
+MONDO:0003240	disorder of thyroid gland
+MONDO:0003240	thyroid disease
+MONDO:0003240	thyroid gland disease
+MONDO:0003240	thyroid gland disease or disorder
+MONDO:0003240	thyroid gland diseases
+MONDO:0003240	thyroid gland disorder
+MONDO:0003240	thyroid gland disorders
+MONDO:0003282	ovarian cyst
+MONDO:0003282	ovarian cyst (disease)
+MONDO:0003330	obstructive uropathy
+MONDO:0003330	urinary obstruction
+MONDO:0003381	disease of pituitary gland
+MONDO:0003381	disease or disorder of pituitary gland
+MONDO:0003381	disorder of pituitary gland
+MONDO:0003381	pituitary gland disease
+MONDO:0003381	pituitary gland disease or disorder
+MONDO:0003381	pituitary gland disorder
+MONDO:0003558	adenosquamous carcinoma of prostate
+MONDO:0003558	adenosquamous carcinoma of the prostate
+MONDO:0003558	prostate adenosquamous carcinoma
+MONDO:0003558	prostate gland adenosquamous carcinoma
+MONDO:0003632	endocervix inflammation
+MONDO:0003632	inflammation of endocervix
+MONDO:0003664	anemia hemolytic
+MONDO:0003664	anemia, hemolytic
+MONDO:0003664	hemolytic anemia
+MONDO:0003749	disease of esophagus
+MONDO:0003749	disease or disorder of esophagus
+MONDO:0003749	disorder of esophagus
+MONDO:0003749	esophageal disorder
+MONDO:0003749	esophagus disease
+MONDO:0003749	esophagus disease or disorder
+MONDO:0003785	leukocytopenia
+MONDO:0003785	white blood cell decreased
+MONDO:0003864	chronic lymphocytic leukemia/small lymphocytic lymphoma
+MONDO:0003864	chronic lymphocytic leukemia/small lymphocytic lymphoma (morphologic abnormality)
+MONDO:0004235	digestive tract diverticulum inflammation
+MONDO:0004235	inflammation of digestive tract diverticulum
+MONDO:0004247	peptic ulcer
+MONDO:0004335	digestive disease
+MONDO:0004335	digestive system disease
+MONDO:0004335	digestive system disease or disorder
+MONDO:0004335	digestive system disorder
+MONDO:0004335	disease of digestive system
+MONDO:0004335	disease or disorder of digestive system
+MONDO:0004335	disorder of digestive system
+MONDO:0004335	gastroenterological system disease
+MONDO:0004335	gastroenterological system disorder
+MONDO:0004335	gastrointestinal disorder
+MONDO:0004335	gastrointestinal system disease
+MONDO:0004335	gastrointestinal system disorder
+MONDO:0004335	stomach or intestinal disorder
+MONDO:0004375	chronic kidney disease, stage 5
+MONDO:0004375	disease (esrd), end stage renal
+MONDO:0004375	end stage kidney disease
+MONDO:0004375	end stage kidney failure
+MONDO:0004375	end stage renal disease
+MONDO:0004375	end stage renal disease (esrd)
+MONDO:0004375	esrd, end stage renal disease
+MONDO:0004375	renal disease (esrd), end stage
+MONDO:0004375	renal disease, end stage
+MONDO:0004425	overactive thyroid
+MONDO:0004565	bowel obstruction
+MONDO:0004568	paralytic ileus
+MONDO:0004568	paralytic ileus (disease)
+MONDO:0004596	cor pulmonale
+MONDO:0004596	pulmonary heart disease
+MONDO:0004609	simplexvirus caused disease or disorder
+MONDO:0004609	simplexvirus disease or disorder
+MONDO:0004609	simplexvirus infectious disease
+MONDO:0004613	acute intestinal ischemia
+MONDO:0004670	lupus
+MONDO:0004670	lupus erythematosus
+MONDO:0004687	severe nonproliferative diabetic retinopathy
+MONDO:0004691	autosomal dominant polycystic kidney disease
+MONDO:0004691	polycystic kidney disease, autosomal dominant
+MONDO:0004712	eczema herpeticum (disorder) [ambiguous]
+MONDO:0004712	herpes simplex dermatitis
+MONDO:0004712	simplexvirus caused dermatitis
+MONDO:0004712	simplexvirus dermatitis
+MONDO:0004729	dyskinesia of esophagus
+MONDO:0004729	esophageal motility disorder
+MONDO:0004729	oesophageal dysmotility
+MONDO:0004729	oesophageal motor disorder
+MONDO:0004736	inborn cellular amino acid metabolic process disorder
+MONDO:0004736	inborn error of amino acid metabolism
+MONDO:0004736	inborn error of cellular amino acid metabolic process
+MONDO:0004736	inherited amino acid metabolic disorder
+MONDO:0004736	rare inborn error of cellular amino acid metabolic process
+MONDO:0004739	disorder of urea cycle metabolism
+MONDO:0004739	inborn disorder of urea cycle metabolism and ammonia detoxification
+MONDO:0004739	inborn urea cycle disorder
+MONDO:0004739	urea cycle disorders
+MONDO:0004739	urea cycle metabolism disorder
+MONDO:0004781	acute myocardial infarction (disease)
+MONDO:0004781	myocardial infarction (disease), acute
+MONDO:0004789	biliary tract infection
+MONDO:0004789	biliary tree inflammation
+MONDO:0004789	cholangitis
+MONDO:0004789	inflammation of biliary tree
+MONDO:0004849	emphysema
+MONDO:0004849	emphysema, pulmonary
+MONDO:0004868	biliary tree disease
+MONDO:0004868	biliary tree disease or disorder
+MONDO:0004868	disease of biliary tree
+MONDO:0004868	disease or disorder of biliary tree
+MONDO:0004868	disorder of biliary tree
+MONDO:0004926	dacryoadenitides
+MONDO:0004926	dacryocystitides
+MONDO:0004926	inflammation of lacrimal sac
+MONDO:0004926	lacrimal sac inflammation
+MONDO:0004937	hypervitaminosis type d
+MONDO:0004946	blood glucose, low
+MONDO:0004946	glucose, low blood
+MONDO:0004946	low blood glucose
+MONDO:0004948	b cell chronic lymphocytic leukemia
+MONDO:0004948	b cell cll
+MONDO:0004948	b cell lymphocytic leukemia
+MONDO:0004948	b-cell chronic lymphocytic leukemia
+MONDO:0004948	b-cell chronic lymphogenous leukemia
+MONDO:0004948	b-cell chronic lymphoid leukemia
+MONDO:0004948	b-cell cll
+MONDO:0004948	b-cell lymphocytic leukemia
+MONDO:0004948	chronic b-cell lymphocytic leukemia
+MONDO:0004948	chronic lymphatic leukemia
+MONDO:0004948	chronic lymphocytic leukemia
+MONDO:0004948	chronic lymphocytic leukemia (cll)
+MONDO:0004948	chronic lymphogenous leukemia
+MONDO:0004948	hematopoeitic - chronic lymphocytic leukemia (cll)
+MONDO:0004948	lymphoplasmacytic leukemia
+MONDO:0004951	aids, delayed/rapid progression to
+MONDO:0004951	aids, rapid progression to
+MONDO:0004951	aids, resistance to
+MONDO:0004951	aids, slow progression to
+MONDO:0004951	hiv infection, resistance to
+MONDO:0004951	hiv type 1, susceptibility to
+MONDO:0004951	hiv-1 disease, delayed progression of
+MONDO:0004951	hiv-1 disease, rapid progression of
+MONDO:0004951	hiv-1 viremia, susceptibility to
+MONDO:0004951	hiv/aids, susceptibility to
+MONDO:0004951	hiv1 infection, resistance to
+MONDO:0004951	hiv1, resistance to
+MONDO:0004951	rapid progression to aids from hiv1 infection
+MONDO:0004980	allergic form of dermatitis
+MONDO:0004980	atopic dermatitis
+MONDO:0004980	atopic eczema
+MONDO:0004980	dermatitis, atopic
+MONDO:0004980	eczema
+MONDO:0004980	eczema, atopic
+MONDO:0004980	eczematous dermatitis
+MONDO:0004981	afib
+MONDO:0004981	atrial fibrillation
+MONDO:0004981	atrial fibrillation (disease)
+MONDO:0004982	inflammation of pancreas
+MONDO:0004982	pancreas inflammation
+MONDO:0004989	breast carcinoma
+MONDO:0004989	carcinoma of breast
+MONDO:0004989	carcinoma of the breast
+MONDO:0004989	mammary carcinoma
+MONDO:0004992	cancer
+MONDO:0004992	cell type cancer
+MONDO:0004992	malignancy
+MONDO:0004992	malignant growth
+MONDO:0004992	malignant neoplasm
+MONDO:0004992	malignant neoplasm (disease)
+MONDO:0004992	malignant neoplastic disease
+MONDO:0004992	malignant tumor
+MONDO:0004992	neoplasm (disease), malignant
+MONDO:0004992	neoplasm, malignant
+MONDO:0004994	cardiomyopathies
+MONDO:0004994	cardiomyopathy
+MONDO:0004995	cardiovascular disease
+MONDO:0004995	cardiovascular disease (cvd)
+MONDO:0004995	cardiovascular disorder
+MONDO:0004995	cardiovascular system disease
+MONDO:0004995	cardiovascular system disease or disorder
+MONDO:0004995	disease of cardiovascular system
+MONDO:0004995	disease or disorder of cardiovascular system
+MONDO:0004995	disorder of cardiovascular system
+MONDO:0005002	chronic obstructive airways disease
+MONDO:0005002	chronic obstructive lung disease
+MONDO:0005002	chronic obstructive pulmonary disease (copd)
+MONDO:0005002	chronic obstructive pulmonary disease, (copd)
+MONDO:0005002	cold (chronic obstructive lung disease)
+MONDO:0005002	copd, chronic obstructive pulmonary disease
+MONDO:0005002	disease (copd), chronic obstructive
+MONDO:0005002	obstructive lung disease, chronic
+MONDO:0005002	obstructive pulmonary disease (copd), chronic
+MONDO:0005002	pulmonary disease (copd), chronic obstructive
+MONDO:0005009	cardiac failure, congestive
+MONDO:0005009	congestive heart disease
+MONDO:0005009	failure, congestive heart
+MONDO:0005009	heart failure, congestive
+MONDO:0005010	chd (coronary heart disease)
+MONDO:0005010	coronary artery disease
+MONDO:0005010	coronary artery disease or disorder
+MONDO:0005010	coronary disease
+MONDO:0005010	coronary heart disease
+MONDO:0005010	disease of coronary artery
+MONDO:0005010	disease or disorder of coronary artery
+MONDO:0005010	disorder of coronary artery
+MONDO:0005011	crohn disease
+MONDO:0005011	crohn's disease
+MONDO:0005011	regional enteritis
+MONDO:0005015	diabetes
+MONDO:0005015	diabetes mellitus
+MONDO:0005015	diabetes mellitus (disease)
+MONDO:0005016	diabetic nephropathy
+MONDO:0005027	epilepsy
+MONDO:0005027	seizure disorder
+MONDO:0005041	glaucoma
+MONDO:0005041	glaucoma (disease)
+MONDO:0005044	blood pressure, high
+MONDO:0005044	blood pressure, increased
+MONDO:0005044	high blood pressure
+MONDO:0005044	hypertensive disease
+MONDO:0005044	increased blood pressure
+MONDO:0005044	pressure, high blood
+MONDO:0005044	vascular hypertensive disorder
+MONDO:0005055	kaposi sarcoma
+MONDO:0005055	kaposi's sarcoma
+MONDO:0005055	kaposi's sarcoma (disease)
+MONDO:0005059	blood (leukemia)
+MONDO:0005059	leukemia
+MONDO:0005059	leukemia (disease)
+MONDO:0005059	leukemia, disease
+MONDO:0005059	leukemia, malignant
+MONDO:0005059	leukemias
+MONDO:0005059	leukemias, general
+MONDO:0005062	lymphoma
+MONDO:0005062	lymphoma (hodgkin and non-hodgkin)
+MONDO:0005062	lymphoma (hodgkin's and non-hodgkin's)
+MONDO:0005062	lymphoma, malignant
+MONDO:0005062	lymphomatous
+MONDO:0005062	malignant lymphoma
+MONDO:0005068	heart attack
+MONDO:0005068	infarction (mi), myocardial
+MONDO:0005068	mi, myocardial infarction
+MONDO:0005068	myocardial infarct
+MONDO:0005068	myocardial infarction
+MONDO:0005068	myocardial infarction (disease)
+MONDO:0005068	myocardial infarction, (mi)
+MONDO:0005070	disease of cellular proliferation
+MONDO:0005070	neoplasia
+MONDO:0005070	neoplasm
+MONDO:0005070	neoplasm (disease)
+MONDO:0005070	neoplastic disease
+MONDO:0005070	neoplastic growth
+MONDO:0005070	tumor
+MONDO:0005070	tumor disease
+MONDO:0005071	disease of nervous system
+MONDO:0005071	disease or disorder of nervous system
+MONDO:0005071	disorder of nervous system
+MONDO:0005071	nervous system disease
+MONDO:0005071	nervous system disease or disorder
+MONDO:0005071	nervous system disorder
+MONDO:0005071	neurologic disease
+MONDO:0005071	neurologic disorder
+MONDO:0005071	neurological disease
+MONDO:0005071	neurological disorder
+MONDO:0005081	pre-eclampsia
+MONDO:0005081	pre-eclamptic toxemia
+MONDO:0005081	preeclampsia
+MONDO:0005081	preeclampsia/eclampsia
+MONDO:0005081	proteinuric hypertension of pregnancy
+MONDO:0005084	disorder of mental process
+MONDO:0005084	mental or behavioral disorder
+MONDO:0005084	mental process disease
+MONDO:0005087	disease of respiratory system
+MONDO:0005087	disease or disorder of respiratory system
+MONDO:0005087	disorder of respiratory system
+MONDO:0005087	respiratory disease
+MONDO:0005087	respiratory disorder
+MONDO:0005087	respiratory system disease
+MONDO:0005087	respiratory system disease or disorder
+MONDO:0005087	respiratory system disorder
+MONDO:0005090	schizophrenia
+MONDO:0005090	schizophrenia (disease)
+MONDO:0005091	acute respiratory coronavirus infection
+MONDO:0005091	sars coronavirus caused disease or disorder
+MONDO:0005091	sars coronavirus disease or disorder
+MONDO:0005091	sars coronavirus infectious disease
+MONDO:0005096	carcinoma, squamous cell, malignant
+MONDO:0005096	epidermoid carcinoma
+MONDO:0005096	epidermoid cell cancer
+MONDO:0005096	malignant epidermoid cell neoplasm
+MONDO:0005096	malignant epidermoid cell tumor
+MONDO:0005096	malignant squamous cell neoplasm
+MONDO:0005096	malignant squamous cell tumor
+MONDO:0005096	squamous carcinoma
+MONDO:0005096	squamous cell cancer
+MONDO:0005096	squamous cell carcinoma
+MONDO:0005096	squamous cell carcinoma (morphologic abnormality)
+MONDO:0005096	squamous cell carcinoma nos (morphologic abnormality)
+MONDO:0005096	squamous cell epithelioma
+MONDO:0005097	epidermoid cell carcinoma of lung
+MONDO:0005097	epidermoid cell carcinoma of the lung
+MONDO:0005097	epidermoid cell lung carcinoma
+MONDO:0005097	lung squamous cell carcinoma
+MONDO:0005097	squamous cell carcinoma of lung
+MONDO:0005097	squamous cell carcinoma of the lung
+MONDO:0005097	squamous cell lung cancer
+MONDO:0005097	squamous cell lung carcinoma
+MONDO:0005098	cerebrovascular accident
+MONDO:0005098	cerebrovascular accident, (cva)
+MONDO:0005098	cva, cerebrovascular accident
+MONDO:0005098	stroke
+MONDO:0005098	stroke syndrome
+MONDO:0005098	syndrome, stroke
+MONDO:0005098	undetermined stroke
+MONDO:0005099	subarachnoid hemorrhage
+MONDO:0005099	subarachnoid hemorrhage (disease)
+MONDO:0005101	colitis ulcerative
+MONDO:0005101	ulcerative colitis
+MONDO:0005101	ulcerative colitis (disease)
+MONDO:0005105	malignant melanoma
+MONDO:0005105	melanoma
+MONDO:0005105	melanoma (disease)
+MONDO:0005105	melanoma, malignant
+MONDO:0005108	infection, viral
+MONDO:0005108	viral disease
+MONDO:0005108	viral disorder
+MONDO:0005108	viral infection
+MONDO:0005108	viruses caused disease or disorder
+MONDO:0005108	viruses disease or disorder
+MONDO:0005108	viruses infection
+MONDO:0005108	viruses infectious disease
+MONDO:0005109	hiv infection
+MONDO:0005109	human immunodeficiency virus caused disease or disorder
+MONDO:0005109	human immunodeficiency virus disease or disorder
+MONDO:0005109	human immunodeficiency virus infectious disease
+MONDO:0005113	bacteria caused disease or disorder
+MONDO:0005113	bacteria disease or disorder
+MONDO:0005113	bacteria infectious disease
+MONDO:0005113	bacterial disease
+MONDO:0005113	bacterial disorder
+MONDO:0005113	bacterial infection
+MONDO:0005113	bacterial infectious disease
+MONDO:0005113	infection, bacterial
+MONDO:0005114	pneumococcal infection
+MONDO:0005114	streptococcus pneumoniae caused disease or disorder
+MONDO:0005114	streptococcus pneumoniae disease or disorder
+MONDO:0005114	streptococcus pneumoniae infectious disease
+MONDO:0005131	carcinoma of cervix
+MONDO:0005131	carcinoma of cervix uteri
+MONDO:0005131	carcinoma of the cervix
+MONDO:0005131	carcinoma of the cervix uteri
+MONDO:0005131	carcinoma of the uterine cervix
+MONDO:0005131	carcinoma of uterine cervix
+MONDO:0005131	cervical carcinoma
+MONDO:0005131	cervix carcinoma
+MONDO:0005131	cervix uteri carcinoma
+MONDO:0005131	uterine cervix carcinoma
+MONDO:0005147	diabetes mellitis type 1
+MONDO:0005147	diabetes mellitis type i
+MONDO:0005147	iddm
+MONDO:0005147	immune mediated diabetes
+MONDO:0005147	insulin dependent diabetes
+MONDO:0005147	juvenile diabetes
+MONDO:0005147	type 1 diabetes
+MONDO:0005147	type i diabetes
+MONDO:0005147	type i diabetes mellitus
+MONDO:0005148	adult onset diabetes
+MONDO:0005148	adult-onset diabetes
+MONDO:0005148	diabetes mellitis type 2
+MONDO:0005148	diabetes mellitis type ii
+MONDO:0005148	diabetes mellitus, noninsulin-dependent
+MONDO:0005148	diabetes mellitus, noninsulin-dependent, association with
+MONDO:0005148	diabetes mellitus, noninsulin-dependent, late onset
+MONDO:0005148	diabetes mellitus, type 2
+MONDO:0005148	diabetes mellitus, type ii
+MONDO:0005148	diabetes, type 2
+MONDO:0005148	insulin resistance, severe, digenic
+MONDO:0005148	niddm
+MONDO:0005148	non-insulin dependent diabetes
+MONDO:0005148	non-insulin dependent diabetes mellitus
+MONDO:0005148	noninsulin dependent diabetes
+MONDO:0005148	noninsulin-dependent diabetes mellitus
+MONDO:0005148	t2dm - type 2 diabetes mellitus
+MONDO:0005148	type 2 diabetes
+MONDO:0005148	type 2 diabetes mellitus
+MONDO:0005148	type 2 diabetes mellitus non-insulin dependent
+MONDO:0005148	type ii diabetes
+MONDO:0005148	type ii diabetes mellitus
+MONDO:0005154	disease of liver
+MONDO:0005154	disease or disorder of liver
+MONDO:0005154	disorder of liver
+MONDO:0005154	hepatic disease
+MONDO:0005154	hepatic disorder
+MONDO:0005154	liver and intrahepatic bile duct disorder
+MONDO:0005154	liver disease
+MONDO:0005154	liver disease or disorder
+MONDO:0005154	liver disorder
+MONDO:0005155	cirrhosis
+MONDO:0005159	carcinoma of prostate
+MONDO:0005159	carcinoma of prostate gland
+MONDO:0005159	carcinoma of the prostate
+MONDO:0005159	prostate carcinoma
+MONDO:0005159	prostate gland carcinoma
+MONDO:0005160	abdominal aortic aneurysm, ruptured
+MONDO:0005160	aortic aneurysm
+MONDO:0005160	aortic aneurysm (disease)
+MONDO:0005160	aortic aneurysm of unspecified site, ruptured
+MONDO:0005160	ruptured abdominal aortic aneurysm
+MONDO:0005160	ruptured thoracic aneurysm
+MONDO:0005160	ruptured thoracic aortic aneurysm
+MONDO:0005160	ruptured thoracoabdominal aortic aneurysm
+MONDO:0005160	thoracic aortic aneurysm which has ruptured
+MONDO:0005160	thoracic aortic aneurysm, ruptured
+MONDO:0005160	thoracoabdominal aortic aneurysm, ruptured
+MONDO:0005180	paralysis agitans
+MONDO:0005180	parkinson disease
+MONDO:0005180	parkinson's disease
+MONDO:0005201	restrictive cardiomyopathy
+MONDO:0005227	abscess (disease)
+MONDO:0005230	cellulitis
+MONDO:0005230	cellulitis (disease)
+MONDO:0005231	hepatitis c infection
+MONDO:0005231	hepatitis c virus caused hepatitis
+MONDO:0005231	hepatitis c virus hepatitis
+MONDO:0005231	hepatitis type c
+MONDO:0005231	non-a, non-b hepatitis
+MONDO:0005240	disease of kidney
+MONDO:0005240	disease or disorder of kidney
+MONDO:0005240	disorder of kidney
+MONDO:0005240	kidney disease
+MONDO:0005240	kidney disease or disorder
+MONDO:0005240	kidney disorder
+MONDO:0005240	renal disease
+MONDO:0005240	renal disorder
+MONDO:0005252	cardiac failure
+MONDO:0005252	cardiac insufficiency
+MONDO:0005252	failure, heart
+MONDO:0005252	heart failure
+MONDO:0005252	insufficiency, cardiac
+MONDO:0005264	attack, transient ischemic
+MONDO:0005264	ischemic attack, transient
+MONDO:0005264	mini stroke
+MONDO:0005264	tia - transient ischemic attack
+MONDO:0005264	transient cerebral ischemia (disorder) [ambiguous]
+MONDO:0005264	transient ischemic attack
+MONDO:0005264	transient ischemic attack (disease)
+MONDO:0005264	transient ischemic attacks
+MONDO:0005265	autoimmune bowel disorder
+MONDO:0005265	inflammatory bowel disease
+MONDO:0005267	cardiac disease
+MONDO:0005267	disease of heart
+MONDO:0005267	disease or disorder of heart
+MONDO:0005267	disorder of heart
+MONDO:0005267	disorder of heart/pericardium
+MONDO:0005267	heart disease
+MONDO:0005267	heart disease or disorder
+MONDO:0005267	heart disorder
+MONDO:0005267	heart trouble
+MONDO:0005267	heart/pericardial disease
+MONDO:0005267	heart/pericardial disease or disorder
+MONDO:0005267	heart/pericardial disorder
+MONDO:0005267	heart/pericardial trouble
+MONDO:0005271	allergic disease or disorder
+MONDO:0005271	allergic form of disease or disorder
+MONDO:0005271	allergic form of immune system disease
+MONDO:0005271	allergic reaction
+MONDO:0005271	allergic response
+MONDO:0005271	allergy
+MONDO:0005271	disorder of type i hypersensitivity
+MONDO:0005271	type i hypersensitivity disease
+MONDO:0005275	disease of lung
+MONDO:0005275	disease or disorder of lung
+MONDO:0005275	disorder of lung
+MONDO:0005275	lung disease
+MONDO:0005275	lung disease or disorder
+MONDO:0005275	lung disorder
+MONDO:0005275	lung disorders
+MONDO:0005275	pulmonary disease
+MONDO:0005275	pulmonary diseases
+MONDO:0005275	pulmonary disorder
+MONDO:0005275	pulmonary disorders
+MONDO:0005277	migraine
+MONDO:0005277	migraine headache
+MONDO:0005279	embolism, pulmonary
+MONDO:0005279	pulmonary embolism
+MONDO:0005279	pulmonary embolism (disease)
+MONDO:0005279	pulmonary embolus
+MONDO:0005281	disease of gall bladder
+MONDO:0005281	disease or disorder of gall bladder
+MONDO:0005281	disorder of gall bladder
+MONDO:0005281	gall bladder disease
+MONDO:0005281	gall bladder disease or disorder
+MONDO:0005281	gall bladder disorder
+MONDO:0005281	gallbladder disorder
+MONDO:0005292	colitis
+MONDO:0005292	colitis (disease)
+MONDO:0005292	colon inflammation
+MONDO:0005292	inflammation of colon
+MONDO:0005294	disease, peripheral vascular
+MONDO:0005294	peripheral vascular disorder
+MONDO:0005294	vascular disease, peripheral
+MONDO:0005296	sleep apnea
+MONDO:0005296	sleep apnea syndrome
+MONDO:0005296	sleep apneas
+MONDO:0005296	sleep disordered breathing
+MONDO:0005296	sleep-disordered breathing
+MONDO:0005298	bone mineral density quantitative trait locus
+MONDO:0005298	osteoporosis, involutional
+MONDO:0005298	osteoporosis, postmenopausal
+MONDO:0005300	chronic kidney disease
+MONDO:0005300	chronic renal disease
+MONDO:0005300	ckd - chronic kidney disease
+MONDO:0005300	kidney disease, chronic
+MONDO:0005310	atrial flutter
+MONDO:0005310	atrial flutter (disease)
+MONDO:0005311	atherosclerosis of artery
+MONDO:0005313	necrotizing enterocolitis
+MONDO:0005321	corneal dystrophy, fuchs endothelial
+MONDO:0005321	endoepithelial corneal dystrophy
+MONDO:0005321	fuchs endothelial dystrophy
+MONDO:0005321	late hereditary endothelial dystrophy
+MONDO:0005338	open angle glaucoma
+MONDO:0005344	hepatitis b
+MONDO:0005344	hepatitis b infection
+MONDO:0005344	hepatitis b virus caused hepatitis
+MONDO:0005344	hepatitis b virus hepatitis
+MONDO:0005344	hepatitis type b
+MONDO:0005344	viral hepatitis b
+MONDO:0005347	hypertriglyceridemia
+MONDO:0005347	hypertriglyceridemia (disease)
+MONDO:0005359	drug induced hepatotoxicity
+MONDO:0005359	drug-induced disorder of liver
+MONDO:0005365	hearing loss
+MONDO:0005365	hypoacuses
+MONDO:0005365	hypoacusis
+MONDO:0005365	loss of hearing
+MONDO:0005365	loss, hearing
+MONDO:0005366	chronic hepatitis b
+MONDO:0005366	hepatitis b infection, chronic
+MONDO:0005366	hepatitis b, chronic
+MONDO:0005373	neisseria meningitidis infection
+MONDO:0005377	nephrotic syndrome
+MONDO:0005377	nephrotic syndromes
+MONDO:0005377	syndrome, nephrotic
+MONDO:0005377	syndromes, nephrotic
+MONDO:0005385	disease of vasculature
+MONDO:0005385	disease or disorder of vasculature
+MONDO:0005385	disorder of vasculature
+MONDO:0005385	vascular disorder
+MONDO:0005385	vasculature disease
+MONDO:0005385	vasculature disease or disorder
+MONDO:0005386	peripheral arterial disorder
+MONDO:0005387	primary ovarian failure
+MONDO:0005388	chronic non-suppurative destructive cholangitis
+MONDO:0005388	chronic nonsuppurative destructive cholangitis
+MONDO:0005388	hanot syndrome
+MONDO:0005388	primary bilary cirrhosis (pbc)
+MONDO:0005388	primary biliary cirrhosis
+MONDO:0005393	gout
+MONDO:0005393	gouty arthropathy
+MONDO:0005399	venous thromboembolism
+MONDO:0005412	duodenal ulcer (disease)
+MONDO:0005449	conducting system of heart disease
+MONDO:0005449	conducting system of heart disease or disorder
+MONDO:0005449	disease of conducting system of heart
+MONDO:0005449	disease or disorder of conducting system of heart
+MONDO:0005449	disorder of conducting system of heart
+MONDO:0005452	bulimia
+MONDO:0005452	hyperorexia nervosa
+MONDO:0005453	congenital anomaly of heart
+MONDO:0005453	congenital heart defect
+MONDO:0005453	congenital heart defects
+MONDO:0005468	hypotension
+MONDO:0005468	hypotension (disease)
+MONDO:0005485	psychosis
+MONDO:0005492	hives
+MONDO:0005492	urticaria
+MONDO:0005492	urticaria (disease)
+MONDO:0005495	adrenal gland disease
+MONDO:0005495	adrenal gland disease or disorder
+MONDO:0005495	adrenal gland diseases
+MONDO:0005495	adrenal gland disorder
+MONDO:0005495	adrenal gland disorders
+MONDO:0005495	disease of adrenal gland
+MONDO:0005495	disease or disorder of adrenal gland
+MONDO:0005495	disorder of adrenal gland
+MONDO:0005526	clostridium tetani caused infectious disease of the nervous system
+MONDO:0005526	clostridium tetani infectious disease of the nervous system
+MONDO:0005538	anus inflammation
+MONDO:0005538	inflammation of anus
+MONDO:0005538	rectitis
+MONDO:0005560	brain disease
+MONDO:0005560	brain disease or disorder
+MONDO:0005560	disease of brain
+MONDO:0005560	disease or disorder of brain
+MONDO:0005560	disorder of brain
+MONDO:0005570	blood disease
+MONDO:0005570	blood disorder
+MONDO:0005570	disease of hematopoietic system
+MONDO:0005570	disease of the blood and blood-forming organs
+MONDO:0005570	disease or disorder of hematopoietic system
+MONDO:0005570	disorder of hematopoietic system
+MONDO:0005570	hematologic and lymphocytic disorder
+MONDO:0005570	hematologic disorder
+MONDO:0005570	hematological disease
+MONDO:0005570	hematological disorder
+MONDO:0005570	hematological system disease
+MONDO:0005570	hematopoietic disease
+MONDO:0005570	hematopoietic system disease
+MONDO:0005570	hematopoietic system disease or disorder
+MONDO:0005570	rare hematologic disease
+MONDO:0005608	varicella zoster infection
+MONDO:0005608	varicella-zoster virus infection
+MONDO:0005647	anogenital human papilloma virus infection
+MONDO:0005647	anogenital human papillomavirus infection
+MONDO:0005670	blackwater fever
+MONDO:0005670	malarial hemoglobinuria
+MONDO:0005700	chicken pox
+MONDO:0005700	chicken pox infection
+MONDO:0005700	chickenpox
+MONDO:0005700	varicella
+MONDO:0005709	acute nasopharyngitis
+MONDO:0005709	acute nasopharyngitis [common cold]
+MONDO:0005709	acute rhinitis
+MONDO:0005770	herpes genitalia
+MONDO:0005770	herpes genitalis
+MONDO:0005775	g-6-pd variant enzyme deficiency anemia
+MONDO:0005775	g6pd deficiency
+MONDO:0005775	glucose-6-phosphate dehydrogenase deficiency
+MONDO:0005775	glucosephosphate dehydrogenase deficiency
+MONDO:0005775	inborn error of glucose-6-phosphate dehydrogenase activity
+MONDO:0005775	inborn glucose-6-phosphate dehydrogenase activity disorder
+MONDO:0005775	rare inborn error of glucose-6-phosphate dehydrogenase activity
+MONDO:0005812	influenza infection
+MONDO:0005812	influenza with other manifestations
+MONDO:0005812	orthomyxoviridae caused disease or disorder
+MONDO:0005812	orthomyxoviridae disease or disorder
+MONDO:0005812	orthomyxoviridae infectious disease
+MONDO:0005836	cancer of male reproductive organ
+MONDO:0005836	male reproductive organ cancer
+MONDO:0005836	malignant male reproductive organ neoplasm
+MONDO:0005836	malignant male reproductive system neoplasm
+MONDO:0005836	malignant male reproductive system tumor
+MONDO:0005836	malignant neoplasm of male genital organ, site unspecified
+MONDO:0005836	malignant neoplasm of male reproductive organ
+MONDO:0005836	malignant neoplasm of male reproductive system
+MONDO:0005836	malignant neoplasm of the male reproductive system
+MONDO:0005836	malignant tumor of male genital organ
+MONDO:0005836	malignant tumor of male reproductive system
+MONDO:0005836	malignant tumor of the male reproductive system
+MONDO:0005852	mitral stenosis
+MONDO:0005904	inflammation of pericardium
+MONDO:0005904	pericarditis
+MONDO:0005904	pericarditis (disease)
+MONDO:0005904	pericardium inflammation
+MONDO:0005918	placenta praevia
+MONDO:0005918	placenta previa
+MONDO:0005942	reye's syndrome
+MONDO:0005976	treponema pallidum caused disease or disorder
+MONDO:0005976	treponema pallidum disease or disorder
+MONDO:0005976	treponema pallidum infectious disease
+MONDO:0006021	angina inversa
+MONDO:0006021	variant angina
+MONDO:0006022	acidosis
+MONDO:0006039	infectious colitis
+MONDO:0006054	neoplasm of reproductive system
+MONDO:0006054	neoplasm of the reproductive system
+MONDO:0006054	reproductive neoplasm
+MONDO:0006054	reproductive system neoplasm
+MONDO:0006054	reproductive system neoplasm (disease)
+MONDO:0006054	reproductive system tumor
+MONDO:0006054	reproductive tumor
+MONDO:0006054	tumor of reproductive system
+MONDO:0006054	tumor of the reproductive system
+MONDO:0006096	atypical hyperplasia of endometrium
+MONDO:0006096	atypical hyperplasia of the endometrium
+MONDO:0006096	endometrial hyperplasia with atypia
+MONDO:0006314	nasal cavity polyp
+MONDO:0006314	nasal polyp
+MONDO:0006314	polyp of nasal cavity
+MONDO:0006314	polyp of the nasal cavity
+MONDO:0006507	hemochromatosis, hereditary
+MONDO:0006512	er+ breast cancer
+MONDO:0006512	estrogen receptor positive breast cancer
+MONDO:0006515	acute pancreatitis (disorder) [ambiguous]
+MONDO:0006515	pancreatitis, acute
+MONDO:0006640	adrenal gland hyperfunction
+MONDO:0006640	hyperadrenalism
+MONDO:0006640	hypercortisolemia
+MONDO:0006651	anterior uveitis
+MONDO:0006651	anterior uveitis (disease)
+MONDO:0006669	bacteria caused endocarditis (disease)
+MONDO:0006669	bacteria endocarditis (disease)
+MONDO:0006669	bacterial endocarditis
+MONDO:0006669	bacterial endocarditis (disease)
+MONDO:0006679	obstruction of bladder neck or vesicourethral orifice
+MONDO:0006711	constrictive pericarditis
+MONDO:0006711	constrictive pericarditis (disease)
+MONDO:0006722	fluorosis
+MONDO:0006722	mottled teeth
+MONDO:0006722	mottling of enamel
+MONDO:0006757	cholestasis of extrahepatic bile duct
+MONDO:0006757	extrahepatic bile duct cholestasis
+MONDO:0006757	extrahepatic cholestasis (finding)
+MONDO:0006769	gastroparalysis
+MONDO:0006769	gastroparesis
+MONDO:0006769	gastroparesis (disease)
+MONDO:0006769	gastroparesis syndrome
+MONDO:0006798	hypervitaminosis type a
+MONDO:0006799	hypothalamic neoplasms
+MONDO:0006799	hypothalamic tumor
+MONDO:0006799	hypothalamus neoplasm
+MONDO:0006799	hypothalamus tumor
+MONDO:0006799	neoplasm of hypothalamus
+MONDO:0006799	neoplasm of the hypothalamus
+MONDO:0006799	tumor of hypothalamus
+MONDO:0006799	tumor of the hypothalamus
+MONDO:0006802	ectopic adh secretion
+MONDO:0006802	ectopic antidiuretic hormone secretion
+MONDO:0006802	inappropriate adh secretion
+MONDO:0006802	inappropriate antidiuretic hormone secretion syndrome
+MONDO:0006802	inappropriate arginine vasopressin secretion
+MONDO:0006802	syndrome of inappropriate antidiuretic hormone
+MONDO:0006802	syndrome of inappropriate antidiuretic hormone secretion
+MONDO:0006802	syndrome of inappropriate secretion of antidiuretic hormone
+MONDO:0006802	syndrome of inappropriate vasopressin secretion
+MONDO:0006805	angina at rest
+MONDO:0006805	anginal chest pain at rest
+MONDO:0006805	impending infarction
+MONDO:0006805	preinfarction angina
+MONDO:0006805	unstable angina
+MONDO:0006805	worsening angina
+MONDO:0006807	bowel perforation
+MONDO:0006807	perforation of intestine
+MONDO:0006814	inflammation of iris
+MONDO:0006814	iris inflammation
+MONDO:0006814	iritis
+MONDO:0006814	iritis (disease)
+MONDO:0006835	lipoid nephrosis
+MONDO:0006835	minimal change disease
+MONDO:0006835	minimal change glomerulonephritis
+MONDO:0006835	minimal change nephropathy
+MONDO:0006835	nil disease
+MONDO:0006846	accelerated-malignant hypertension
+MONDO:0006846	hypertensive emergency
+MONDO:0006846	malignant phase hypertension
+MONDO:0006874	obstructive hyperbilirubinemia
+MONDO:0006926	haemophilus caused disease or disorder
+MONDO:0006926	haemophilus disease or disorder
+MONDO:0006926	haemophilus infectious disease
+MONDO:0006932	edema, pulmonary
+MONDO:0006951	retinal vein occlusion
+MONDO:0006981	subacute bacterial endocarditis
+MONDO:0007008	uremia of renal origin
+MONDO:0007079	alcohol dependence
+MONDO:0007079	alcoholism
+MONDO:0007147	obstructive sleep apnea
+MONDO:0007147	obstructive sleep apnea syndrome
+MONDO:0007174	atrial tachyarrhythmia with short pr interval
+MONDO:0007174	lgl syndrome
+MONDO:0007174	lown-ganong-levine syndrome
+MONDO:0007179	autoimmune disease
+MONDO:0007179	autoimmune disease or disorder
+MONDO:0007179	autoimmune disorder
+MONDO:0007179	disease, autoimmune
+MONDO:0007254	breast cancer
+MONDO:0007254	cancer of breast
+MONDO:0007254	malignant breast neoplasm
+MONDO:0007254	malignant breast tumor
+MONDO:0007254	malignant neoplasm of breast
+MONDO:0007254	malignant neoplasm of the breast
+MONDO:0007254	malignant tumor of breast
+MONDO:0007254	malignant tumor of the breast
+MONDO:0007256	cancer, hepatocellular
+MONDO:0007256	carcinoma of liver
+MONDO:0007256	carcinoma of liver cells
+MONDO:0007256	carcinoma of the liver cells
+MONDO:0007256	carcinoma, hepatocellular, malignant
+MONDO:0007256	hepatoblastoma, somatic
+MONDO:0007256	hepatocellular adenocarcinoma
+MONDO:0007256	hepatocellular cancer
+MONDO:0007256	hepatocellular cancer, somatic
+MONDO:0007256	hepatocellular carcinoma
+MONDO:0007256	hepatocellular carcinoma, childhood type, somatic
+MONDO:0007256	hepatocellular carcinoma, somatic
+MONDO:0007256	hepatoma
+MONDO:0007256	liver carcinoma
+MONDO:0007256	liver cell cancer (hepatocellular carcinoma)
+MONDO:0007256	liver cell carcinoma
+MONDO:0007256	primary carcinoma of liver cells
+MONDO:0007256	primary carcinoma of the liver cells
+MONDO:0007263	arrhythmia
+MONDO:0007345	aortic coarctation
+MONDO:0007661	motor-verbal tic disorder
+MONDO:0007661	tourette disease
+MONDO:0007661	tourette syndrome
+MONDO:0007661	tourette's syndrome
+MONDO:0007718	hepatic adenoma, somatic
+MONDO:0007718	hepatic adenomas, familial
+MONDO:0007721	hiatal hernia
+MONDO:0007721	hiatus hernia
+MONDO:0007721	hiatus hernia (disease)
+MONDO:0007739	huntington chorea
+MONDO:0007739	huntington disease
+MONDO:0007739	huntington's chorea
+MONDO:0007739	huntington's disease
+MONDO:0008170	cancer of ovary
+MONDO:0008170	cancer of the ovary
+MONDO:0008170	malignant neoplasm of ovary
+MONDO:0008170	malignant neoplasm of the ovary
+MONDO:0008170	malignant ovarian neoplasm
+MONDO:0008170	malignant ovarian tumor
+MONDO:0008170	malignant ovary neoplasm
+MONDO:0008170	malignant tumor of ovary
+MONDO:0008170	malignant tumor of the ovary
+MONDO:0008170	ovarian cancer
+MONDO:0008170	ovarian cancer, somatic
+MONDO:0008170	ovarian malignant tumor
+MONDO:0008170	ovary cancer
+MONDO:0008224	adynamia episodica hereditaria
+MONDO:0008224	adynamia episodica hereditaria with or without myotonia
+MONDO:0008224	familial hyperkalemic periodic paralysis
+MONDO:0008224	familial hyperkalemic periodic paralysis (disorder) [ambiguous]
+MONDO:0008224	familial hyperpp
+MONDO:0008224	gamstorp disease
+MONDO:0008224	gamstorp episodic adynamy
+MONDO:0008224	hyperkalemic periodic paralysis
+MONDO:0008224	hyperkalemic periodic paralysis, type 2
+MONDO:0008224	hyperkalemic pp
+MONDO:0008224	hyperkpp
+MONDO:0008224	hyperpp
+MONDO:0008224	normokalemic periodic paralysis, potassium-sensitive
+MONDO:0008224	primary hyperkalemic periodic paralysis
+MONDO:0008224	primary hyperpp
+MONDO:0008228	acquired pernicious anemia
+MONDO:0008228	addison anemia
+MONDO:0008228	addison's anemia
+MONDO:0008228	addison-biermer anemia
+MONDO:0008228	anemia pernicious
+MONDO:0008228	biermer anemia
+MONDO:0008228	biermer disease
+MONDO:0008228	intrinsic factor deficiency
+MONDO:0008228	juvenile onset pernicious anemia
+MONDO:0008228	pernicious anemia
+MONDO:0008231	penile fibromatosis
+MONDO:0008231	penile induration
+MONDO:0008231	penis fibromatosis
+MONDO:0008231	peyronie disease
+MONDO:0008231	peyronie's disease
+MONDO:0008231	peyronie's fibromatosis
+MONDO:0008233	phaeochromocytoma
+MONDO:0008233	pheochromocytoma
+MONDO:0008294	acute intermittent porphyria
+MONDO:0008294	acute intermittent porphyria autosomal dominant
+MONDO:0008294	aip (autosomal dominant)
+MONDO:0008297	protocoproporphyria
+MONDO:0008297	protoporphyrinogen oxidase deficiency
+MONDO:0008297	variegate porphyria
+MONDO:0008315	cancer of prostate gland
+MONDO:0008315	malignant neoplasm of prostate
+MONDO:0008315	malignant neoplasm of prostate gland
+MONDO:0008315	malignant neoplasm of the prostate
+MONDO:0008315	malignant prostate gland neoplasm
+MONDO:0008315	malignant prostate neoplasm
+MONDO:0008315	malignant prostate tumor
+MONDO:0008315	malignant tumor of prostate
+MONDO:0008315	malignant tumor of the prostate
+MONDO:0008315	prostate gland cancer
+MONDO:0008383	rheumatoid arthritis
+MONDO:0008542	tetralogy of fallot
+MONDO:0008542	ventricular septal defect with pulmonary stenosis or atresia, dextraposition of aorta, and hypertrophy of right ventricle
+MONDO:0008586	esophageal atresia and/or tracheoesophageal fistula
+MONDO:0008629	urolithiasis, uric acid, autosomal dominant
+MONDO:0008635	uterine anomalies
+MONDO:0008647	cardiomyopathy, familial hypertrophic, autosomal dominant, digenic dominant
+MONDO:0008647	cardiomyopathy, familial hypertrophic, type 1
+MONDO:0008647	cardiomyopathy, hypertrophic, 1, autosomal dominant, digenic dominant
+MONDO:0008647	cardiomyopathy, hypertrophic, 1, digenic, autosomal dominant, digenic dominant
+MONDO:0008647	hypertrophic cardiomyopathy 1
+MONDO:0008647	hypertrophic cardiomyopathy caused by mutation in myh7
+MONDO:0008647	hypertrophic cardiomyopathy type 1
+MONDO:0008647	myh7 hypertrophic cardiomyopathy
+MONDO:0008685	ventricular familial preexcitation syndrome
+MONDO:0008685	wolff-parkinson-white pattern (finding)
+MONDO:0008685	wolff-parkinson-white syndrome
+MONDO:0008685	wolff-parkinson-white syndrome (disease)
+MONDO:0008698	achalasia
+MONDO:0008698	achalasia (disease)
+MONDO:0008698	achalasia of cardia
+MONDO:0008698	cardiospasm
+MONDO:0008698	esophageal achalasia
+MONDO:0008758	alper syndrome
+MONDO:0008758	alper's disease
+MONDO:0008758	alper's syndrome
+MONDO:0008758	alpers disease
+MONDO:0008758	alpers huttenlocher disease
+MONDO:0008758	alpers huttenlocher syndrome
+MONDO:0008758	alpers progressive infantile poliodystrophy
+MONDO:0008758	alpers progressive sclerosing poliodystrophy
+MONDO:0008758	alpers syndrome
+MONDO:0008758	alpers-huttenlocher
+MONDO:0008758	alpers-huttenlocher syndrome
+MONDO:0008758	mitochondrial dna depletion syndrome 4a
+MONDO:0008758	mitochondrial dna depletion syndrome type 4a
+MONDO:0008758	progressive neuronal degeneration of childhood with liver disease
+MONDO:0008834	asthma, nasal polyps, and aspirin intolerance
+MONDO:0008848	atrioventricular dissociation
+MONDO:0008848	atrioventricular dissociation (disease)
+MONDO:0008919	carnitine deficiency
+MONDO:0008919	carnitine transporter defect
+MONDO:0008919	carnitine transporter deficiency
+MONDO:0008919	carnitine uptake defect
+MONDO:0008919	carnitine uptake deficiency
+MONDO:0008919	deficiency of plasma-membrane carnitine transporter
+MONDO:0008919	primary carnitine deficiency
+MONDO:0008919	renal carnitine transport defect
+MONDO:0008919	systemic primary carnitine deficiency disease
+MONDO:0009067	cystinuria
+MONDO:0009067	cystinuria (disease)
+MONDO:0009067	cystinuria-lysinuria syndrome
+MONDO:0009172	enterocolitis
+MONDO:0009172	enterocolitis (disease)
+MONDO:0009249	fructosaemia
+MONDO:0009249	fructose intolerance
+MONDO:0009249	fructose intolerance, hereditary
+MONDO:0009249	fructose-1,6-bisphosphate aldolase b deficiency
+MONDO:0009249	fructosemia
+MONDO:0009249	hereditary fructose intolerance
+MONDO:0009249	hereditary fructose intolerance syndrome
+MONDO:0009249	hereditary fructose-1-phosphate aldolase deficiency
+MONDO:0009249	hereditary fructosemia
+MONDO:0009475	isovaleric acid coa dehydrogenase deficiency
+MONDO:0009475	isovaleric acidemia
+MONDO:0009475	isovalericacidemia
+MONDO:0009475	isovaleryl-coa dehydrogenase deficiency
+MONDO:0009476	apple peel syndrome
+MONDO:0009476	atresia of the small intestine
+MONDO:0009476	congenital small intestine atresia
+MONDO:0009476	intestinal atresia type iiib
+MONDO:0009476	jejunal atresia
+MONDO:0009476	jejunoileal atresia
+MONDO:0009476	small intestinal atresia
+MONDO:0009476	small intestine atresia
+MONDO:0009497	kifafa seizure disorder
+MONDO:0009504	mitochondrial dna depletion syndrome 9
+MONDO:0009504	mitochondrial dna depletion syndrome caused by mutation in suclg1
+MONDO:0009504	mitochondrial dna depletion syndrome type 9
+MONDO:0009504	suclg1 mitochondrial dna depletion syndrome
+MONDO:0009563	bckd deficiency
+MONDO:0009563	bckdh deficiency
+MONDO:0009563	branched chain ketoaciduria
+MONDO:0009563	branched-chain 2-ketoacid dehydrogenase deficiency
+MONDO:0009563	branched-chain ketoaciduria
+MONDO:0009563	ketoacidaemia
+MONDO:0009563	maple syrup urine disease
+MONDO:0009688	acquired myasthenia
+MONDO:0009688	autoimmune myasthenia gravis
+MONDO:0009688	myasthenia gravis
+MONDO:0009693	kahler disease
+MONDO:0009693	kahler's disease
+MONDO:0009693	medullary plasmacytoma
+MONDO:0009693	multiple myeloma
+MONDO:0009693	multiple myeloma, resistance to, somatic mutation
+MONDO:0009693	multiple myeloma, susceptibility to, somatic mutation
+MONDO:0009693	multiple myeloma/plasma cell myeloma
+MONDO:0009693	myeloid neoplasm of plasma cell
+MONDO:0009693	myeloma
+MONDO:0009693	myeloma, multiple
+MONDO:0009693	myeloma, plasma cell, malignant
+MONDO:0009693	myelomatosis
+MONDO:0009693	plasma cell myeloid neoplasm
+MONDO:0009693	plasma cell myeloma
+MONDO:0009710	myotonia congenita
+MONDO:0009931	pulmonary valve atresia with intact ventricular septum
+MONDO:0009937	pulmonary capillary hemangiomatosis
+MONDO:0009937	pulmonary veno-occlusive disease
+MONDO:0010030	primary sjogren-gougerot syndrome
+MONDO:0010030	primary sjögren-gougerot syndrome
+MONDO:0010030	sicca syndrome
+MONDO:0010030	sjogren syndrome
+MONDO:0010030	sjögren syndrome
+MONDO:0010030	sjögren-gougerot syndrome
+MONDO:0010030	syndrome, sjogren's
+MONDO:0010083	4-hydroxybutyric aciduria
+MONDO:0010083	gamma-hydroxybutyric aciduria
+MONDO:0010083	ssadh deficiency
+MONDO:0010083	succinic semialdehyde dehydrogenase deficiency
+MONDO:0010096	tardive dyskinesia
+MONDO:0010096	tardive dyskinesia (disease)
+MONDO:0010130	dihydropyrimidine dehydrogenase deficiency
+MONDO:0010130	dihydrouracil dehydrogenase deficiency
+MONDO:0010130	dypd deficiency
+MONDO:0010130	familial pyrimidinaemia
+MONDO:0010130	familial pyrimidinemia
+MONDO:0010130	thymine-uracilurea
+MONDO:0010200	hepatolenticular degeneration
+MONDO:0010200	westphal-strumpell syndrome
+MONDO:0010200	wilson disease
+MONDO:0010200	wilson's disease
+MONDO:0010481	angioedemas
+MONDO:0010481	angioneurotic edemas
+MONDO:0010481	edema, angioneurotic
+MONDO:0010481	edema, quincke's
+MONDO:0010481	edemas, angioneurotic
+MONDO:0010481	giant urticaria
+MONDO:0010481	giant urticarias
+MONDO:0010481	quincke edema
+MONDO:0010481	quincke's edema
+MONDO:0010481	quinckes edema
+MONDO:0010481	urticaria, giant
+MONDO:0010481	urticarias, giant
+MONDO:0010788	leber hereditary optic atrophy
+MONDO:0010788	leber hereditary optic neuropathy
+MONDO:0010788	leber optic atrophy
+MONDO:0010811	benign hyperplasia of prostate
+MONDO:0010811	benign hyperplasia of the prostate
+MONDO:0010811	benign prostate hyperplasia
+MONDO:0010811	benign prostatic hyperplasia
+MONDO:0010811	benign prostatic hyperplasia (disease)
+MONDO:0010811	benign prostatic hyperplasia - bph
+MONDO:0010811	benign prostatic hypertrophy
+MONDO:0010911	lactotrope adenoma
+MONDO:0010911	lactotroph adenoma
+MONDO:0010911	lactotroph cell adenoma
+MONDO:0010911	pituitary gland prolactinoma
+MONDO:0010911	pituitary lactotrophic adenoma
+MONDO:0010911	pituitary prolactinoma
+MONDO:0010911	prl producing pituitary gland adenoma
+MONDO:0010911	prl-secreting pituitary adenoma
+MONDO:0010911	prloma
+MONDO:0010911	prolactin producing adenoma of pituitary
+MONDO:0010911	prolactin producing adenoma of pituitary gland
+MONDO:0010911	prolactin producing adenoma of the pituitary
+MONDO:0010911	prolactin producing adenoma of the pituitary gland
+MONDO:0010911	prolactin producing pituitary adenoma
+MONDO:0010911	prolactin producing pituitary gland adenoma
+MONDO:0010911	prolactin secreting adenoma
+MONDO:0010911	prolactin secreting adenoma of pituitary
+MONDO:0010911	prolactin secreting adenoma of pituitary gland
+MONDO:0010911	prolactin secreting adenoma of the pituitary
+MONDO:0010911	prolactin secreting adenoma of the pituitary gland
+MONDO:0010911	prolactin secreting pituitary adenoma
+MONDO:0010911	prolactin secreting pituitary gland adenoma
+MONDO:0010911	prolactin-producing pituitary gland adenoma
+MONDO:0010911	prolactin-secreting pituitary adenoma
+MONDO:0010911	prolactinoma
+MONDO:0010911	prolactinoma of pituitary
+MONDO:0010911	prolactinoma of pituitary gland
+MONDO:0010911	prolactinoma of the pituitary
+MONDO:0010911	prolactinoma of the pituitary gland
+MONDO:0011012	african iron overload
+MONDO:0011012	bantu siderosis
+MONDO:0011057	cerebrovascular disease
+MONDO:0011057	cerebrovascular disorder
+MONDO:0011382	hb-s/hb-c disease
+MONDO:0011382	sickle cell anemia
+MONDO:0011382	sickle cell disease
+MONDO:0011382	sickle-cell/hb-c disease without crisis
+MONDO:0011382	sickling disorder due to hemoglobin s
+MONDO:0011628	glycinemia, ketotic
+MONDO:0011628	ketotic hyperglycinemia
+MONDO:0011628	propionic acidemia
+MONDO:0011628	propionic aciduria
+MONDO:0011628	propionyl-coa carboxylase deficiency
+MONDO:0011731	glucose-galactose malabsorption
+MONDO:0011731	sglt1 deficiency
+MONDO:0011751	copd, rate of decline of lung function in
+MONDO:0011751	copd, severe early-onset
+MONDO:0011751	pulmonary disease, chronic obstructive, severe early-onset
+MONDO:0011786	allergic form of rhinitis
+MONDO:0011786	allergic rhinitis
+MONDO:0011918	anxiety
+MONDO:0011918	anxiety-related personality traits
+MONDO:0011996	bcr-abl positive chronic myelogenous leukemia
+MONDO:0011996	chronic granulocytic leukemia
+MONDO:0011996	chronic myelocytic leukemia
+MONDO:0011996	chronic myelogenous leukemia
+MONDO:0011996	chronic myelogenous leukemia (cml)
+MONDO:0011996	chronic myelogenous leukemia, bcr-abl1 positive
+MONDO:0011996	chronic myelogenous leukemias
+MONDO:0011996	chronic myeloid leukemia
+MONDO:0011996	cml - chronic myelogenous leukemia
+MONDO:0011996	hematopoeitic - chronic myelocytic leukemia (cml)
+MONDO:0011996	leukimia, chronic myeloid
+MONDO:0011996	myeloid leukemia, chronic
+MONDO:0012268	acquired immune deficiency
+MONDO:0012268	acquired immunodeficiency disease
+MONDO:0012268	acquired immunodeficiency syndrome, aids
+MONDO:0012268	aids, acquired immunodeficiency syndrome
+MONDO:0013144	antithrombin 3 deficiency
+MONDO:0013144	antithrombin deficiency
+MONDO:0013144	antithrombin iii deficiency
+MONDO:0013144	congenital antithrombin iii deficiency
+MONDO:0013144	congenital at-iii deficiency
+MONDO:0013144	hereditary antithrombin deficiency
+MONDO:0013144	hereditary thrombophilia due to congenital antithrombin 3 deficiency
+MONDO:0013144	hereditary thrombophilia due to congenital antithrombin deficiency
+MONDO:0013144	inherited antithrombin deficiency
+MONDO:0013144	thrombophilia 7 due to antithrombin iii deficiency
+MONDO:0013144	thrombophilia due to antithrombin 3 deficiency
+MONDO:0013144	thrombophilia due to antithrombin iii deficiency
+MONDO:0013792	stroke, hemorrhagic
+MONDO:0015129	chronic adrenocorticoid insufficiency
+MONDO:0015129	hypoadrenocorticism, familial
+MONDO:0015129	primary adrenal insufficiency, chronic
+MONDO:0015129	primary hypoadrenalism
+MONDO:0015254	bilharzia
+MONDO:0015254	bilharziasis
+MONDO:0015254	schistosomiasis
+MONDO:0015254	snail fever
+MONDO:0015263	brugada syndrome
+MONDO:0015263	brugada type idiopathic ventricular fibrillation
+MONDO:0015263	idiopathic ventricular fibrillation, brugada type
+MONDO:0015263	right bundle branch block, st segment elevation, and sudden death syndrome
+MONDO:0015263	sudden unexplained nocturnal death syndrome
+MONDO:0015270	apnea, postanesthetic, susceptibility to, due to bche deficiency
+MONDO:0015270	butyrylcholinesterase deficiency
+MONDO:0015277	c cell carcinoma
+MONDO:0015277	carcinoma of parafollicular cell
+MONDO:0015277	carcinoma, c-cell, malignant
+MONDO:0015277	medullary carcinoma
+MONDO:0015277	medullary carcinoma of the thyroid
+MONDO:0015277	medullary carcinoma of the thyroid gland
+MONDO:0015277	medullary carcinoma of thyroid
+MONDO:0015277	medullary carcinoma of thyroid gland
+MONDO:0015277	medullary thyroid cancer
+MONDO:0015277	medullary thyroid carcinoma
+MONDO:0015277	medullary thyroid gland carcinoma
+MONDO:0015277	parafollicular cell carcinoma
+MONDO:0015277	thyroid gland medullary cancer
+MONDO:0015277	thyroid gland medullary carcinoma
+MONDO:0015277	thyroid gland neuroendocrine carcinoma
+MONDO:0015277	thyroid medullary carcinoma
+MONDO:0015288	dendritic keratitis
+MONDO:0015288	herpetic keratitis
+MONDO:0015288	hsv keratitis
+MONDO:0015288	simplexvirus caused keratitis
+MONDO:0015288	simplexvirus keratitis
+MONDO:0015304	adhesive arachnoiditis
+MONDO:0015304	arachnoid mater inflammation
+MONDO:0015304	chronic arachnoiditis
+MONDO:0015304	inflammation of arachnoid mater
+MONDO:0015484	tapeworm infection: [intestinal taenia solium] or [pork]
+MONDO:0015484	tapeworm infection: intestinal taenia solum
+MONDO:0015484	tapeworm infection: pork
+MONDO:0015540	hemophagocytic lymphohistiocytosis
+MONDO:0015540	hemophagocytic syndrome
+MONDO:0015924	pulmonary arterial hypertension
+MONDO:0016107	inherited myotonic dystrophy
+MONDO:0016216	adult hcc
+MONDO:0016216	adult hepatocellular carcinoma
+MONDO:0016216	adult hepatoma
+MONDO:0016216	adult primary carcinoma of liver cell
+MONDO:0016216	adult primary carcinoma of the liver cell
+MONDO:0016216	adult primary hepatocellular carcinoma
+MONDO:0016216	adult primary hepatoma
+MONDO:0016216	adult primary liver cell carcinoma
+MONDO:0016216	hepatocellular carcinoma of adults
+MONDO:0016264	autoimmune hepatitis
+MONDO:0016318	progressive multifocal leukoencephalitis
+MONDO:0016486	beta thalassemia major
+MONDO:0016486	cooley anemia
+MONDO:0016486	cooley's anemia
+MONDO:0016486	mediterranean anemia
+MONDO:0016543	hyperphenylalaninemia due to bh4 deficiency
+MONDO:0016543	hyperphenylalaninemia due to tetrahydrobiopterin deficiency
+MONDO:0016543	non-phenylketonuric hyperphenylalaninemia
+MONDO:0016990	acquired hypoprothrombinemia
+MONDO:0016990	acquired prothrombin deficiency
+MONDO:0017574	chronic intestinal pseudo-obstruction
+MONDO:0017574	intestinal pseudo-obstruction, chronic
+MONDO:0017611	neoplasm of pituitary
+MONDO:0017611	neoplasm of pituitary gland
+MONDO:0017611	neoplasm of the pituitary
+MONDO:0017611	neoplasm of the pituitary gland
+MONDO:0017611	pituitary gland neoplasm
+MONDO:0017611	pituitary gland tumor
+MONDO:0017611	pituitary neoplasm
+MONDO:0017611	pituitary tumor
+MONDO:0017611	tumor of pituitary
+MONDO:0017611	tumor of pituitary gland
+MONDO:0017611	tumor of the pituitary
+MONDO:0017611	tumor of the pituitary gland
+MONDO:0018048	heparin-associated thrombocytopenia
+MONDO:0018048	heparin-induced thrombocytopenia
+MONDO:0018048	heparin-induced thrombocytopenia (disease)
+MONDO:0018048	heparin-induced thrombocytopenia type 2
+MONDO:0018076	tuberculosis disease
+MONDO:0018100	familial primary hypomagnesemia
+MONDO:0018116	galactosemia
+MONDO:0018229	dermatostomatitis, stevens johnson type
+MONDO:0018229	stevens johnson syndrome
+MONDO:0018438	primary eosinophilic gastrointestinal disease
+MONDO:0018477	bilirubin encephalopathy
+MONDO:0018477	kernicterus
+MONDO:0018493	hyperthermia of anesthesia
+MONDO:0018493	malignant hyperpyrexia
+MONDO:0018493	malignant hyperthermia
+MONDO:0018493	malignant hyperthermia of anesthesia
+MONDO:0018493	malignant hyperthermia syndrome
+MONDO:0018546	serotonergic syndrome
+MONDO:0018546	serotonin storm
+MONDO:0018546	serotonin toxicity
+MONDO:0018546	serotonin toxidrome
+MONDO:0018646	sclerosing cholangitis
+MONDO:0018646	sclerosing cholangitis (disease)
+MONDO:0018660	hemophilia
+MONDO:0018896	moschcowitz disease
+MONDO:0018896	moschowitz disease
+MONDO:0018925	familial or sporadic hemiplegic migraine
+MONDO:0018925	hemiplegic migraine
+MONDO:0018952	silver staining
+MONDO:0019050	hemoglobinopathies / iron metabolism
+MONDO:0019050	hereditary hemoglobinopathy
+MONDO:0019052	congenital metabolic disorder
+MONDO:0019052	congenital metabolism disorder
+MONDO:0019052	hereditary metabolic disease
+MONDO:0019052	inborn disorders of metabolism
+MONDO:0019052	inborn error of metabolism
+MONDO:0019052	inborn errors of metabolism
+MONDO:0019052	inborn metabolic disorder
+MONDO:0019052	inherited disorder of metabolism
+MONDO:0019052	inherited disorders of metabolism
+MONDO:0019052	inherited metabolic disorder
+MONDO:0019142	hereditary porphyria
+MONDO:0019145	hereditary thrombophilia due to congenital protein c deficiency
+MONDO:0019145	protein c deficiency
+MONDO:0019145	protein c deficiency disease
+MONDO:0019145	severe hereditary thrombophilia due to congenital protein c deficiency
+MONDO:0019167	allergic purpura
+MONDO:0019167	anaphylactoid purpura
+MONDO:0019167	iga vasculitis
+MONDO:0019167	purpura rheumatica
+MONDO:0019167	rheumatoid purpura
+MONDO:0019167	schoenlein-henoch purpura
+MONDO:0019171	congenital long qt syndrome
+MONDO:0019171	congenital lqts
+MONDO:0019171	familial long qt syndrome
+MONDO:0019171	hereditary long qt syndrome
+MONDO:0019171	long qt syndrome
+MONDO:0019269	disorder of cornification
+MONDO:0019269	fish scale disease
+MONDO:0019269	fish skin disease
+MONDO:0019269	ichthyosis
+MONDO:0019269	ichthyosis (disease)
+MONDO:0019340	scleroderma
+MONDO:0019340	scleroderma (disease)
+MONDO:0019454	myelodysplastic syndrome with excess blasts
+MONDO:0019454	refractory anemia with an excess of blasts
+MONDO:0019454	refractory anemia with excess blasts
+MONDO:0019542	acute hepatic failure
+MONDO:0019542	fulminant hepatic failure
+MONDO:0019600	angioma pigmentosum atrophicum
+MONDO:0019600	atrophoderma pigmentosum
+MONDO:0019600	kaposi dermatosis
+MONDO:0019600	kaposi disease
+MONDO:0019600	melanosis lenticularis progressiva
+MONDO:0019600	pigmented epitheliomatosis
+MONDO:0019600	xeroderma of kaposi
+MONDO:0019600	xeroderma pigmentosum syndrome
+MONDO:0019623	familial angioneurotic edema
+MONDO:0019623	hereditary angioedema
+MONDO:0019623	hereditary angioneurotic edema
+MONDO:0019623	hereditary bradykinine-induced angioedema
+MONDO:0019623	hereditary non histamine-induced angioedema
+MONDO:0019740	acquired adamts13 deficiency
+MONDO:0019740	acquired thrombotic thrombocytopenic purpura
+MONDO:0019740	acquired ttp
+MONDO:0019740	autoimmune thrombotic thrombocytopenic purpura
+MONDO:0019810	toxic epidermolysis
+MONDO:0019959	glucagonoma
+MONDO:0019959	glucagonoma syndrome
+MONDO:0019959	pancreatic glucagonoma
+MONDO:0020108	anemia, hemolytic, acquired autoimmune
+MONDO:0020108	autoimmune haemolytic anemia
+MONDO:0020108	autoimmune hemolytic anemia
+MONDO:0020283	inflammation of uvea
+MONDO:0020283	uvea inflammation
+MONDO:0020283	uveitis
+MONDO:0020283	uveitis (disease)
+MONDO:0020460	acquired von willebrand disease
+MONDO:0020460	acquired von willebrand disease (hereditary or acquired)
+MONDO:0020590	mycobacterial infection
+MONDO:0020590	mycobacteriosis
+MONDO:0020590	mycobacterium infection
+MONDO:0020598	malabsorption
+MONDO:0020598	malabsorption syndrome
+MONDO:0020675	ischemic bowel disease
+MONDO:0020944	fungal infection of eye
+MONDO:0021068	neoplasm of ovary
+MONDO:0021068	neoplasm of the ovary
+MONDO:0021068	ovarian neoplasm
+MONDO:0021068	ovarian tumor
+MONDO:0021068	ovarian tumors
+MONDO:0021068	ovary neoplasm
+MONDO:0021068	ovary neoplasm (disease)
+MONDO:0021068	ovary tumor
+MONDO:0021068	tumor of ovary
+MONDO:0021068	tumor of the ovary
+MONDO:0021080	blood vessel neoplasm
+MONDO:0021080	blood vessel neoplasm (disease)
+MONDO:0021080	blood vessel tumor
+MONDO:0021080	neoplasm of blood vessel
+MONDO:0021080	tumor of blood vessel
+MONDO:0021084	disorder of vision
+MONDO:0021084	vision disorder
+MONDO:0021084	visual disorder
+MONDO:0021094	immuno-deficiency
+MONDO:0021094	immunodeficiency
+MONDO:0021094	immunodeficiency disorder
+MONDO:0021100	breast neoplasm
+MONDO:0021100	breast neoplasm (disease)
+MONDO:0021100	breast tumor
+MONDO:0021100	neoplasm of breast
+MONDO:0021100	neoplasm of the breast
+MONDO:0021100	neoplasm, breast
+MONDO:0021100	tumor of breast
+MONDO:0021100	tumor of the breast
+MONDO:0021107	narcolepsy with or without cataplexy
+MONDO:0021107	paroxysmal sleep
+MONDO:0021108	inflammation of meninx
+MONDO:0021108	meningitis
+MONDO:0021108	meningitis (disease)
+MONDO:0021108	meninx inflammation
+MONDO:0021113	failure, respiratory
+MONDO:0021113	respiratory failure
+MONDO:0021148	female reproductive organ neoplasm (disease)
+MONDO:0021148	female reproductive organ tumor
+MONDO:0021148	female reproductive system neoplasm
+MONDO:0021148	female reproductive system neoplasm (disease)
+MONDO:0021148	female reproductive system tumor
+MONDO:0021148	gynecologic neoplasm
+MONDO:0021148	gynecologic tumor
+MONDO:0021148	neoplasm of female reproductive organ
+MONDO:0021148	neoplasm of female reproductive system
+MONDO:0021148	neoplasm of the female reproductive system
+MONDO:0021148	tumor of female reproductive system
+MONDO:0021148	tumor of the female reproductive system
+MONDO:0021157	gonorrhea of cervix
+MONDO:0021157	gonorrhea of uterine cervix
+MONDO:0021187	hyperlipidemia
+MONDO:0021187	hyperlipidemia (disease)
+MONDO:0021211	brain neoplasm (disease)
+MONDO:0021211	brain neoplasms
+MONDO:0021211	brain tumor
+MONDO:0021211	neoplasm of brain
+MONDO:0021211	neoplasm of the brain
+MONDO:0021211	tumor of brain
+MONDO:0021211	tumor of the brain
+MONDO:0021348	neoplasm of testis
+MONDO:0021348	neoplasm of the testis
+MONDO:0021348	testicular neoplasm
+MONDO:0021348	testicular tumor
+MONDO:0021348	testis neoplasm
+MONDO:0021348	testis neoplasm (disease)
+MONDO:0021348	testis tumor
+MONDO:0021348	tumor of testis
+MONDO:0021348	tumor of the testis
+MONDO:0021353	neoplasm of the uterus
+MONDO:0021353	neoplasm of uterus
+MONDO:0021353	tumor of the uterus
+MONDO:0021353	tumor of uterus
+MONDO:0021353	uterine neoplasm
+MONDO:0021353	uterine neoplasms
+MONDO:0021353	uterine tumor
+MONDO:0021353	uterus neoplasm
+MONDO:0021353	uterus neoplasm (disease)
+MONDO:0021353	uterus tumor
+MONDO:0021697	chlamydia caused disease or disorder
+MONDO:0021697	chlamydia disease or disorder
+MONDO:0021697	chlamydia infectious disease
+MONDO:0021697	chlamydophila caused disease or disorder
+MONDO:0021697	chlamydophila disease or disorder
+MONDO:0023865	corneal infection
+MONDO:0023865	infection of cornea
+MONDO:0023865	infective keratitis
+MONDO:0023865	keratitis caused by infection
+MONDO:0024288	hyperbilirubinemia
+MONDO:0024477	epithelial hepatic and intrahepatic bile duct neoplasm
+MONDO:0024477	hepatic and intrahepatic bile duct neoplasm
+MONDO:0024477	liver and intrahepatic bile duct epithelial neoplasm
+MONDO:0024477	liver and intrahepatic bile duct neoplasm
+MONDO:0024477	liver neoplasm
+MONDO:0024477	liver neoplasm (disease)
+MONDO:0024477	liver tumor
+MONDO:0024477	neoplasm of liver
+MONDO:0024477	tumor of liver
+MONDO:0024574	von willebrand disease
+MONDO:0024574	von willebrand disorder
+MONDO:0024574	von willebrand's disease
+MONDO:0024613	bipolar affective disorder, current episode depression
+MONDO:0024613	bipolar depression
+MONDO:0024643	disease of myocardium
+MONDO:0024643	disease or disorder of myocardium
+MONDO:0024643	disorder of myocardium
+MONDO:0024643	myocardial disease
+MONDO:0024643	myocardial disorder
+MONDO:0024643	myocardium disease
+MONDO:0024643	myocardium disease or disorder
+MONDO:0024644	ischemic disease of myocardium
+MONDO:0024644	ischemic heart disease
+MONDO:0024644	myocardium ischemic disease
+MONDO:0024664	hypertension associated disorders of pregnancy
+MONDO:0024664	hypertension-associated pregnancy disorder
+MONDO:0024664	pregnancy-induced hypertension
+MONDO:0024677	insulinoma
+MONDO:0024677	pancreatic insulinoma
+MONDO:0035344	acute kernicterus
+MONDO:0037939	porphyria
+MONDO:0042967	mitral valve rheumatologic disorder
+MONDO:0042967	rheumatic disease of mitral valve
+MONDO:0042967	rheumatologic disorder of mitral valve
+MONDO:0042981	aortic stenosis
+MONDO:0043209	albinism
+MONDO:0043219	basilar artery migraine with aura
+MONDO:0043219	basilar migraine
+MONDO:0043219	basilar-type migraine
+MONDO:0043233	exfoliative dermatitis
+MONDO:0043510	brain injury
+MONDO:0043510	injury of brain
+MONDO:0043541	viral conjunctivitis
+MONDO:0043541	viruses caused conjunctivitis (disease)
+MONDO:0043541	viruses conjunctivitis (disease)
+MONDO:0043693	alcoholic liver disease
+MONDO:0043693	alcoholic liver diseases
+MONDO:0043726	multiorgan failure
+MONDO:0043726	multiple organ dysfunction syndrome
+MONDO:0043726	multiple organ failure
+MONDO:0043726	multiple organ system failure
+MONDO:0043768	thrombocytopenic purpura
+MONDO:0043775	paralysis of diaphragm
+MONDO:0043839	ulcer
+MONDO:0043839	ulcers
+MONDO:0043885	eye infection
+MONDO:0043994	acute cholecystitis
+MONDO:0044013	disorder of puerperium
+MONDO:0044013	puerperal disorder
+MONDO:0045048	toxemia of pregnancy
+MONDO:0100053	anaphylactic shock
+MONDO:0100053	systemic anaphylaxis
+MONDO:0100192	hepatic failure
+MONDO:0100193	end stage liver disease
+MONDO:0100193	end stage liver disease (decompensated liver disease)
+MONDO:0100193	end-stage liver disease
+MONDO:0100240	hereditary hypercoagulable disorder
+MONDO:0100240	hereditary thrombophilia
+MONDO:0100240	thrombophilia, hereditary
+MONDO:0100326	glanzmann thrombasthenia
+MONDO:0100338	urinary tract infection (disease)
+MONDO:0100429	gravidic intrahepatic cholestasis
+MONDO:0100429	intrahepatic cholestasis of pregnancy
+MONDO:0100429	pregnancy related cholestasis
+MONDO:0100429	pregnancy-related cholestasis
+MONDO:0100429	recurrent intrahepatic cholestasis of pregnancy

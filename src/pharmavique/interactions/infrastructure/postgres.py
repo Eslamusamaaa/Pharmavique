@@ -106,8 +106,20 @@ _UPSERT_CONTRAINDICATION = text(
 )
 _CONTRAINDICATIONS = text(
     """
-    SELECT ingredient, disease, disease_id, label_text, source
-    FROM interactions.contraindication WHERE ingredient = ANY(:keys)
+    SELECT c.ingredient, c.disease, c.disease_id, c.label_text, c.source,
+           coalesce(array_agg(s.synonym ORDER BY s.synonym)
+                    FILTER (WHERE s.synonym IS NOT NULL), '{}') AS synonyms
+    FROM interactions.contraindication c
+    LEFT JOIN interactions.disease_synonym s
+      ON c.disease_id <> '' AND s.disease_id = c.disease_id
+    WHERE c.ingredient = ANY(:keys)
+    GROUP BY c.ingredient, c.disease, c.disease_id, c.label_text, c.source
+    """
+)
+_INSERT_SYNONYM = text(
+    """
+    INSERT INTO interactions.disease_synonym (disease_id, synonym, snapshot_id)
+    VALUES (:disease_id, :synonym, :snapshot_id) ON CONFLICT DO NOTHING
     """
 )
 
@@ -156,7 +168,25 @@ class PostgresContraindicationStore:
             result = await session.execute(_CONTRAINDICATIONS, {"keys": list(keys)})
             return [
                 ContraindicationRecord(
-                    row.ingredient, row.disease, row.disease_id, row.label_text, row.source
+                    row.ingredient,
+                    row.disease,
+                    row.disease_id,
+                    row.label_text,
+                    row.source,
+                    tuple(row.synonyms),
                 )
                 for row in result
             ]
+
+    async def replace_synonyms(self, rows: Sequence[tuple[str, str]], *, snapshot_id: str) -> None:
+        """Make the disease synonyms exactly `rows` (disease id, synonym), in one transaction."""
+        async with self._session_factory() as session, session.begin():
+            await session.execute(text("DELETE FROM interactions.disease_synonym"))
+            for start in range(0, len(rows), _BATCH):
+                await session.execute(
+                    _INSERT_SYNONYM,
+                    [
+                        {"disease_id": term, "synonym": name, "snapshot_id": snapshot_id}
+                        for term, name in rows[start : start + _BATCH]
+                    ],
+                )

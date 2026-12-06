@@ -14,6 +14,11 @@ from pharmavique.interactions.domain.records import ContraindicationRecord, Inte
 from pharmavique.interactions.infrastructure.ddinter import SOURCE, read_ddinter
 from pharmavique.interactions.infrastructure.medic import SOURCE as MEDIC_SOURCE
 from pharmavique.interactions.infrastructure.medic import read_contraindications
+from pharmavique.interactions.infrastructure.mondo import (
+    read_synonym_table,
+    read_synonyms,
+    write_synonym_table,
+)
 from pharmavique.interactions.infrastructure.postgres import (
     PostgresContraindicationStore,
     PostgresInteractionStore,
@@ -23,6 +28,8 @@ EXIT_OK = 0
 EXIT_NO_DATABASE = 4
 EXIT_NO_INPUT = 5
 DDINTER_PAGE = "https://ddinter2.scbdd.com/download/"
+MEDIC_FILE = "data/interactions/medic/contraindicationList.xlsx"
+SYNONYM_TABLE = "data/interactions/mondo/synonyms.tsv"
 
 
 def add_arguments(commands: Any) -> None:
@@ -35,7 +42,19 @@ def add_arguments(commands: Any) -> None:
         "interactions-load-medic",
         help="load MeDIC's contraindication list (drug-disease) into the database (safe to repeat)",
     )
-    medic.add_argument("--file", default="data/interactions/medic/contraindicationList.xlsx")
+    medic.add_argument("--file", default=MEDIC_FILE)
+    extract = commands.add_parser(
+        "interactions-extract-mondo",
+        help="write the exact MONDO synonyms of MeDIC's diseases to a small table (no database)",
+    )
+    extract.add_argument("--obo", default="data/interactions/mondo/mondo.obo")
+    extract.add_argument("--medic", default=MEDIC_FILE)
+    extract.add_argument("--out", default=SYNONYM_TABLE)
+    mondo = commands.add_parser(
+        "interactions-load-mondo",
+        help="load the table of disease synonyms into the database (safe to repeat)",
+    )
+    mondo.add_argument("--file", default=SYNONYM_TABLE)
 
 
 def _snapshot_id(folder: Path) -> str:
@@ -114,4 +133,43 @@ async def load_medic(args: argparse.Namespace) -> int:
     finally:
         await engine.dispose()
     print(f"{MEDIC_SOURCE}: {len(records)} drug-disease contraindications loaded")
+    return EXIT_OK
+
+
+def extract_mondo(args: argparse.Namespace) -> int:
+    obo, medic = Path(args.obo), Path(args.medic)
+    if not obo.exists() or not medic.exists():
+        print(f"need both {obo} and {medic}", file=sys.stderr)
+        return EXIT_NO_INPUT
+    wanted = {r.disease_id for r in read_contraindications(medic) if r.disease_id}
+    with obo.open(encoding="utf-8") as lines:
+        version, synonyms = read_synonyms(lines, wanted)
+    write_synonym_table(Path(args.out), version, synonyms)
+    count = sum(len(names) for names in synonyms.values())
+    print(f"MONDO {version}: {count} synonyms of {len(synonyms)} of {len(wanted)} diseases")
+    return EXIT_OK
+
+
+def _read_mondo(path: Path) -> tuple[str, list[tuple[str, str]]] | None:
+    return read_synonym_table(path) if path.exists() else None
+
+
+async def load_mondo(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    read = await asyncio.to_thread(_read_mondo, path)
+    if read is None:
+        print(f"no synonym table at {path}", file=sys.stderr)
+        return EXIT_NO_INPUT
+    version, rows = read
+    secret = get_settings().database_url
+    if secret is None:
+        print("set PHARMAVIQUE_DATABASE_URL (see .env.example)", file=sys.stderr)
+        return EXIT_NO_DATABASE
+    engine = create_engine(secret.get_secret_value())
+    try:
+        store = PostgresContraindicationStore(create_session_factory(engine))
+        await store.replace_synonyms(rows, snapshot_id=f"mondo-{version}")
+    finally:
+        await engine.dispose()
+    print(f"mondo: {len(rows)} disease synonyms loaded")
     return EXIT_OK

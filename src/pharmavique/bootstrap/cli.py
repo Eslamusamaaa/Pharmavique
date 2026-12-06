@@ -809,6 +809,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(identity_cli.create_operator(args))
     if args.command == "verify-account":
         return asyncio.run(identity_cli.verify_account(args))
+    if args.command == "interactions-extract-mondo":
+        return interactions_cli.extract_mondo(args)
+    if args.command == "interactions-load-mondo":
+        return asyncio.run(interactions_cli.load_mondo(args))
     if args.command == "interactions-load-medic":
         return asyncio.run(interactions_cli.load_medic(args))
     if args.command == "interactions-load":

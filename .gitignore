@@ -70,3 +70,5 @@ Thumbs.db
 # what the tools returned for each evaluated answer: large, and rebuilt by every run
 /data/eval/*/*-evidence.jsonl
 /data/loadtest/
+# MONDO's whole ontology (53 MB) stays on the machine; the synonyms used are in synonyms.tsv.
+/data/interactions/mondo/mondo.obo
