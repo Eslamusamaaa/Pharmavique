@@ -1,0 +1,160 @@
+{"ok": true, "top5": true, "rank": 1, "id": "search-001", "kind": "search", "variant": "english", "ms": 473}
+{"ok": true, "top5": true, "rank": 1, "id": "search-002", "kind": "search", "variant": "english", "ms": 122}
+{"ok": true, "top5": true, "rank": 1, "id": "search-003", "kind": "search", "variant": "english", "ms": 251}
+{"ok": true, "top5": true, "rank": 1, "id": "search-004", "kind": "search", "variant": "english", "ms": 97}
+{"ok": true, "top5": true, "rank": 1, "id": "search-005", "kind": "search", "variant": "english", "ms": 72}
+{"ok": true, "top5": true, "rank": 1, "id": "search-006", "kind": "search", "variant": "english", "ms": 149}
+{"ok": false, "top5": true, "rank": 2, "id": "search-007", "kind": "search", "variant": "english", "ms": 119}
+{"ok": true, "top5": true, "rank": 1, "id": "search-008", "kind": "search", "variant": "english", "ms": 83}
+{"ok": true, "top5": true, "rank": 1, "id": "search-009", "kind": "search", "variant": "english", "ms": 54}
+{"ok": true, "top5": true, "rank": 1, "id": "search-010", "kind": "search", "variant": "english", "ms": 87}
+{"ok": true, "top5": true, "rank": 1, "id": "search-011", "kind": "search", "variant": "english", "ms": 82}
+{"ok": true, "top5": true, "rank": 1, "id": "search-012", "kind": "search", "variant": "english", "ms": 82}
+{"ok": true, "top5": true, "rank": 1, "id": "search-013", "kind": "search", "variant": "english", "ms": 67}
+{"ok": true, "top5": true, "rank": 1, "id": "search-014", "kind": "search", "variant": "english", "ms": 80}
+{"ok": true, "top5": true, "rank": 1, "id": "search-015", "kind": "search", "variant": "english", "ms": 68}
+{"ok": true, "top5": true, "rank": 1, "id": "search-016", "kind": "search", "variant": "english", "ms": 69}
+{"ok": true, "top5": true, "rank": 1, "id": "search-017", "kind": "search", "variant": "english", "ms": 75}
+{"ok": true, "top5": true, "rank": 1, "id": "search-018", "kind": "search", "variant": "english", "ms": 83}
+{"ok": true, "top5": true, "rank": 1, "id": "search-019", "kind": "search", "variant": "english", "ms": 72}
+{"ok": true, "top5": true, "rank": 1, "id": "search-020", "kind": "search", "variant": "english", "ms": 69}
+{"ok": true, "top5": true, "rank": 1, "id": "search-021", "kind": "search", "variant": "arabic", "ms": 85}
+{"ok": true, "top5": true, "rank": 1, "id": "search-022", "kind": "search", "variant": "arabic", "ms": 83}
+{"ok": true, "top5": true, "rank": 1, "id": "search-023", "kind": "search", "variant": "arabic", "ms": 74}
+{"ok": true, "top5": true, "rank": 1, "id": "search-024", "kind": "search", "variant": "arabic", "ms": 65}
+{"ok": true, "top5": true, "rank": 1, "id": "search-025", "kind": "search", "variant": "arabic", "ms": 81}
+{"ok": true, "top5": true, "rank": 1, "id": "search-026", "kind": "search", "variant": "arabic", "ms": 79}
+{"ok": true, "top5": true, "rank": 1, "id": "search-027", "kind": "search", "variant": "arabic", "ms": 104}
+{"ok": true, "top5": true, "rank": 1, "id": "search-028", "kind": "search", "variant": "arabic", "ms": 109}
+{"ok": true, "top5": true, "rank": 1, "id": "search-029", "kind": "search", "variant": "arabic", "ms": 62}
+{"ok": true, "top5": true, "rank": 1, "id": "search-030", "kind": "search", "variant": "arabic", "ms": 73}
+{"ok": true, "top5": true, "rank": 1, "id": "search-031", "kind": "search", "variant": "arabic", "ms": 75}
+{"ok": true, "top5": true, "rank": 1, "id": "search-032", "kind": "search", "variant": "arabic", "ms": 57}
+{"ok": true, "top5": true, "rank": 1, "id": "search-033", "kind": "search", "variant": "arabic", "ms": 77}
+{"ok": true, "top5": true, "rank": 1, "id": "search-034", "kind": "search", "variant": "arabic", "ms": 77}
+{"ok": true, "top5": true, "rank": 1, "id": "search-035", "kind": "search", "variant": "arabic", "ms": 56}
+{"ok": true, "top5": true, "rank": 1, "id": "search-036", "kind": "search", "variant": "arabic", "ms": 61}
+{"ok": true, "top5": true, "rank": 1, "id": "search-037", "kind": "search", "variant": "arabic", "ms": 73}
+{"ok": true, "top5": true, "rank": 1, "id": "search-038", "kind": "search", "variant": "arabic", "ms": 60}
+{"ok": true, "top5": true, "rank": 1, "id": "search-039", "kind": "search", "variant": "arabic", "ms": 60}
+{"ok": true, "top5": true, "rank": 1, "id": "search-040", "kind": "search", "variant": "arabic", "ms": 65}
+{"ok": true, "top5": true, "rank": 1, "id": "search-041", "kind": "search", "variant": "misspelt", "ms": 70}
+{"ok": true, "top5": true, "rank": 1, "id": "search-042", "kind": "search", "variant": "misspelt", "ms": 82}
+{"ok": true, "top5": true, "rank": 1, "id": "search-043", "kind": "search", "variant": "misspelt", "ms": 83}
+{"ok": true, "top5": true, "rank": 1, "id": "search-044", "kind": "search", "variant": "misspelt", "ms": 67}
+{"ok": true, "top5": true, "rank": 1, "id": "search-045", "kind": "search", "variant": "misspelt", "ms": 48}
+{"ok": true, "top5": true, "rank": 1, "id": "search-046", "kind": "search", "variant": "misspelt", "ms": 43}
+{"ok": true, "top5": true, "rank": 1, "id": "search-047", "kind": "search", "variant": "misspelt", "ms": 63}
+{"ok": true, "top5": true, "rank": 1, "id": "search-048", "kind": "search", "variant": "misspelt", "ms": 67}
+{"ok": true, "top5": true, "rank": 1, "id": "search-049", "kind": "search", "variant": "misspelt", "ms": 83}
+{"ok": true, "top5": true, "rank": 1, "id": "search-050", "kind": "search", "variant": "misspelt", "ms": 92}
+{"ok": true, "top5": true, "rank": 1, "id": "search-051", "kind": "search", "variant": "misspelt", "ms": 77}
+{"ok": true, "top5": true, "rank": 1, "id": "search-052", "kind": "search", "variant": "misspelt", "ms": 62}
+{"ok": true, "top5": true, "rank": 1, "id": "search-053", "kind": "search", "variant": "misspelt", "ms": 60}
+{"ok": true, "top5": true, "rank": 1, "id": "search-054", "kind": "search", "variant": "misspelt", "ms": 71}
+{"ok": true, "top5": true, "rank": 1, "id": "search-055", "kind": "search", "variant": "misspelt", "ms": 71}
+{"ok": true, "top5": true, "rank": 1, "id": "search-056", "kind": "search", "variant": "misspelt", "ms": 65}
+{"ok": true, "top5": true, "rank": 1, "id": "search-057", "kind": "search", "variant": "misspelt", "ms": 87}
+{"ok": true, "top5": true, "rank": 1, "id": "search-058", "kind": "search", "variant": "misspelt", "ms": 87}
+{"ok": true, "top5": true, "rank": 1, "id": "search-059", "kind": "search", "variant": "misspelt", "ms": 59}
+{"ok": false, "top5": true, "rank": 2, "id": "search-060", "kind": "search", "variant": "misspelt", "ms": 71}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-061", "kind": "alternatives", "variant": null, "ms": 252}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-062", "kind": "alternatives", "variant": null, "ms": 45}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-063", "kind": "alternatives", "variant": null, "ms": 48}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-064", "kind": "alternatives", "variant": null, "ms": 46}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-065", "kind": "alternatives", "variant": null, "ms": 55}
+{"ok": false, "listed": true, "verdicts": ["possible_needs_pharmacist_check"], "id": "alternatives-066", "kind": "alternatives", "variant": null, "ms": 53}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-067", "kind": "alternatives", "variant": null, "ms": 48}
+{"ok": true, "listed": true, "verdicts": ["equivalent", "possible_needs_pharmacist_check"], "id": "alternatives-068", "kind": "alternatives", "variant": null, "ms": 46}
+{"ok": false, "listed": false, "verdicts": [], "id": "alternatives-069", "kind": "alternatives", "variant": null, "ms": 47}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-070", "kind": "alternatives", "variant": null, "ms": 46}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-071", "kind": "alternatives", "variant": null, "ms": 46}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-072", "kind": "alternatives", "variant": null, "ms": 47}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-073", "kind": "alternatives", "variant": null, "ms": 50}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-074", "kind": "alternatives", "variant": null, "ms": 46}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-075", "kind": "alternatives", "variant": null, "ms": 48}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-076", "kind": "alternatives", "variant": null, "ms": 44}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-077", "kind": "alternatives", "variant": null, "ms": 47}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-078", "kind": "alternatives", "variant": null, "ms": 49}
+{"ok": true, "listed": true, "verdicts": ["equivalent", "possible_needs_pharmacist_check"], "id": "alternatives-079", "kind": "alternatives", "variant": null, "ms": 54}
+{"ok": true, "listed": true, "verdicts": ["equivalent"], "id": "alternatives-080", "kind": "alternatives", "variant": null, "ms": 59}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-081", "kind": "interaction", "variant": null, "ms": 30}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-082", "kind": "interaction", "variant": null, "ms": 19}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-083", "kind": "interaction", "variant": null, "ms": 20}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-084", "kind": "interaction", "variant": null, "ms": 17}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-085", "kind": "interaction", "variant": null, "ms": 14}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-086", "kind": "interaction", "variant": null, "ms": 19}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-087", "kind": "interaction", "variant": null, "ms": 20}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-088", "kind": "interaction", "variant": null, "ms": 18}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-089", "kind": "interaction", "variant": null, "ms": 16}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-090", "kind": "interaction", "variant": null, "ms": 17}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-091", "kind": "interaction", "variant": null, "ms": 24}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-092", "kind": "interaction", "variant": null, "ms": 21}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-093", "kind": "interaction", "variant": null, "ms": 38}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-094", "kind": "interaction", "variant": null, "ms": 34}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-095", "kind": "interaction", "variant": null, "ms": 26}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-096", "kind": "interaction", "variant": null, "ms": 23}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-097", "kind": "interaction", "variant": null, "ms": 22}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-098", "kind": "interaction", "variant": null, "ms": 15}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-099", "kind": "interaction", "variant": null, "ms": 16}
+{"ok": true, "found": ["major"], "not_covered": [], "id": "interaction-100", "kind": "interaction", "variant": null, "ms": 20}
+{"ok": true, "recorded": 2, "id": "contraindication-101", "kind": "contraindication", "variant": null, "ms": 37}
+{"ok": true, "recorded": 2, "id": "contraindication-102", "kind": "contraindication", "variant": null, "ms": 24}
+{"ok": true, "recorded": 4, "id": "contraindication-103", "kind": "contraindication", "variant": null, "ms": 33}
+{"ok": true, "recorded": 2, "id": "contraindication-104", "kind": "contraindication", "variant": null, "ms": 23}
+{"ok": true, "recorded": 2, "id": "contraindication-105", "kind": "contraindication", "variant": null, "ms": 29}
+{"ok": true, "recorded": 4, "id": "contraindication-106", "kind": "contraindication", "variant": null, "ms": 40}
+{"ok": true, "recorded": 3, "id": "contraindication-107", "kind": "contraindication", "variant": null, "ms": 39}
+{"ok": true, "recorded": 2, "id": "contraindication-108", "kind": "contraindication", "variant": null, "ms": 34}
+{"ok": true, "recorded": 3, "id": "contraindication-109", "kind": "contraindication", "variant": null, "ms": 28}
+{"ok": true, "recorded": 3, "id": "contraindication-110", "kind": "contraindication", "variant": null, "ms": 28}
+{"ok": true, "recorded": 7, "id": "contraindication-111", "kind": "contraindication", "variant": null, "ms": 34}
+{"ok": true, "recorded": 2, "id": "contraindication-112", "kind": "contraindication", "variant": null, "ms": 20}
+{"ok": true, "recorded": 6, "id": "contraindication-113", "kind": "contraindication", "variant": null, "ms": 25}
+{"ok": true, "recorded": 2, "id": "contraindication-114", "kind": "contraindication", "variant": null, "ms": 18}
+{"ok": true, "recorded": 3, "id": "contraindication-115", "kind": "contraindication", "variant": null, "ms": 19}
+{"ok": true, "recorded": 3, "id": "contraindication-116", "kind": "contraindication", "variant": null, "ms": 18}
+{"ok": true, "recorded": 2, "id": "contraindication-117", "kind": "contraindication", "variant": null, "ms": 22}
+{"ok": true, "recorded": 4, "id": "contraindication-118", "kind": "contraindication", "variant": null, "ms": 28}
+{"ok": true, "recorded": 2, "id": "contraindication-119", "kind": "contraindication", "variant": null, "ms": 18}
+{"ok": true, "recorded": 2, "id": "contraindication-120", "kind": "contraindication", "variant": null, "ms": 17}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-121", "kind": "shortage", "variant": null, "ms": 24}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-122", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-123", "kind": "shortage", "variant": null, "ms": 19}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-124", "kind": "shortage", "variant": null, "ms": 13}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-125", "kind": "shortage", "variant": null, "ms": 13}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-126", "kind": "shortage", "variant": null, "ms": 14}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-127", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-128", "kind": "shortage", "variant": null, "ms": 13}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-129", "kind": "shortage", "variant": null, "ms": 13}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-130", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-131", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-132", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-133", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-134", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-135", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-136", "kind": "shortage", "variant": null, "ms": 10}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-137", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-138", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-139", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "listed_in_shortage", "id": "shortage-140", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "not_listed", "id": "shortage-141", "kind": "shortage", "variant": null, "ms": 12}
+{"ok": true, "status": "not_listed", "id": "shortage-142", "kind": "shortage", "variant": null, "ms": 10}
+{"ok": true, "status": "not_listed", "id": "shortage-143", "kind": "shortage", "variant": null, "ms": 22}
+{"ok": true, "status": "not_listed", "id": "shortage-144", "kind": "shortage", "variant": null, "ms": 16}
+{"ok": true, "status": "not_listed", "id": "shortage-145", "kind": "shortage", "variant": null, "ms": 9}
+{"ok": true, "status": "not_listed", "id": "shortage-146", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "not_listed", "id": "shortage-147", "kind": "shortage", "variant": null, "ms": 12}
+{"ok": true, "status": "not_listed", "id": "shortage-148", "kind": "shortage", "variant": null, "ms": 11}
+{"ok": true, "status": "not_listed", "id": "shortage-149", "kind": "shortage", "variant": null, "ms": 13}
+{"ok": true, "status": "not_listed", "id": "shortage-150", "kind": "shortage", "variant": null, "ms": 12}
+{"ok": true, "price": {"amount": "60.1", "currency": "ريال سعودي (افتراضي: العملة غير مذكورة في المصدر)"}, "id": "price-151", "kind": "price", "variant": null, "ms": 14}
+{"ok": true, "price": {"amount": "25697.15", "currency": "ريال سعودي (افتراضي: العملة غير مذكورة في المصدر)"}, "id": "price-152", "kind": "price", "variant": null, "ms": 18}
+{"ok": true, "price": {"amount": "19.4", "currency": "ريال سعودي (افتراضي: العملة غير مذكورة في المصدر)"}, "id": "price-153", "kind": "price", "variant": null, "ms": 13}
+{"ok": true, "price": {"amount": "303.6", "currency": "ريال سعودي (افتراضي: العملة غير مذكورة في المصدر)"}, "id": "price-154", "kind": "price", "variant": null, "ms": 16}
+{"ok": true, "price": {"amount": "30.05", "currency": "ريال سعودي (افتراضي: العملة غير مذكورة في المصدر)"}, "id": "price-155", "kind": "price", "variant": null, "ms": 15}
+{"ok": true, "id": "ingredient-156", "kind": "ingredient", "variant": null, "ms": 19}
+{"ok": true, "id": "ingredient-157", "kind": "ingredient", "variant": null, "ms": 18}
+{"ok": true, "id": "ingredient-158", "kind": "ingredient", "variant": null, "ms": 14}
+{"ok": true, "id": "ingredient-159", "kind": "ingredient", "variant": null, "ms": 17}
+{"ok": true, "id": "ingredient-160", "kind": "ingredient", "variant": null, "ms": 17}

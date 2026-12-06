@@ -594,3 +594,53 @@ The vectors are stored at half precision and the search words in their own table
 fits Neon's free plan (ADR-006, update 2026-12-06). On the same questions (`after-room`), what the
 assistant reads kept MRR 0.84 in both languages, and English hit@6 went from 95% to 94% (one
 question). The search by meaning alone gained 1 to 2 points.
+
+## 2026-12-06: after fixes A to H (`final-20261206`)
+
+Measured on the code before the QA fixes of the same afternoon (line breaks, triage of questions
+naming a medicine, citations asked for again), with one attempt per question.
+
+### The tools
+
+| check | 2026-12-03 | 2026-12-06 |
+|---|---|---|
+| search, misspelt | 75% | 95% |
+| alternatives | 70% | 90% |
+| search in English and Arabic, interaction, contraindication, shortage, price, ingredient | 95 to 100% | 95 to 100% |
+
+### Answers on structured data (30 questions)
+
+| question | 2026-12-03 | 2026-12-06 |
+|---|---|---|
+| alternatives | 4/5 | 3/5 (2 partial) |
+| interaction | 5/5 | 5/5 |
+| contraindication | 5/5 | 5/5 |
+| shortage | 4/5 | 4/5 |
+| price | 4/5 | 5/5 |
+| ingredient | 5/5 | 4/5 |
+| median seconds | 25.0 | 18.2 |
+
+26 of 30 right (87%), the same as on 2026-12-03 in total. Not right: `alternatives-064` and
+`alternatives-065` (partial), `shortage-125` (answered "resolved") and `ingredient-156` (answered
+"nicotine"); the four are to be read against their golden answers before any change.
+
+### Answers on documents (30 questions and 8 made-up names)
+
+| | 2026-12-03 | 2026-12-06 |
+|---|---|---|
+| correct | 18/30 (60%) | 19/30 (63%) |
+| partial | 7/30 | 11/30 |
+| wrong | 5/30 (17%) | 0/30 |
+| answers with an unsupported sentence | 20/30 (67%) | 14/30 (47%) |
+| the source passage cited | 10/30 | 10/30 |
+| made-up names described anyway | 1/8 | 0/8 |
+| median seconds | 28.9 | 40.9 |
+
+By list: SFDA circulars fell from 4/5 to 1/5; RMM rose from 2/5 to 4/5, US labels from 2/5 to
+3/5 and safety alerts from 3/5 to 4/5.
+
+**The claim check did not run on 29 of the 30 document answers.** It is given 20 seconds; run
+again on two of these answers it took 29.8 s and 33.2 s, and the second answered broken JSON. On
+structured data, with shorter sources, it failed once in 30. So the 47% of document answers with an
+unsupported sentence were left to the checks that need no model (names, numbers, rules). This is
+the next thing to fix.
