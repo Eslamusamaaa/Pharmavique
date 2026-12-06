@@ -21,6 +21,38 @@ in `PHARMAVIQUE_VISION_MODELS`. The text is clean and printed, so **these number
 - Not covered by these numbers: glare, angles, blur, crowded shelves, boxes whose name is partly hidden,
   Arabic-only boxes, handwritten prescriptions, photos taken in a pharmacy. They are the real risk.
 
+### Pharmacy box photos and the strength fix (2026-12-06)
+
+25 real pharmacy box pictures from `catalog.product_pictures` (kind `real`, status `matched`, verification
+`confirmed`, so pictures whose text an earlier OCR already confirmed: a regression check, not a measure on
+new photos), and 8 drawn prescriptions of 3 medicines. Same pictures before and after the change.
+
+| Scan | Measure | Before | After |
+|---|---|---|---|
+| Box (25) | Name read | 21 (84%) | 22 (88%) |
+| Box (25) | Exact product first | 17 (68%) | 18 (72%) |
+| Box (25) | Exact product in the three offered | 20 (80%) | 21 (84%) |
+| Prescription (24) | Exact product first | 17 (71%) | 19 (79%) |
+| Prescription (24) | Doses read | 0 | 0 |
+
+The name was read and the wrong strength of the brand came first, marked confident. Three causes, fixed in
+`bootstrap/recognition_candidates.py`:
+
+- **One shared number counted as the same strength.** "VIDONORM 5MG/8MG" matched "5MG/4MG" through the 5,
+  "UNASYN 1000:500MG" matched "500:250MG" through the 500. Now a strength agrees only when a source states
+  exactly what was read, or a combination's total ("Clavodar 1g" is 875 plus 125 mg); one holding the other
+  counts a little; anything else is another strength, ranked down and marked.
+- **The English and Arabic names were merged.** SFDA swapped the Arabic names of the two TAKEPRON capsules
+  (the 15 mg one says "30 ملجم"), so both looked right. The Arabic name now counts only when neither the
+  English name nor the ingredients state a strength.
+- **Names without a strength** ("Remox", 250 mg and 500 mg) could not be told apart. Product cards now carry
+  each ingredient's strength from the SFDA details page (`ProductCard.ingredients`), compared in mg.
+
+What is left is not the matching: SFDA registers some products twice with the same strength and form
+(SEFARIX 300 mg capsules `0904257214` and `2512223037`), two pictures are filed under the wrong product
+(the TRACTOCILE picture of `0809222595` shows the concentrate for infusion; the CLAVODAR picture of
+`1904269456` shows the 1 g tablets box), and three Arabic or partly hidden names were not read.
+
 ## Measure real photos (the dataset format)
 
 Decision of 2026-11-25: the photos come from the internet and from pictures people posted (a patient, a
