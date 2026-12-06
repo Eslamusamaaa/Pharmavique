@@ -176,14 +176,16 @@ async def test_a_question_that_is_the_query_is_not_searched_twice() -> None:
     assert embedder.calls == [["warning"]]
 
 
-async def test_a_passage_found_only_by_words_ranks_below_one_found_only_by_meaning() -> None:
-    # measured 2026-12-03: the word search is the weaker signal; at equal weight it pulled the
-    # right passage out of the first 6 for 10% of English questions
-    search = FakeSearch(by_vector=[passage("meaning")], by_text=[passage("words")])
+async def test_the_word_search_counts_as_much_as_the_search_by_meaning() -> None:
+    # measured 2026-12-06: once rare words weigh more, the word search alone found the answer
+    # for 93% of English questions; at half weight it was held below weaker vector matches
+    search = FakeSearch(
+        by_vector=[passage("other"), passage("meaning")], by_text=[passage("words")]
+    )
 
-    found = await RetrievePassages(search, FakeEmbedder()).search("warning", limit=2)
+    found = await RetrievePassages(search, FakeEmbedder()).search("warning", limit=3)
 
-    assert [p.chunk_id for p in found] == ["meaning", "words"]
+    assert [p.chunk_id for p in found] == ["other", "words", "meaning"]
 
 
 def test_a_ranking_with_less_weight_counts_less() -> None:

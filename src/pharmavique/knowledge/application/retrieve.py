@@ -16,10 +16,12 @@ from pharmavique.knowledge.application.ports import Embedder, PassageSearch
 from pharmavique.knowledge.domain.retrieval import Passage, excerpt, fuse, gather
 
 CANDIDATES = 20
-# The word search counts half as much as a search by meaning: measured on the evaluation's 150
-# questions (2026-12-03), equal weight pulled the right passage out of the first 6 for one English
-# question in ten, and half weight kept every gain it brings with the English query.
-TEXT_WEIGHT = 0.5
+# The word search counts as much as a search by meaning. It counted half while every word weighed
+# the same (2026-12-03); once rare words weigh more it found the answer alone for 93% of English
+# questions, and equal weight put it in what the assistant reads for 92% (86% at half weight) and
+# 86% of Arabic ones (84%). More weight scored higher still, but the evaluation's questions borrow
+# their passage's words, which favours the word search: equal weight is not tuned to that.
+TEXT_WEIGHT = 1.0
 # What the assistant reads of one passage: more is refused by the free model plans (six passages
 # of 1,200 characters made one call of 12,500 tokens). The part holding the query's words is kept.
 PASSAGE_CHARS = 800
