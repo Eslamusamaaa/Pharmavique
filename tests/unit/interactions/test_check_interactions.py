@@ -199,3 +199,21 @@ async def test_a_label_stored_under_the_registry_spelling_is_still_found() -> No
     assert [(f.kind, f.quote) for f in report.findings] == [
         ("label_mention", "Dabigatran exposure may rise.")
     ]
+
+
+async def test_a_label_naming_the_same_substance_under_a_longer_name_is_not_a_mention() -> None:
+    # sample reviewed 2026-12-06: the mycophenolate label names "mycophenolate mofetil", the
+    # calcium chloride label names "calcium": the same medicine, not one acting with another
+    mycophenolate = LabelSection(
+        "mycophenolate",
+        "MYCOPHENOLATE: drug interactions",
+        ("Antacids reduce mycophenolate mofetil efficacy.",),
+        "u",
+    )
+    check = CheckInteractions(
+        FakeStore(WARFARIN_ASPIRIN), FakeLabels({"mycophenolate": mycophenolate})
+    )
+
+    report = await check.run([product("1", "MYCOPHENOLATE"), product("2", "MYCOPHENOLATE MOFETIL")])
+
+    assert [f.kind for f in report.findings] == []

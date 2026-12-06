@@ -97,6 +97,9 @@ class CheckInteractions:
         for (reg_a, name_a, keys_a), (reg_b, name_b, keys_b) in pairs:
             if VEHICLES & {base_key(name_a), base_key(name_b)}:
                 continue
+            words_a, words_b = set(base_key(name_a).split()), set(base_key(name_b).split())
+            if words_a <= words_b or words_b <= words_a:
+                continue  # one name inside the other: the same substance ("calcium chloride")
             for own, own_keys, other_keys in ((name_a, keys_a, keys_b), (name_b, keys_b, keys_a)):
                 section = next(
                     (sections[k] for k in (base_key(own), *own_keys) if k in sections), None
