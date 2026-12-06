@@ -35,6 +35,18 @@ def card_of(stored: StoredProduct) -> ProductCard:
         authorization_status=data.authorization_status.raw if data.authorization_status else None,
         marketing_status=data.marketing_status.raw if data.marketing_status else None,
         legal_status=data.legal_status.raw if data.legal_status else None,
+        ingredients=_ingredient_details(stored),
+    )
+
+
+def _ingredient_details(stored: StoredProduct) -> tuple[IngredientDetail, ...]:
+    return tuple(
+        IngredientDetail(
+            line.name,
+            format(line.strength, "f") if line.strength is not None else None,
+            line.unit,
+        )
+        for line in stored.data.ingredients
     )
 
 
@@ -44,14 +56,7 @@ def details_of(stored: StoredProduct) -> ProductDetails:
     provenance = stored.provenance
     return ProductDetails(
         card=card_of(stored),
-        ingredients=tuple(
-            IngredientDetail(
-                line.name,
-                format(line.strength, "f") if line.strength is not None else None,
-                line.unit,
-            )
-            for line in data.ingredients
-        ),
+        ingredients=_ingredient_details(stored),
         route_en=data.route.en if data.route else None,
         route_ar=data.route.ar if data.route else None,
         package_type=data.package.package_type,

@@ -17,6 +17,13 @@ MAX_EXPORT_PAGE = 10_000
 
 
 @dataclass(frozen=True, slots=True)
+class IngredientDetail:
+    name: str
+    strength: str | None  # as a plain decimal string; None when the source gives none
+    unit: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ProductCard:
     market: Market
     register_number: str
@@ -32,13 +39,9 @@ class ProductCard:
     authorization_status: str | None  # as the source wrote it
     marketing_status: str | None  # as the source wrote it
     legal_status: str | None = None  # as the source wrote it, for example "OTC" or "Prescription"
-
-
-@dataclass(frozen=True, slots=True)
-class IngredientDetail:
-    name: str
-    strength: str | None  # as a plain decimal string; None when the source gives none
-    unit: str | None
+    # each active ingredient with its strength as the source states it (a scan tells apart the
+    # strengths of one brand with it, also when the trade name carries none)
+    ingredients: tuple[IngredientDetail, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
