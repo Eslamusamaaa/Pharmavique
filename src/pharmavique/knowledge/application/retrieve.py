@@ -4,15 +4,17 @@ The documents are English. The assistant writes the search words in English, and
 words (in Arabic, say) are searched by meaning beside them, so neither language is lost
 (evaluation report 2026-12-03, root cause C).
 
-Text search always runs, so retrieval still works without an embedding key or when the provider is
-down (ADR-005: fall back instead of failing). Nothing is generated here; passages are returned as
-they are stored, each with its official source.
+A reranker then reads each candidate with the query and orders them by how well they answer it
+(evaluation 2026-12-06). Text search always runs, and a reranker that fails leaves the search order,
+so retrieval still works without an embedding key or a reranker (ADR-005: fall back instead of
+failing). Nothing is generated here; passages are returned as they are stored, each with its
+official source.
 """
 
 from collections.abc import Sequence
 from dataclasses import replace
 
-from pharmavique.knowledge.application.ports import Embedder, PassageSearch
+from pharmavique.knowledge.application.ports import Embedder, PassageSearch, Reranker
 from pharmavique.knowledge.domain.retrieval import Passage, excerpt, fuse, gather
 
 CANDIDATES = 20
@@ -28,24 +30,39 @@ PASSAGE_CHARS = 800
 
 
 def assemble(
-    rankings: Sequence[Sequence[Passage]],
-    weights: Sequence[float],
-    words: str,
-    limit: int,
-    chars: int = PASSAGE_CHARS,
+    ranked: Sequence[Passage], words: str, limit: int, chars: int = PASSAGE_CHARS
 ) -> list[Passage]:
-    """The passages the assistant reads: the rankings fused, neighbouring pieces of one section
-    joined in one place, and of each the part holding most of `words`."""
-    ranked = fuse(*rankings, limit=CANDIDATES, weights=weights)
+    """The passages the assistant reads from an ordered list of candidates: neighbouring pieces of
+    one section joined in one place, and of each the part holding most of `words`."""
     return [
         replace(found, text=excerpt(found.text, words, chars)) for found in gather(ranked, limit)
     ]
 
 
+async def rerank(
+    reranker: Reranker | None, query: str, candidates: Sequence[Passage]
+) -> list[Passage]:
+    """`candidates` ordered by the reranker's score for `query`, best first; in their own order
+    when there is no reranker or it fails (a daily allowance used up, the provider down)."""
+    if reranker is None or not candidates:
+        return list(candidates)
+    try:
+        scores = await reranker.scores(query, [f"{p.title}\n{p.text}" for p in candidates])
+    except Exception:
+        return list(candidates)
+    if len(scores) != len(candidates):
+        return list(candidates)
+    order = sorted(range(len(candidates)), key=lambda index: -scores[index])
+    return [candidates[index] for index in order]
+
+
 class RetrievePassages:
-    def __init__(self, search: PassageSearch, embedder: Embedder | None) -> None:
+    def __init__(
+        self, search: PassageSearch, embedder: Embedder | None, reranker: Reranker | None = None
+    ) -> None:
         self._search = search
         self._embedder = embedder
+        self._reranker = reranker
 
     async def search(
         self,
@@ -56,7 +73,7 @@ class RetrievePassages:
     ) -> list[Passage]:
         """Passages for `query` (the search words, in the documents' language) and, when given,
         `question` (the user's own words, in any language): both are searched by meaning, the
-        query also by its words, and the rankings are fused."""
+        query also by its words, the rankings are fused and the candidates reranked."""
         texts = [query]
         if question.strip() and question.strip() != query.strip():
             texts.append(question.strip())
@@ -74,7 +91,9 @@ class RetrievePassages:
                 rankings = []
         weights = [1.0] * len(rankings) + [TEXT_WEIGHT]
         rankings.append(await self._search.by_text(query, register_numbers, CANDIDATES))
-        return assemble(rankings, weights, " ".join(texts), limit)
+        candidates = fuse(*rankings, limit=CANDIDATES, weights=weights)
+        ranked = await rerank(self._reranker, query, candidates)
+        return assemble(ranked, " ".join(texts), limit)
 
     async def named(self, name: str, limit: int = 6) -> list[Passage]:
         """Passages that name `name` as written: a brand not registered here is named in the

@@ -194,3 +194,18 @@ def test_the_larger_models_answer_before_the_small_cloudflare_one(
         "big/model:free",
         "@cf/google/gemma-4-26b-a4b-it",
     ]
+
+
+def test_the_reranker_runs_on_the_cloudflare_account_and_is_off_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pharmavique.bootstrap.ai import build_reranker
+
+    cloud = settings(monkeypatch, {"CLOUDFLARE_API_TOKEN": "t", "CLOUDFLARE_ACCOUNT_ID": "abc123"})
+    reranker = build_reranker(cloud)
+
+    assert reranker is not None
+    assert reranker.url == (
+        "https://api.cloudflare.com/client/v4/accounts/abc123/ai/run/@cf/baai/bge-reranker-base"
+    )
+    assert build_reranker(settings(monkeypatch, {"OPENROUTER_API_KEY": "o"})) is None

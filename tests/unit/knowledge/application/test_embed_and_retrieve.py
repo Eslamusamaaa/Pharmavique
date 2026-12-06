@@ -205,3 +205,43 @@ async def test_a_name_is_looked_up_as_written_in_the_passages_not_by_meaning() -
     assert [p.chunk_id for p in found] == ["names-it"]
     assert search.names == ["AZILECT"]
     assert embedder.calls == []
+
+
+class FakeReranker:
+    def __init__(self, scores: dict[str, float] | None = None) -> None:
+        self.by_text = scores or {}
+        self.calls: list[tuple[str, list[str]]] = []
+
+    async def scores(self, query: str, texts: Sequence[str]) -> list[float]:
+        self.calls.append((query, list(texts)))
+        if not self.by_text:
+            raise ConnectionError("daily allowance used up")
+        return [self.by_text.get(text.split("\n", 1)[1], 0.0) for text in texts]
+
+
+async def test_a_reranker_orders_the_candidates_by_how_well_each_answers_the_query() -> None:
+    # evaluation 2026-12-06: the answer was among the first 20 far more often than in the 4 the
+    # assistant reads; a reranker that reads each passage with the query put it there for 95%
+    search = FakeSearch(
+        by_vector=[passage("near", "near"), passage("answer", "answer")], by_text=[]
+    )
+    reranker = FakeReranker({"near": 0.1, "answer": 0.9})
+
+    found = await RetrievePassages(search, FakeEmbedder(), reranker).search(
+        "fentanyl benzodiazepines", limit=2, question="وش خطر الفنتانيل مع المنومات؟"
+    )
+
+    assert [p.chunk_id for p in found] == ["answer", "near"]
+    query, texts = reranker.calls[0]
+    assert query == "fentanyl benzodiazepines"  # the English words: the reranker reads English
+    assert texts == ["title near\nnear", "title answer\nanswer"]
+
+
+async def test_without_the_reranker_the_passages_keep_the_search_order() -> None:
+    search = FakeSearch(
+        by_vector=[passage("near", "near"), passage("answer", "answer")], by_text=[]
+    )
+
+    found = await RetrievePassages(search, FakeEmbedder(), FakeReranker()).search("q", limit=2)
+
+    assert [p.chunk_id for p in found] == ["near", "answer"]

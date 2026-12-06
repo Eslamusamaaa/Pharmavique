@@ -31,7 +31,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.assistant.domain.answers import Level
-from pharmavique.bootstrap.ai import build_assistant, build_chat_model, build_embedder
+from pharmavique.bootstrap.ai import (
+    build_assistant,
+    build_chat_model,
+    build_embedder,
+    build_reranker,
+)
 from pharmavique.bootstrap.eval_runs import (
     TraceCollector,
     attempt_lines,
@@ -48,7 +53,12 @@ from pharmavique.catalog.infrastructure.persistence.price_changes import (
 )
 from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProductReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
-from pharmavique.knowledge.application.retrieve import PASSAGE_CHARS, TEXT_WEIGHT, assemble
+from pharmavique.knowledge.application.retrieve import (
+    PASSAGE_CHARS,
+    TEXT_WEIGHT,
+    assemble,
+    rerank,
+)
 from pharmavique.knowledge.domain.evaluation import (
     first_answering_rank,
     parse_answer_verdict,
@@ -303,6 +313,7 @@ def _stamp(label: str) -> str:
 # ---- retrieval -----------------------------------------------------------------------------------
 async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[AsyncSession]) -> int:
     embedder = build_embedder(get_settings())
+    reranker = build_reranker(get_settings())
     if embedder is None:
         print("no embedding provider is configured", file=sys.stderr)
         return EXIT_NOT_CONFIGURED
@@ -352,9 +363,10 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
             ranks["hybrid_on_drug_page"] = rank(
                 fuse(vector_on_page, text_on_page, limit=CANDIDATES, weights=_WEIGHTS)
             )
-        # what the assistant reads: READ passages of PASSAGE_CHARS, before and after they were
-        # gathered by section and cut to the part holding the query's words
-        own = ([by_vector, by_text], list(_WEIGHTS), question)
+        # what the assistant reads: READ passages of PASSAGE_CHARS, as they were first cut, then
+        # gathered by section and cut to the part holding the query's words, then also reranked
+        # with the English words (the model writes them; here the question's English wording)
+        own = ([by_vector, by_text], list(_WEIGHTS), question, question)
         if language == "ar" and (item["id"], "en") in english:
             english_vector, english_question = english[(item["id"], "en")]
             by_english = await search.by_vector(embedder.model, english_vector, [], CANDIDATES)
@@ -363,11 +375,14 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
                 [by_english, by_vector, text_english],
                 [1.0, 1.0, TEXT_WEIGHT],
                 f"{english_question} {question}",
+                english_question,
             )
-        rankings, weights, words = own
+        rankings, weights, words, query = own
         first = fuse(*rankings, limit=READ, weights=weights)
         ranks["read_before"] = rank([replace(p, text=p.text[:PASSAGE_CHARS]) for p in first])
-        ranks["read"] = rank(assemble(rankings, weights, words, READ))
+        candidates = fuse(*rankings, limit=CANDIDATES, weights=weights)
+        ranks["read_without_reranker"] = rank(assemble(candidates, words, READ))
+        ranks["read"] = rank(assemble(await rerank(reranker, query, candidates), words, READ))
         if language == "ar" and (item["id"], "en") in english:
             # what production does: the model's English query (here the question's English
             # wording, a proxy) by meaning and by words, beside the user's own words
@@ -411,6 +426,7 @@ def _retrieval_report(rows: Sequence[dict[str, Any]]) -> str:
         "hybrid_with_english_query",
         "hybrid_on_drug_page",
         "read_before",
+        "read_without_reranker",
         "read",
     )
     lines = [

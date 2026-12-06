@@ -68,3 +68,11 @@ class PassageSearch(Protocol):
     async def by_name(self, name: str, limit: int) -> list[Passage]:
         """Passages holding `name` as a whole phrase (its words together, in order)."""
         ...
+
+
+class Reranker(Protocol):
+    """Reads a query with each passage and scores how well the passage answers it."""
+
+    async def scores(self, query: str, texts: Sequence[str]) -> list[float]:
+        """One score per text, in the order given; higher is better."""
+        ...

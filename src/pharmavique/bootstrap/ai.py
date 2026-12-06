@@ -39,6 +39,7 @@ from pharmavique.interactions.infrastructure.postgres import (
     PostgresInteractionStore,
 )
 from pharmavique.knowledge.application.retrieve import RetrievePassages
+from pharmavique.knowledge.infrastructure.cloudflare_reranker import CloudflareReranker
 from pharmavique.knowledge.infrastructure.openai_embedder import (
     FallbackEmbedder,
     OpenAICompatibleEmbedder,
@@ -98,6 +99,15 @@ def build_embedder(settings: Settings) -> FallbackEmbedder | None:
             )
         )
     return FallbackEmbedder(embedders) if embedders else None
+
+
+def build_reranker(settings: Settings) -> CloudflareReranker | None:
+    """bge-reranker-base on the same Cloudflare account as the embeddings, when it is configured
+    (free within the daily Workers AI allowance; retrieval keeps its own order without it)."""
+    url, token = settings.cloudflare_base_url, settings.cloudflare_api_token
+    if url is None or token is None:
+        return None
+    return CloudflareReranker(str(url), token.get_secret_value())
 
 
 def has_chat_model(settings: Settings) -> bool:
@@ -429,7 +439,11 @@ def build_drug_facts(
 ) -> ContractDrugFacts:
     """What the assistant's tools read: registry, documents, interactions, contraindications and
     the SFDA shortage lists (also used by the structured-data evaluation, ADR-027)."""
-    passages = RetrievePassages(PostgresPassageSearch(session_factory), build_embedder(settings))
+    passages = RetrievePassages(
+        PostgresPassageSearch(session_factory),
+        build_embedder(settings),
+        build_reranker(settings),
+    )
     return ContractDrugFacts(
         search,
         catalog,
