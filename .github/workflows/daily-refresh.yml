@@ -107,6 +107,11 @@ jobs:
       - name: Refresh
         run: bash scripts/daily_refresh.sh
 
+      # the free plan holds 1,024 MB: a warning here comes days before a write fails
+      - name: Room on the database
+        if: always()
+        run: uv run python scripts/db_size_report.py
+
       - name: What happened
         if: always()
         run: |

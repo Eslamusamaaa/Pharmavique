@@ -1,6 +1,7 @@
 # Apply the database migrations to the production database (Neon), started by hand.
 # A copy of the catalog schema is kept for two days first. It never runs at the same time as the
-# daily refresh: they share one concurrency group.
+# daily refresh: they share one concurrency group, so it may wait for a refresh to end. A migration
+# that needs much room checks it before it writes (foundation/db/room.py); each one commits alone.
 name: Database migrate
 
 on:
@@ -25,6 +26,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
+      - name: Room on the database
+        run: uv run python scripts/db_size_report.py
       - name: Report what the migrations would remove
         run: uv run python scripts/db_damage_report.py
       - name: Copy the catalog schema first
@@ -42,4 +45,7 @@ jobs:
       - name: Migrate
         run: uv run alembic upgrade heads
       - name: Report again
-        run: uv run python scripts/db_damage_report.py
+        if: always()
+        run: |
+          uv run python scripts/db_damage_report.py
+          uv run python scripts/db_size_report.py
