@@ -4,10 +4,16 @@ DDInter has no record for 698 of the registry's 1,577 ingredients (dabigatran, c
 others; evaluation 2026-12-03, root cause G). Their US labels often name the medicines they act
 with. A mention is quoted as the label says it, with no severity: the label is the source, and the
 reader sees the sentence. A sentence that says there is no interaction is not a mention.
+
+A sample of 50 mentions reviewed 2026-12-06 had 12 wrong. Nine came from three causes handled here:
+a sentence cut where the stored label pieces meet, other wordings of "no dose change", and a name
+that is part of another term ("calcium free", "alanine transaminase", "FLUDARABINE PHOSPHATE").
 """
 
 import re
 from collections.abc import Iterable, Sequence
+
+from pharmavique.interactions.domain.names import SALT_WORDS
 
 MIN_NAME = 4
 QUOTE = 400  # characters of a quoted sentence at most
@@ -16,22 +22,70 @@ _NONE = re.compile(
     r"\bno (?:clinically )?(?:significant|relevant|meaningful|important) "
     r"(?:\w+ ){0,2}(?:interactions?|effects?|changes?)"
     r"|\b(?:did|does|do) not (?:affect|alter|change|influence|interact)"
+    r"|\b(?:did|does|do) not (?:reveal|show|demonstrate|result in) (?:any |an? )?"
+    r"(?:\w+ ){0,3}interactions?"
     r"|\bno (?:\w+ ){0,2}interactions? (?:was|were|is|are|has been|have been)"
     r" (?:seen|observed|found)"
-    r"|\bno dos(?:e|age|ing) (?:adjustment|change)s? (?:is|are) (?:needed|required|necessary)"
+    r"|\bno dos(?:e|age|ing) (?:adjustments?|changes?)(?: (?:is|are))?"
+    r" (?:needed|required|necessary|recommended|warranted)"
+    r"|\bdos(?:e|age|ing) (?:adjustments?|changes?) (?:is|are) not"
+    r" (?:needed|required|necessary|recommended|warranted)"
     r"|\b(?:does|do) not require (?:a |any )?dos(?:e|age|ing) (?:adjustment|change)",
     re.IGNORECASE,
 )
-# A name used for a measure or a class of drugs, not for the medicine: "calcium channel
-# blocker", "serum calcium", "prothrombin time", "potassium levels".
+# A name used for a measure, a class of drugs or a test, not for the medicine: "calcium channel
+# blocker", "serum calcium", "prothrombin time", "potassium levels", "calcium free phosphate
+# binders", "phosphate-binding agents", "phosphate transport", "alanine transaminase",
+# "radioactive iodine uptake".
 _AS_MEASURE_AFTER = re.compile(
     r"\s*(?:-\s*)?(?:time|times|levels?|concentrations?|channels?|values?|homeostasis|balance"
-    r"|excretion|metabolism|status|deficiency|loss|antagonists?|blockers?|inhibitors?)\b",
+    r"|excretion|metabolism|status|deficiency|loss|antagonists?|blockers?|inhibitors?"
+    r"|free|binding|binders?|transaminase|aminotransferase|uptake|transport)\b",
     re.IGNORECASE,
 )
 _AS_MEASURE_BEFORE = re.compile(
     r"\b(?:serum|plasma|blood|urinary|urine|ionized)\s+$", re.IGNORECASE
 )
+# A salt word right after another word belongs to that drug's name ("Fludarabine phosphate",
+# "Prednisolone Sodium Phosphate"), unless that word only links it to the sentence.
+_WORD_BEFORE = re.compile(r"([A-Za-z][A-Za-z-]*)\s+$")
+_LINKING = frozenset(
+    {
+        "a", "an", "and", "any", "as", "both", "by", "contain", "containing", "contains",
+        "dietary", "either", "elemental", "from", "high-dose", "in", "include", "includes",
+        "including", "intravenous", "iv", "like", "nor", "of", "on", "or", "oral", "other",
+        "plus", "such", "supplemental", "than", "the", "to", "using", "versus", "vs", "with",
+    }
+)  # fmt: skip
+_JOIN_LOOK = 600  # characters at the end of a piece where the next piece may start
+
+
+def _joined(texts: Sequence[str]) -> str:
+    """The pieces of one section as one text. Stored pieces repeat up to 200 characters of the one
+    before, at a word boundary, so a sentence may start in one and end in the next."""
+    whole = ""
+    for text in texts:
+        piece = " ".join(text.split())
+        if not whole:
+            whole = piece
+            continue
+        tail = whole[-_JOIN_LOOK:]
+        overlap = 0
+        for size in range(min(len(tail), len(piece)), 0, -1):
+            if (size == len(piece) or piece[size] == " ") and tail.endswith(piece[:size]):
+                overlap = size
+                break
+        whole = f"{whole}{piece[overlap:]}" if overlap else f"{whole} {piece}"
+    return whole
+
+
+def _part_of_another_term(sentence: str, start: int, end: int, name: str) -> bool:
+    if _AS_MEASURE_AFTER.match(sentence, end) or _AS_MEASURE_BEFORE.search(sentence[:start]):
+        return True
+    if name.lower() in SALT_WORDS:
+        before = _WORD_BEFORE.search(sentence[:start])
+        return before is not None and before.group(1).lower() not in _LINKING
+    return False
 
 
 def _cut(sentence: str, at: int) -> str:
@@ -45,24 +99,21 @@ def _cut(sentence: str, at: int) -> str:
 
 
 def mention(texts: Sequence[str], names: Iterable[str]) -> str | None:
-    """The first sentence of `texts` that names one of `names` as a whole word and does not say
-    there is no interaction, as written (cut to `QUOTE` characters around the name)."""
+    """The first sentence of `texts` (the pieces of one section, in order) that names one of
+    `names` as a whole word, as the medicine, and does not say there is no interaction, as written
+    (cut to `QUOTE` characters around the name)."""
+    wanted = [n for n in dict.fromkeys(n.strip() for n in names) if len(n) >= MIN_NAME]
     patterns = [
-        re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
-        for name in dict.fromkeys(n.strip() for n in names)
-        if len(name) >= MIN_NAME
+        (name, re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE))
+        for name in wanted
     ]
     if not patterns:
         return None
-    for text in texts:
-        for sentence in _SENTENCE.split(" ".join(text.split())):
-            if _NONE.search(sentence):
-                continue
-            for pattern in patterns:
-                for found in pattern.finditer(sentence):
-                    if not (
-                        _AS_MEASURE_AFTER.match(sentence, found.end())
-                        or _AS_MEASURE_BEFORE.search(sentence[: found.start()])
-                    ):
-                        return _cut(sentence.strip(), found.start())
+    for sentence in _SENTENCE.split(_joined(texts)):
+        if _NONE.search(sentence):
+            continue
+        for name, pattern in patterns:
+            for found in pattern.finditer(sentence):
+                if not _part_of_another_term(sentence, found.start(), found.end(), name):
+                    return _cut(sentence.strip(), found.start())
     return None
