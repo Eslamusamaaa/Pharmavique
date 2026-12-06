@@ -17,8 +17,10 @@ _MIN_CLAUSE = 4
 
 
 def trailing_clause(sentence: str, part: str) -> tuple[int, int] | None:
-    """Where `part` is the last clause of `sentence`, as (start, end); None when it is not."""
-    part = part.strip().rstrip(".!?؟")
+    """Where `part` is the last clause of `sentence`, as (start, end); None when it is not. The
+    part may come with the comma before it (eval run 2026-12-06: the model copied it so, and the
+    whole sentence went)."""
+    part = part.strip().rstrip(".!?؟").lstrip(",،;؛").strip()
     if len(part) < _MIN_CLAUSE:
         return None
     start = sentence.find(part)

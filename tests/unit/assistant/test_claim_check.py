@@ -240,3 +240,17 @@ def test_a_flagged_trailing_clause_is_cut_and_the_rest_of_its_sentence_stays() -
     assert kept is not None
     assert "الاسم العلمي لـ Xofigo هو راديوم-223 دايكلورايد [1]." in kept
     assert "السرطان" not in kept
+
+
+def test_a_clause_flagged_with_the_comma_before_it_is_cut_and_the_rest_stays() -> None:
+    # eval run 2026-12-06: the model copies the clause with its comma; the whole sentence went
+    answer = (
+        "الاسم العلمي لدواء Spikevax XBB هو أندوسوميران (Andusomeran)، وهو لقاح mRNA محدث ضد "
+        "كوفيد-19 [1].\nاسأل الصيدلي عن أي تفاصيل أخرى تخص الدواء."  # noqa: RUF001
+    )
+
+    kept = without_listed_sentences(answer, ["، وهو لقاح mRNA محدث ضد كوفيد-19"])
+
+    assert kept is not None
+    assert "الاسم العلمي لدواء Spikevax XBB هو أندوسوميران (Andusomeran) [1]." in kept
+    assert "كوفيد" not in kept
