@@ -88,3 +88,7 @@ with no headache red flags.
 - **A medicine's class and its look-alikes are drug-information questions** ("هو يعتبر مضاد حيوي
   صح؟ ايه اللي شبهه؟", "بدائل ..."). They were `other`, and "an antibiotic of the penicillin group"
   was written from memory with no check. Asking for one ("عايز مضاد حيوي") stays a request.
+- **An answer that cites none of the records it read is asked once more** (`CITE_FIRST`): registry
+  prices came back with no [n], so the app labelled them "general information" and nothing opened
+  their source. An answer still uncited, built on registry records only, is labelled as from the
+  registry (its numbers are checked against those records); it is not general knowledge.

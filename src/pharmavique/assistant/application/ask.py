@@ -99,12 +99,29 @@ USE_FIRST = (
     "Say what it is used for only with that result's [n]. If neither names a use, say that the "
     "sources checked do not state it; never from memory."
 )
+# Said to the model when it read records and cited none of them (QA 2026-12-06: registry prices with
+# no [n] were labelled "general information", and nothing in the answer opened its source).
+CITE_FIRST = (
+    "Your answer cites none of the tool results you used. Write it again with the number [n] of "
+    "the tool result that says each fact right after that fact; leave out any fact that no tool "
+    "result says."
+)
+# Tools whose records are not the registry's: a leaflet or a page from the web.
+_FREE_TEXT_TOOLS = ("search_documents", "web_search")
 # Outcomes that are an answer (the triage's closing notes are added to them).
 ANSWERED = ("answered", "web", "general", "general_knowledge")
 # Questions whose answer is checked against the sources even when only registry rows came back:
 # a registry row says nothing about uses, safety or interactions (QA 2026-12-02: "can I take
 # Augmentin?" got an interaction "not recorded" that was never looked up).
 _CHECKED_INTENTS = (Intent.DRUG_INFO, Intent.DRUG_SAFETY, Intent.INTERACTION)
+
+
+def _read_records(run: AgentRun, *, registry_only: bool = False) -> bool:
+    """Whether a tool returned records in this run (only the registry's, with `registry_only`)."""
+    return any(
+        call.ok and call.results > 0 and not (registry_only and call.name in _FREE_TEXT_TOOLS)
+        for call in run.tool_calls
+    )
 
 
 def _has_free_text(run: AgentRun) -> bool:
@@ -239,6 +256,16 @@ class AskAssistant:
             # still no page or leaflet: for a need, general knowledge, said so (owner's decision,
             # 2026-12-02); for a medicine's use, its use sentences go below (never from memory)
             knowledge = need and not _has_free_text(run)
+        if not run.citations and _read_records(run):
+            run = await self._runner.run(
+                question,
+                level,
+                register_number,
+                spoken=spoken,
+                history=history,
+                guidance=f"{guidance}\n\n{CITE_FIRST}".strip(),
+            )
+            steps.runs.append(run)
         answer, missing = await self._guarded(
             question, level, history, triage, run, steps, knowledge=knowledge
         )
@@ -271,7 +298,11 @@ class AskAssistant:
             steps.changed("earlier_turn", text, fresh)
             text = fresh
         # A page from the open web is unverified (ADR-017): it is cited, but it is not the registry.
-        registry = any(citation.kind != "web" for citation in run.citations)
+        # an answer that still cites nothing, from registry records only, is from the registry: its
+        # numbers are checked against those records below, and it is not general knowledge
+        registry = any(citation.kind != "web" for citation in run.citations) or (
+            not run.citations and _read_records(run, registry_only=True)
+        )
         base = Answer(
             text,
             run.citations,

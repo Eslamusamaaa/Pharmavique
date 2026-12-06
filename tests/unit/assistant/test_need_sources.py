@@ -9,8 +9,8 @@ Generic: the fakes use invented medicines, and nothing here knows a condition.
 
 from collections.abc import Sequence
 
-from pharmavique.assistant.application.ask import SOURCE_FIRST, USE_FIRST, AskAssistant
-from pharmavique.assistant.application.ports import AgentRun
+from pharmavique.assistant.application.ask import CITE_FIRST, SOURCE_FIRST, USE_FIRST, AskAssistant
+from pharmavique.assistant.application.ports import AgentRun, ToolCall
 from pharmavique.assistant.domain.answers import GENERAL_KNOWLEDGE_NOTE, Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.assistant.domain.triage import classify
@@ -145,3 +145,48 @@ def test_the_drug_information_guidance_asks_for_the_use_from_a_leaflet_or_the_we
 
     assert "search_documents" in guidance
     assert "web_search" in guidance
+
+
+UNCITED = "ZORVEX is a registered tablet that contains zorvastatin."
+CITED = "ZORVEX is a registered tablet that contains zorvastatin [1]."
+PRICE = "كم سعر zorvex؟"  # a question with no use asked, so only the citation rule applies
+
+
+def records(text: str, *citations: Citation) -> AgentRun:
+    """A run whose registry lookup returned a record."""
+    return AgentRun(
+        text,
+        citations,
+        ("search_drugs",),
+        evidence=("ZORVEX: ZORVASTATIN",),
+        tool_calls=(ToolCall("search_drugs", True, 5, 1),),
+    )
+
+
+async def test_an_answer_that_cites_none_of_the_records_it_read_is_asked_again() -> None:
+    # QA 2026-12-06: registry prices with no [n] were labelled "general information"
+    runner = Runner(records(UNCITED), records(CITED, REG))
+
+    answer = await AskAssistant(runner, checker=Checker([])).ask(PRICE, Level.PATIENT, None)
+
+    assert len(runner.guidance) == 2
+    assert CITE_FIRST in runner.guidance[1]
+    assert answer.text == CITED
+    assert answer.citations == (REG,)
+
+
+async def test_an_answer_still_uncited_from_registry_records_is_not_called_general() -> None:
+    runner = Runner(records(UNCITED), records(UNCITED))
+
+    answer = await AskAssistant(runner, checker=Checker([])).ask(PRICE, Level.PATIENT, None)
+
+    assert answer.grounded
+    assert not answer.general
+
+
+async def test_an_answer_with_no_records_read_is_not_asked_for_citations() -> None:
+    runner = Runner(AgentRun("general words", (), ()))
+
+    await AskAssistant(runner, checker=Checker([])).ask(PRICE, Level.PATIENT, None)
+
+    assert len(runner.guidance) == 1
