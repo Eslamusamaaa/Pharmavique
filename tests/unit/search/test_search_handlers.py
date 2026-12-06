@@ -53,7 +53,7 @@ async def test_a_misspelled_name_still_finds_the_product_and_says_why() -> None:
 
     top = result.matches[0]
     assert top.register_number == "1-100"
-    assert [(r.signal, r.rank) for r in top.reasons] == [("fuzzy", 1)]
+    assert [(r.signal, r.rank) for r in top.reasons] == [("mistyped", 1)]
     assert not top.exact
 
 
@@ -292,3 +292,49 @@ async def test_an_arabic_unit_spelling_is_not_taken_for_part_of_the_name() -> No
     for typed in ("بانادول ٥٠٠ ملغ", "بانادول 500 مغ", "اوجمنتين ١ غم"):
         top = (await handler.search(query(typed))).matches[0]
         assert max(r.score for r in top.reasons) >= 0.9, typed
+
+
+MISTYPED = (
+    product("4-100", "CALCIUM FOLINATE", None, ("CALCIUM FOLINATE",)),
+    product("4-200", "FOLICUM", None, ("FOLIC ACID",)),
+    product("4-300", "EVIT", None, ("VITAMIN E",)),
+    product("4-400", "EVITAR 0.1 GEL", None, ("TAZAROTENE",)),
+    product("4-500", "ADOL", None, ("PARACETAMOL",)),
+    product("4-600", "ADOL RECTAL", None, ("PARACETAMOL",)),
+)
+
+
+@pytest.mark.parametrize(
+    ("typed", "number"),
+    [("folcium", "4-200"), ("EVIATR", "4-400"), ("ADOL ERCTAL", "4-600"), ("folicm", "4-200")],
+)
+async def test_a_name_typed_with_a_slip_finds_the_product_before_names_sharing_more_letters(
+    typed: str, number: str
+) -> None:
+    # evaluation 2026-12-03, root cause F: "FOLCIUM" scored 0.39 on CALCIUM FOLINATE and 0.33 on
+    # FOLICUM, "EVIATR" 0.33 on EVIT and 0.27 on EVITAR
+    handler = SearchProductsHandler(await index_of(*MISTYPED))
+
+    top = (await handler.search(query(typed))).matches[0]
+
+    assert top.register_number == number
+    assert {r.signal for r in top.reasons} >= {"mistyped"}
+    assert 0.8 <= max(r.score for r in top.reasons) < 0.9  # found, never confident on a scan
+
+
+async def test_a_short_name_with_one_letter_changed_is_another_name() -> None:
+    handler = SearchProductsHandler(await index_of(*MISTYPED))
+
+    result = await handler.search(query("adal"))
+
+    assert all(max(r.score for r in m.reasons) < 0.8 for m in result.matches)
+
+
+async def test_a_slip_that_fits_two_names_is_found_for_neither() -> None:
+    handler = SearchProductsHandler(
+        await index_of(product("5-100", "LOWRAC", None), product("5-200", "LOWRAM", None))
+    )
+
+    result = await handler.search(query("lowrax"))
+
+    assert all(max(r.score for r in m.reasons) < 0.8 for m in result.matches)

@@ -10,6 +10,7 @@ from pharmavique.search.contracts.queries import (
 from pharmavique.search.domain.arabic_names import english_names, other_long_vowels
 from pharmavique.search.domain.documents import build_document
 from pharmavique.search.domain.fusion import SignalHit, fuse
+from pharmavique.search.domain.typos import mistyped, name_words
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import NAME_NOISE
 from pharmavique.shared_kernel.text import arabic_word_forms, normalize_text
@@ -29,6 +30,8 @@ ARABIC_NAME = "arabic_name"  # the English generic name an Arabic query spells (
 # an Arabic name typed with its long vowels left out or added ("بروفن" for BRUFEN "بروفين"):
 # a likely spelling of the name, never the name as typed
 ARABIC_SPELLING = "arabic_spelling"
+# a name typed with a slip in a word ("FOLCIUM" for FOLICUM): likewise a likely name, never as typed
+MISTYPED = "mistyped"
 # How much a reading is trusted against the query as typed: the best reading of a product wins.
 FACTORS = {
     FUZZY: 1.0,
@@ -38,6 +41,7 @@ FACTORS = {
     FUZZY_FIRST: 0.5,
     ARABIC_NAME: 1.0,
     ARABIC_SPELLING: 0.85,  # found (above 0.8) but never confident on a scan (0.9)
+    MISTYPED: 0.85,
 }
 MIN_VARIANT_LENGTH = 3
 
@@ -98,11 +102,21 @@ def typed_words(normalized: str) -> tuple[str, ...]:
 
 
 def _best_reading(
-    readings: list[tuple[str, list[IndexHit]]], typed: tuple[str, ...]
+    readings: list[tuple[str, list[IndexHit]]], typed: tuple[str, ...], spells_a_generic: bool
 ) -> list[SignalHit]:
     """One ranking from every reading of the query: each product keeps the reading that fits it
     best (its similarity times how far that reading is trusted) and is named by that reading. A
-    name the query spells with other long vowels counts as `ARABIC_SPELLING`."""
+    name the query spells with other long vowels counts as `ARABIC_SPELLING`, one it spells with a
+    slip in a word as `MISTYPED`, unless the query spells a generic name or its word is a word of
+    a name found: then it is that name, as typed. A slip that fits two different names counts for
+    neither: which one was meant cannot be told from the letters."""
+    known = {word for _, hits in readings for hit in hits for word in hit.text.split()}
+    slips = set()
+    if typed and not spells_a_generic:
+        slips = {
+            hit.text for _, hits in readings for hit in hits if mistyped(typed, hit.text, known)
+        }
+    one_name = len({tuple(name_words(text)[: len(typed)]) for text in slips}) == 1
     best: dict[str, tuple[float, str, IndexHit]] = {}
     for signal, hits in readings:
         for hit in hits:
@@ -110,6 +124,8 @@ def _best_reading(
             candidates = [(hit.score * FACTORS[signal], signal)]
             if other_long_vowels(typed, hit.text):
                 candidates.append((FACTORS[ARABIC_SPELLING], ARABIC_SPELLING))
+            elif one_name and hit.text in slips:
+                candidates.append((FACTORS[MISTYPED], MISTYPED))
             for score, named in candidates:
                 if key not in best or score > best[key][0]:
                     best[key] = (score, named, hit)
@@ -160,13 +176,17 @@ class SearchProductsHandler:
                 query.market, text, self._candidates, self._min_score, query.include_withdrawn
             )
             readings.append((signal, more))
-        for text in arabic_readings(normalized):
+        generics = arabic_readings(normalized)
+        for text in generics:
             more = await self._index.find_similar(
                 query.market, text, self._candidates, self._min_score, query.include_withdrawn
             )
             readings.append((ARABIC_NAME, more))
         fused = fuse(
-            [_signal_hits(EXACT, exact), _best_reading(readings, typed_words(normalized))],
+            [
+                _signal_hits(EXACT, exact),
+                _best_reading(readings, typed_words(normalized), bool(generics)),
+            ],
             first={EXACT},
             limit=query.limit,
         )

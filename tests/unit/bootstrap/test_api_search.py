@@ -88,7 +88,7 @@ async def test_a_misspelled_name_returns_the_drug_with_its_card_and_why(
     assert top["trade_name_en"] == "PANADOL EXTRA TAB"
     assert top["trade_name_ar"] == "بانادول اكسترا"
     assert top["ingredients"] == ["PARACETAMOL"]
-    assert top["reasons"][0]["signal"] == "fuzzy"
+    assert top["reasons"][0]["signal"] == "mistyped"  # one letter too many: a slip in a word
     assert top["exact"] is False
     # the score a person can read: the best similarity any signal found, from 0 to 1
     assert 0.3 < top["score"] <= 1.0
