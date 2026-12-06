@@ -279,3 +279,26 @@ async def test_a_plain_bad_request_is_not_taken_for_a_gone_model() -> None:
     await ask(model)
     await ask(model)
     assert first.calls == 2
+
+
+def broken(reply: AIMessage) -> None:
+    if reply.content != "good":
+        raise ValueError("broken reply")
+
+
+async def test_a_reply_the_caller_rejects_moves_to_the_backup() -> None:
+    # measured 2026-12-06: gpt-oss-20b stopped before its JSON and Gemma copied quotes unescaped,
+    # so the claim check failed while the next model in the chain could have answered
+    first, backup = Model("a", AIMessage("bad")), Model("b", AIMessage("good"))
+
+    answer = await FallbackChatModel(first, backup).ainvoke([HumanMessage("q")], accept=broken)
+
+    assert answer.content == "good"
+    assert first.calls == backup.calls == 1
+
+
+async def test_when_every_reply_is_rejected_the_rejection_is_raised() -> None:
+    first, backup = Model("a", AIMessage("bad")), Model("b", AIMessage("worse"))
+
+    with pytest.raises(ValueError, match="broken reply"):
+        await FallbackChatModel(first, backup).ainvoke([HumanMessage("q")], accept=broken)

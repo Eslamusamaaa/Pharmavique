@@ -78,7 +78,11 @@ class _BoundWithBackup:
         self._timeouts = list(timeouts)
         self._chain = chain
 
-    async def ainvoke(self, messages: Sequence[BaseMessage]) -> AIMessage:
+    async def ainvoke(
+        self, messages: Sequence[BaseMessage], accept: Callable[[AIMessage], object] | None = None
+    ) -> AIMessage:
+        """The first answer of the ready models, in order. `accept` raises on a reply the caller
+        cannot use (broken JSON): that model counts as failed and the next one is asked."""
         chain = self._chain
         now = chain.clock()
         ready = [i for i in range(len(self._models)) if chain.resting_until[i] <= now]
@@ -89,7 +93,7 @@ class _BoundWithBackup:
         for position, index in enumerate(order):
             timeout = self._timeouts[index] if position < last else None
             try:
-                return await self._ask(index, messages, timeout)
+                return await self._ask(index, messages, timeout, accept)
             except Exception as error:  # any failure of this model: the next one is asked
                 chain.rest(index, error)
                 failure = error
@@ -99,7 +103,7 @@ class _BoundWithBackup:
         if 0 < wait <= MAX_WAIT:
             await chain.sleep(wait)
             try:
-                return await self._ask(soonest, messages, None)
+                return await self._ask(soonest, messages, None, accept)
             except Exception as error:
                 chain.rest(soonest, error)
                 raise
@@ -108,11 +112,17 @@ class _BoundWithBackup:
         raise failure
 
     async def _ask(
-        self, index: int, messages: Sequence[BaseMessage], seconds: float | None
+        self,
+        index: int,
+        messages: Sequence[BaseMessage],
+        seconds: float | None,
+        accept: Callable[[AIMessage], object] | None,
     ) -> AIMessage:
         async with asyncio.timeout(seconds):
             answer: AIMessage = await self._models[index].ainvoke(messages)
-            return answer
+        if accept is not None:
+            accept(answer)
+        return answer
 
 
 class FallbackChatModel:
@@ -145,5 +155,9 @@ class FallbackChatModel:
             [m.bind_tools(tools) for m in self._models], self._timeouts, self._chain
         )
 
-    async def ainvoke(self, messages: Sequence[BaseMessage]) -> AIMessage:
-        return await _BoundWithBackup(self._models, self._timeouts, self._chain).ainvoke(messages)
+    async def ainvoke(
+        self, messages: Sequence[BaseMessage], accept: Callable[[AIMessage], object] | None = None
+    ) -> AIMessage:
+        return await _BoundWithBackup(self._models, self._timeouts, self._chain).ainvoke(
+            messages, accept
+        )
