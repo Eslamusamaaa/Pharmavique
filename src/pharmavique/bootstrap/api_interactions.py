@@ -41,7 +41,7 @@ class ProductOut(BaseModel):
 
 
 class FindingOut(BaseModel):
-    kind: str  # "interaction" or "duplicate_ingredient"
+    kind: str  # "interaction", "label_mention" or "duplicate_ingredient"
     severity: str | None  # as the source rates it; None for a duplicate
     registers: list[str]
     ingredients: list[str]
@@ -50,6 +50,8 @@ class FindingOut(BaseModel):
     # registry data and is graded like it)
     trust_grade: TrustGrade
     trust_label_ar: str
+    quote: str | None = None  # a label mention: the US label's sentence, as written
+    source_ref: str | None = None  # a label mention: the label's DailyMed page
 
 
 class UnmatchedOut(BaseModel):
@@ -122,6 +124,8 @@ async def check(
                 source=f.source,
                 trust_grade=grade_of_source(f.source or "sfda"),
                 trust_label_ar=GRADE_LABEL_AR[grade_of_source(f.source or "sfda")],
+                quote=f.quote,
+                source_ref=f.source_ref,
             )
             for f in report.findings
         ],

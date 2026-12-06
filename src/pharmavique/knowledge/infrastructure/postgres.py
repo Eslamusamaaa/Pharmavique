@@ -5,7 +5,7 @@ of its list, row and text) is unchanged keeps its vector, so a rebuild never for
 text that did not change.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -249,3 +249,48 @@ class PostgresPassageSearch:
         async with self._session_factory() as session:
             rows = (await session.execute(_BY_NAME, {"name": name, "limit": limit})).all()
         return [_passage(row) for row in rows]
+
+
+_LABEL_SECTIONS = text(
+    """
+    SELECT split_part(split_part(row_key, ':', 1), '@', 1) AS key, row_key, title, text,
+           source_ref
+    FROM knowledge.chunk
+    WHERE list_name = :list_name
+      AND split_part(row_key, ':', 2) = :field
+      AND split_part(split_part(row_key, ':', 1), '@', 1) = ANY(:keys)
+    ORDER BY key, row_key, position
+    """
+)
+
+
+class PostgresLabelSections:
+    """One section of the stored US labels, by ingredient key: its title, its pieces in order and
+    its page. A key with labels for several uses gets the label of any use (row key without
+    `@`), else the first."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def sections(
+        self, list_name: str, field: str, keys: Collection[str]
+    ) -> dict[str, tuple[str, tuple[str, ...], str]]:
+        if not keys:
+            return {}
+        async with self._session_factory() as session:
+            rows = (
+                await session.execute(
+                    _LABEL_SECTIONS, {"list_name": list_name, "field": field, "keys": list(keys)}
+                )
+            ).all()
+        chosen: dict[str, str] = {}
+        for row in rows:  # the label of any use if there is one, else the first
+            any_use = "@" not in row.row_key.split(":", 1)[0]
+            if row.key not in chosen or (any_use and "@" in chosen[row.key].split(":", 1)[0]):
+                chosen[row.key] = row.row_key
+        found: dict[str, tuple[str, tuple[str, ...], str]] = {}
+        for row in rows:
+            if chosen.get(row.key) == row.row_key:
+                title, texts, ref = found.get(row.key, (row.title, (), row.source_ref))
+                found[row.key] = (title, (*texts, row.text), ref)
+        return found

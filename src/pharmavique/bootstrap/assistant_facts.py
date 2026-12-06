@@ -329,7 +329,18 @@ class ContractDrugFacts:
                 "registers": list(f.registers),
                 "ingredients": list(f.ingredients),
                 "source": f.source,
-                "source_ref": "https://ddinter2.scbdd.com/" if f.source else None,
+                "source_ref": f.source_ref or ("https://ddinter2.scbdd.com/" if f.source else None),
+                **(
+                    {
+                        "quote": f.quote,
+                        "note": (
+                            "The US label of one of the two names the other in its "
+                            "drug-interactions section; the label does not grade how serious it is."
+                        ),
+                    }
+                    if f.kind == "label_mention"
+                    else {}
+                ),
             }
             for f in report.findings
         ]

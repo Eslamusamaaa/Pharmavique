@@ -74,6 +74,8 @@ async def test_two_products_with_a_recorded_pair_give_a_finding_with_the_source(
             "source": "ddinter-2.0",
             "trust_grade": "unverified",
             "trust_label_ar": "غير موثّق",
+            "quote": None,  # only a US label mention quotes its sentence
+            "source_ref": None,
         }
     ]
     assert "not medical advice" in body["disclaimer"]

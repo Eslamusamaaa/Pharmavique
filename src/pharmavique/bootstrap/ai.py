@@ -27,6 +27,7 @@ from pharmavique.assistant.infrastructure.prompt_guard import GroqPromptGuard
 from pharmavique.assistant.infrastructure.web_search import TavilyWebSearch
 from pharmavique.bootstrap.assistant_facts import ContractDrugFacts
 from pharmavique.bootstrap.features import get_features
+from pharmavique.bootstrap.label_sections import KnowledgeLabelSections
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.bootstrap.settings import Settings
 from pharmavique.bootstrap.smart_search import CatalogProductFacts, HealthSiteLookup
@@ -44,7 +45,10 @@ from pharmavique.knowledge.infrastructure.openai_embedder import (
     FallbackEmbedder,
     OpenAICompatibleEmbedder,
 )
-from pharmavique.knowledge.infrastructure.postgres import PostgresPassageSearch
+from pharmavique.knowledge.infrastructure.postgres import (
+    PostgresLabelSections,
+    PostgresPassageSearch,
+)
 from pharmavique.recognition.application.extract import ExtractThenIdentify
 from pharmavique.recognition.application.ports import CandidateFinder
 from pharmavique.recognition.application.scan import ScanImage
@@ -450,7 +454,10 @@ def build_drug_facts(
         catalog,
         equivalence,
         passages,
-        interactions=CheckInteractions(PostgresInteractionStore(session_factory)),
+        interactions=CheckInteractions(
+            PostgresInteractionStore(session_factory),
+            KnowledgeLabelSections(PostgresLabelSections(session_factory)),
+        ),
         contraindication_checks=ListContraindications(
             PostgresContraindicationStore(session_factory)
         ),

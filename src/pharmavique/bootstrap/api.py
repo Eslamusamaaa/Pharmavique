@@ -55,6 +55,7 @@ from pharmavique.bootstrap.ai import (
 from pharmavique.bootstrap.api_pictures import PictureLookup
 from pharmavique.bootstrap.identity_wiring import build_email_sender, build_identity
 from pharmavique.bootstrap.job_handlers import build_handlers
+from pharmavique.bootstrap.label_sections import KnowledgeLabelSections
 from pharmavique.bootstrap.monitoring import init_monitoring
 from pharmavique.bootstrap.rate_limit import RateLimitMiddleware
 from pharmavique.bootstrap.settings import check_signing_secret, get_settings
@@ -94,6 +95,7 @@ from pharmavique.interactions.infrastructure.postgres import (
     PostgresContraindicationStore,
     PostgresInteractionStore,
 )
+from pharmavique.knowledge.infrastructure.postgres import PostgresLabelSections
 from pharmavique.recognition.application.scan import ScanImage
 from pharmavique.search.application.handlers import SearchProductsHandler
 from pharmavique.search.application.ports import SmartLookup
@@ -214,7 +216,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 app.state.identity = build_identity(settings, session_factory, tokens)
                 app.state.email_sender = build_email_sender(settings)
                 app.state.unsubscribe_secret = settings.jwt_secret.get_secret_value()
-            app.state.interactions = CheckInteractions(PostgresInteractionStore(session_factory))
+            app.state.interactions = CheckInteractions(
+                PostgresInteractionStore(session_factory),
+                KnowledgeLabelSections(PostgresLabelSections(session_factory)),
+            )
             app.state.conversations = ConversationService(
                 PostgresConversationStore(session_factory), SystemClock()
             )
