@@ -445,6 +445,15 @@ same route as the Saudi product. The section itself says "contraindicated", so t
 patterns are no longer needed. A pharmacist reviews a sample of the rows shown and hidden, before
 and after.
 
+**Done in part (2026-12-06).** Why the 7,214 rows were hidden, measured: the label text did not
+name the condition, 3,530 (49%); a sentence rule (one route, one group of patients, a hedge), 1,481
+(21%); a product used on the skin, eye, nose or by inhalation, 998 (14%); a more specific condition
+named, 41. The first is fixed with MONDO's exact synonyms (ADR-008, update 2026-12-06): rows shown
+1,169 → 1,505 (16% → 21%), products with at least one 709 → 782. The sentence and local-use rules
+are left as they are: they hide rows on purpose. The US-label section by route is not done. The
+rest of the first group are rows where MeDIC's mapping names a condition the label does not say in
+any wording MONDO knows; they stay hidden. The pharmacist's review of a sample is still to do.
+
 ### F. Name search (symptom 9)
 
 **Cause.** One trigram score over the whole name. A swap inside a short word ("FOLCIUM") or in one
