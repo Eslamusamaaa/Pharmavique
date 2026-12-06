@@ -6,7 +6,8 @@ from pharmavique.knowledge.domain.evaluation import (
     AnswerVerdict,
     GeneratedQuestion,
     MissingVerdict,
-    first_relevant_rank,
+    answers_question,
+    first_answering_rank,
     parse_answer_verdict,
     parse_generated,
     parse_missing_verdict,
@@ -59,12 +60,6 @@ def test_a_generated_question_is_dropped_when_it_cannot_be_checked(reply: str) -
     assert parse_generated(reply, PASSAGE) is None
 
 
-def test_the_rank_is_that_of_the_first_relevant_chunk() -> None:
-    assert first_relevant_rank(["a", "b", "c"], {"c", "b"}) == 2
-    assert first_relevant_rank(["a", "b"], {"z"}) is None
-    assert first_relevant_rank([], {"a"}) is None
-
-
 def test_scores_are_hit_rates_at_each_cut_and_the_mean_reciprocal_rank() -> None:
     scores = score_ranks([1, 3, None, 7], cuts=(1, 3, 6))
 
@@ -102,3 +97,46 @@ def test_the_verdict_on_a_question_we_cannot_answer_is_read_from_the_judges_json
         admits_not_found=False, invented=("Zelvaprin lowers blood pressure.",)
     )
     assert parse_missing_verdict('{"admits_not_found": "yes", "invented": []}') is None
+
+
+SPAN = (
+    "The most common laboratory abnormalities are increased AST, increased ALT, lymphopenia, "
+    "increased alkaline phosphatase and hypocalcemia"
+)
+
+
+def test_a_passage_of_the_same_document_holding_the_answer_answers_the_question() -> None:
+    # evaluation 2026-12-06: a piece other than the one the question came from held the answer
+    # and was counted as a miss; ids also change whenever the documents are cut again
+    title = "CABOZANTINIB: side effects (adverse reactions) (US label for oral use, DailyMed)"
+    text = f"Diarrhea, fatigue. {SPAN}. Hypertension."
+
+    assert answers_question("CABOZANTINIB: warnings and precautions (US label)", text, title, SPAN)
+    assert not answers_question("SELPERCATINIB: side effects", text, title, SPAN)
+    assert not answers_question(title, "Diarrhea, fatigue.", title, SPAN)
+
+
+def test_a_passage_cut_in_the_middle_of_a_long_answer_still_answers() -> None:
+    title = "CABOZANTINIB: side effects"
+    first_half = "The most common laboratory abnormalities are increased AST, increased ALT"
+
+    assert answers_question(title, f"Fatigue. {first_half}", title, SPAN)
+    assert not answers_question(title, "The most common laboratory abnormalities", title, SPAN)
+
+
+def test_a_short_answer_must_be_there_whole() -> None:
+    title = "Kytril - granisetron"
+    span = "Risk of QTc prolongation"
+
+    assert answers_question(title, "Safety information: Risk of QTc prolongation", title, span)
+    assert not answers_question(title, "Risk of QTc", title, span)
+
+
+def test_the_first_answering_rank_counts_the_known_ids_and_the_content() -> None:
+    title = "Kytril - granisetron"
+    span = "Risk of QTc prolongation"
+    found = [("a", "Other", "x"), ("b", title, "no"), ("c", title, "Risk of QTc prolongation.")]
+
+    assert first_answering_rank(found, {"z"}, title, span) == 3
+    assert first_answering_rank(found, {"b"}, title, span) == 2
+    assert first_answering_rank(found[:2], set(), title, span) is None

@@ -49,13 +49,13 @@ from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProd
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 from pharmavique.knowledge.application.retrieve import TEXT_WEIGHT
 from pharmavique.knowledge.domain.evaluation import (
-    first_relevant_rank,
+    first_answering_rank,
     parse_answer_verdict,
     parse_generated,
     parse_missing_verdict,
     score_ranks,
 )
-from pharmavique.knowledge.domain.retrieval import fuse
+from pharmavique.knowledge.domain.retrieval import Passage, fuse
 from pharmavique.knowledge.infrastructure.postgres import PostgresPassageSearch
 from pharmavique.search.application.handlers import SearchProductsHandler
 from pharmavique.search.infrastructure.postgres import PostgresSearchIndex
@@ -325,26 +325,30 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
     rows: list[dict[str, Any]] = []
     for (item, language, question), vector in zip(cases, vectors, strict=True):
         relevant = set(item["relevant_chunk_ids"])
+
+        def rank(
+            found: Sequence[Passage], item: dict[str, Any] = item, relevant: set[str] = relevant
+        ) -> int | None:
+            return first_answering_rank(
+                [(p.chunk_id, p.title, p.text) for p in found],
+                relevant,
+                item["title"],
+                item["answer_span"],
+            )
+
         by_vector = await search.by_vector(embedder.model, vector, [], CANDIDATES)
         by_text = await search.by_text(question, [], CANDIDATES)
         ranks: dict[str, int | None] = {
-            "vector": first_relevant_rank([p.chunk_id for p in by_vector], relevant),
-            "text": first_relevant_rank([p.chunk_id for p in by_text], relevant),
-            "hybrid": first_relevant_rank(
-                [p.chunk_id for p in fuse(by_vector, by_text, limit=CANDIDATES, weights=_WEIGHTS)],
-                relevant,
-            ),
+            "vector": rank(by_vector),
+            "text": rank(by_text),
+            "hybrid": rank(fuse(by_vector, by_text, limit=CANDIDATES, weights=_WEIGHTS)),
         }
         numbers = item["register_numbers"]
         if numbers:
             vector_on_page = await search.by_vector(embedder.model, vector, numbers, CANDIDATES)
             text_on_page = await search.by_text(question, numbers, CANDIDATES)
-            ranks["hybrid_on_drug_page"] = first_relevant_rank(
-                [
-                    p.chunk_id
-                    for p in fuse(vector_on_page, text_on_page, limit=CANDIDATES, weights=_WEIGHTS)
-                ],
-                relevant,
+            ranks["hybrid_on_drug_page"] = rank(
+                fuse(vector_on_page, text_on_page, limit=CANDIDATES, weights=_WEIGHTS)
             )
         if language == "ar" and (item["id"], "en") in english:
             # what production does: the model's English query (here the question's English
@@ -352,18 +356,14 @@ async def _retrieval(args: argparse.Namespace, factory: async_sessionmaker[Async
             english_vector, english_question = english[(item["id"], "en")]
             by_english = await search.by_vector(embedder.model, english_vector, [], CANDIDATES)
             text_english = await search.by_text(english_question, [], CANDIDATES)
-            ranks["hybrid_with_english_query"] = first_relevant_rank(
-                [
-                    p.chunk_id
-                    for p in fuse(
-                        by_english,
-                        by_vector,
-                        text_english,
-                        limit=CANDIDATES,
-                        weights=(1.0, 1.0, TEXT_WEIGHT),
-                    )
-                ],
-                relevant,
+            ranks["hybrid_with_english_query"] = rank(
+                fuse(
+                    by_english,
+                    by_vector,
+                    text_english,
+                    limit=CANDIDATES,
+                    weights=(1.0, 1.0, TEXT_WEIGHT),
+                )
             )
         rows.append(
             {"id": item["id"], "list_name": item["list_name"], "language": language, **ranks}

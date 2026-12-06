@@ -2,8 +2,10 @@
 
 A golden question is written by a model from one stored chunk, together with a quote of the chunk
 that answers it. The quote must really be in the chunk, so no question rests on a fact the model
-made up. Retrieval is then scored by the rank of the first relevant chunk (the source chunk or one
-with the same text), and answers by a judge's verdict, read strictly from its JSON.
+made up. Retrieval is then scored by the rank of the first passage that answers: one of the same
+document holding the quote (or, for a long quote cut by a chunk boundary, half of it in one piece),
+so the score does not depend on how the documents were cut. Answers are scored by a judge's
+verdict, read strictly from its JSON.
 """
 
 import json
@@ -94,10 +96,49 @@ def parse_generated(reply: str, passage: str) -> GeneratedQuestion | None:
     return found
 
 
-def first_relevant_rank(retrieved: Sequence[str], relevant: Collection[str]) -> int | None:
-    """The 1-based rank of the first relevant chunk id, None when none was retrieved."""
-    for rank, chunk_id in enumerate(retrieved, start=1):
-        if chunk_id in relevant:
+# A quote of this many words or more may be cut by a chunk boundary: half of it in one piece counts.
+LONG_QUOTE_WORDS = 12
+_WORD = re.compile(r"\w+")
+
+
+def _words(text: str) -> str:
+    return " " + " ".join(_WORD.findall(text.casefold())) + " "
+
+
+def _document(title: str) -> str:
+    """The medicine or document a chunk belongs to: its title before the first colon."""
+    return _flat(title.split(":", 1)[0])
+
+
+def answers_question(title: str, text: str, gold_title: str, answer_span: str) -> bool:
+    """A passage answers when it belongs to the question's document and holds its quote; a long
+    quote may be split between two chunks, so a run of half its words is enough."""
+    if _document(title) != _document(gold_title):
+        return False
+    words = _words(answer_span).split()
+    body = _words(text)
+    if not words:
+        return False
+    if f" {' '.join(words)} " in body:
+        return True
+    if len(words) < LONG_QUOTE_WORDS:
+        return False
+    run = (len(words) + 1) // 2
+    return any(
+        f" {' '.join(words[start : start + run])} " in body for start in range(len(words) - run + 1)
+    )
+
+
+def first_answering_rank(
+    retrieved: Sequence[tuple[str, str, str]],
+    known: Collection[str],
+    gold_title: str,
+    answer_span: str,
+) -> int | None:
+    """The 1-based rank of the first (chunk id, title, text) that is a known relevant chunk or
+    answers the question by its content; None when none does."""
+    for rank, (chunk_id, title, text) in enumerate(retrieved, start=1):
+        if chunk_id in known or answers_question(title, text, gold_title, answer_span):
             return rank
     return None
 
