@@ -37,20 +37,88 @@ class Verdict:
 
 
 _NOT_TEXT = re.compile(r"[\W_]+")
+# JSON escapes only: a backslash before anything else is a character of the text ("5MG\\5ML" on
+# the SFDA list, which the model copies with one backslash)
+_ESCAPE = re.compile(r'\\(u[0-9a-fA-F]{4}|[nrt"\\/])')
+# Where the model itself marks its quote as pieces: "...", "…" or a line break
+_PIECE_MARK = re.compile(r"\.{3,}|…|\n|\\n")
 _MIN_QUOTE = 4  # characters of text, marks and spaces aside
+
+
+def _unescaped(match: re.Match[str]) -> str:
+    code = match.group(1)
+    if code[0] == "u" and len(code) == 5:
+        return chr(int(code[1:], 16))
+    return " " if code in "nrt" else code
 
 
 def _plain(text: str) -> str:
     """Letters and digits only, one space between words, lower case: JSON marks, punctuation and
-    spacing never decide whether a quote is in a source."""
+    spacing never decide whether a quote is in a source. The tool outputs are JSON text, where a
+    line break is a backslash and an "n": read as the break it stands for (eval run 2026-12-06,
+    "relationship\\nbetween" had become "relationship nbetween" and no quote across it was
+    found)."""
+    text = _ESCAPE.sub(_unescaped, text)
     return " ".join(_NOT_TEXT.sub(" ", ascii_digits(text).casefold()).split())
 
 
+# Eval run 2026-12-06: the model often copies the fields it needs and leaves out one between them
+# (the register number and the English name, not the Arabic name in between), or joins two rows
+# of one table. Such a quote is read as pieces of copied text, each one in the same source: at
+# most one piece per this many words, so single words picked across a page are not a quote.
+_WORDS_PER_PIECE = 4
+
+
+def _longest_run(wanted: Sequence[str], start: int, words: Sequence[str]) -> int:
+    """How many words of `wanted` from `start` stand together, in that order, in `words`."""
+    best = 0
+    for at, word in enumerate(words):
+        if word != wanted[start]:
+            continue
+        length = 1
+        while (
+            start + length < len(wanted)
+            and at + length < len(words)
+            and words[at + length] == wanted[start + length]
+        ):
+            length += 1
+        best = max(best, length)
+    return best
+
+
+def _copied_in_pieces(wanted: Sequence[str], words: Sequence[str]) -> bool:
+    allowed = 1 + len(wanted) // _WORDS_PER_PIECE
+    start = pieces = 0
+    while start < len(wanted):
+        run = _longest_run(wanted, start, words)
+        pieces += 1
+        if run == 0 or pieces > allowed:
+            return False
+        start += run
+    return True
+
+
+def _in_source(wanted: str, source: str) -> bool:
+    return wanted in source or _copied_in_pieces(wanted.split(), source.split())
+
+
 def quote_found(quote: str, sources: Sequence[str]) -> bool:
+    """Whether the quote is text of one source: as it stands, in pieces of copied text, or in the
+    pieces the model marked apart, every one of them in that same source."""
     wanted = _plain(quote)
     if len(wanted.replace(" ", "")) < _MIN_QUOTE:
         return False
-    return any(wanted in _plain(source) for source in sources)
+    marked = [
+        part
+        for piece in _PIECE_MARK.split(quote)
+        if len((part := _plain(piece)).replace(" ", "")) >= _MIN_QUOTE
+    ]
+    for source in (_plain(source) for source in sources):
+        if _in_source(wanted, source):
+            return True
+        if len(marked) > 1 and all(_in_source(part, source) for part in marked):
+            return True
+    return False
 
 
 def _states_a_quantity(sentence: str) -> bool:
