@@ -32,6 +32,8 @@ WHERE c.relkind IN ('r', 'm', 'i') AND n.nspname NOT IN ('pg_catalog', 'informat
 ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 30
 """
 LIMIT = "SELECT setting FROM pg_settings WHERE name = 'neon.max_cluster_size'"
+# halfvec and its HNSW index need pgvector 0.7 or later (knowledge_0007)
+EXTENSIONS = "SELECT extname, extversion FROM pg_extension ORDER BY extname"
 
 
 async def main() -> None:
@@ -49,6 +51,8 @@ async def main() -> None:
             print(f"used: {used:.0f} MB of {limit} MB ({share:.0%}), free {free:.0f} MB")
             if share > WARN_AT:
                 print(f"::warning::the database uses {share:.0%} of its {limit} MB limit")
+        versions = ", ".join(f"{n} {v}" for n, v in await conn.execute(text(EXTENSIONS)))
+        print(f"extensions: {versions}")
         for name, size in databases:
             print(f"database {name}: {size / MB:.0f} MB")
         for name, size in await conn.execute(text(SCHEMAS)):
