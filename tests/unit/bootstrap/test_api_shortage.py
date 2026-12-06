@@ -15,6 +15,7 @@ from pharmavique.catalog.contracts.queries import (
     ProductCard,
     ProductDetails,
 )
+from pharmavique.catalog.domain.list_linking import UNSTATED
 from pharmavique.shared_kernel.market import Market
 from pharmavique.substitution.application.compare import CompareProductsHandler
 
@@ -217,3 +218,69 @@ async def test_without_a_database_the_shortage_endpoint_says_so() -> None:
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as c:
         assert (await c.get("/v1/products/1/shortage")).status_code == 503
+
+
+def brand_row(reason: str, list_name: str = "drug-shortage") -> ListItem:
+    # evaluation 2026-12-03, root cause H: SFDA lists the brand with no strength or form
+    return ListItem(
+        list_name=list_name,
+        confidence="possible",
+        reason=reason,
+        cells=(("Generic Name", "AGALSIDASE BETA"), ("Availability Status", "غير متوفر")),
+        detail=(("Trade name", "FABRAZYME"),),
+        facets=(("availability", "unavailable" if list_name == "drug-shortage" else "resolved"),),
+        link="/en/details_data?nid=2",
+        source_ref="https://www.sfda.gov.sa/en/currentlyInShortageList?page=1",
+        fetched_at=datetime(2026, 11, 18, tzinfo=UTC),
+        trust="official",
+    )
+
+
+async def test_a_brand_listed_without_a_strength_is_shown_as_possibly_short_with_why(
+    client: httpx.AsyncClient,
+) -> None:
+    LISTED["7"] = [brand_row(UNSTATED)]
+    PRODUCTS["7"] = details("7", "500")
+    try:
+        body = (await client.get("/v1/products/7/shortage")).json()
+    finally:
+        del LISTED["7"], PRODUCTS["7"]
+
+    assert body["status"] == "possibly_listed"
+    [item] = body["items"]
+    assert item["confidence"] == "possible"
+    assert item["why"] == (
+        "SFDA lists FABRAZYME as in shortage without saying which strength or form, so it may "
+        "or may not be this product."
+    )
+    assert "pharmacist" in body["note"]
+    assert body["substitutes"]  # the same-ingredient products help the pharmacist check
+
+
+async def test_a_brand_listed_with_another_strength_or_only_resolved_is_not_shown(
+    client: httpx.AsyncClient,
+) -> None:
+    LISTED["8"] = [
+        brand_row("same trade name, a different strength or form"),
+        brand_row(UNSTATED, list_name="drug-shortage-resolved"),
+    ]
+    PRODUCTS["8"] = details("8", "500")
+    try:
+        body = (await client.get("/v1/products/8/shortage")).json()
+    finally:
+        del LISTED["8"], PRODUCTS["8"]
+
+    assert body["status"] == "not_listed"
+    assert body["items"] == []
+
+
+async def test_a_sure_link_wins_over_a_possible_one(client: httpx.AsyncClient) -> None:
+    LISTED["9"] = [row("drug-shortage", "غير متوفر"), brand_row(UNSTATED)]
+    PRODUCTS["9"] = details("9", "500")
+    try:
+        body = (await client.get("/v1/products/9/shortage")).json()
+    finally:
+        del LISTED["9"], PRODUCTS["9"]
+
+    assert body["status"] == "listed_in_shortage"
+    assert [i["confidence"] for i in body["items"]] == ["matched", "possible"]

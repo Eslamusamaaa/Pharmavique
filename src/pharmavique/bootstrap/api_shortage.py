@@ -19,6 +19,7 @@ from pharmavique.bootstrap.api_drugs import (
 )
 from pharmavique.bootstrap.cached_response import cached_json
 from pharmavique.catalog.contracts.queries import CatalogDetails, CatalogListItems, ListItem
+from pharmavique.catalog.domain.list_linking import UNSTATED
 from pharmavique.shared_kernel.market import Market
 from pharmavique.substitution.contracts.queries import EquivalenceQueries
 
@@ -35,6 +36,11 @@ NOTE_LISTED = (
 NOTE_RESOLVED = (
     "SFDA lists a shortage of this drug as resolved. Check the SFDA site for today's status."
 )
+NOTE_POSSIBLE = (
+    "SFDA lists a product of this brand as short without saying which strength or form, so it may "
+    "or may not be this one. Ask your pharmacist; the products below have the same active "
+    "ingredients, and whether one can replace it is for your pharmacist or doctor to decide."
+)
 NOTE_NONE = (
     "No SFDA shortage record is linked to this drug. That does not say it is in stock "
     "at any pharmacy."
@@ -46,6 +52,9 @@ class ShortageItemOut(BaseModel):
     availability: str | None  # "unavailable" or "resolved", as the SFDA list says
     confidence: str  # "matched" or "possible" (possible: a person should check the link)
     reason: str
+    # for a possible link, why it is not sure, in words ("SFDA lists FABRAZYME as in shortage
+    # without saying which strength or form, ...")
+    why: str | None = None
     trade_names: list[str]  # the trade names SFDA's detail page lists for this shortage
     cells: dict[str, str]
     source_ref: str
@@ -59,8 +68,10 @@ class SubstituteOut(SameIngredientOut):
 
 class ShortageOut(BaseModel):
     register_number: str
-    # "listed_in_shortage" (the list names this product by generic and trade name), "resolved" or
-    # "not_listed". An ingredient-only link is never shown: it would mark every brand as short.
+    # "listed_in_shortage" (the list names this product by generic and trade name),
+    # "possibly_listed" (it names the brand with no strength or form, and the brand has other
+    # products of these ingredients), "resolved" or "not_listed". An ingredient-only link and a
+    # link to another strength of the brand are never shown.
     status: str
     items: list[ShortageItemOut]
     substitutes: list[SubstituteOut]
@@ -78,14 +89,31 @@ def get_list_items(request: Request) -> CatalogListItems:
     return backend
 
 
+def unstated_why(trade_names: list[str]) -> str:
+    """Why a brand listed without a strength or form may not be this product, in words."""
+    named = " / ".join(trade_names) or "this brand"
+    return (
+        f"SFDA lists {named} as in shortage without saying which strength or form, so it may or "
+        "may not be this product."
+    )
+
+
+def shown(item: ListItem) -> bool:
+    """A sure link, or a current row naming the brand with no strength or form (evaluation
+    2026-12-03, root cause H): shown with why it is not sure, instead of hidden."""
+    return item.confidence == "matched" or (item.list_name == CURRENT and item.reason == UNSTATED)
+
+
 def _item(item: ListItem) -> ShortageItemOut:
     facets = dict(item.facets)
+    trade_names = sorted({v for k, v in item.detail if k.lower() == "trade name" and v})
     return ShortageItemOut(
         list_name=item.list_name,
         availability=facets.get("availability"),
         confidence=item.confidence,
         reason=item.reason,
-        trade_names=sorted({v for k, v in item.detail if k.lower() == "trade name" and v}),
+        why=unstated_why(trade_names) if item.confidence != "matched" else None,
+        trade_names=trade_names,
         cells=dict(item.cells),
         source_ref=item.source_ref,
         fetched_at=item.fetched_at.isoformat() if item.fetched_at else None,
@@ -113,6 +141,8 @@ def _status(items: list[ShortageItemOut]) -> str:
     current = [i for i in items if _is_current(i)]
     if any(i.confidence == "matched" for i in current):
         return "listed_in_shortage"
+    if current:
+        return "possibly_listed"
     if any(i.confidence == "matched" for i in items):
         return "resolved"
     return "not_listed"
@@ -134,19 +164,15 @@ async def shortage(
     async def compute() -> ShortageOut:
         if await details_backend.get_details(market, register_number) is None:
             raise HTTPException(status_code=404, detail="no such drug in the catalog")
-        # Only a row that names this product (generic name AND trade name) counts. A row that names
+        # A row that names this product (generic name AND trade name) counts, and a current row
+        # that names its brand with no strength or form is shown as possible. A row that names
         # just the ingredient says nothing about which brands are short, and showing it would mark
         # every product with that ingredient as short.
-        items = _unique(
-            [
-                _item(i)
-                for i in await list_items.list_items(market, register_number, (CURRENT, RESOLVED))
-                if i.confidence == "matched"
-            ]
-        )
+        listed = await list_items.list_items(market, register_number, (CURRENT, RESOLVED))
+        items = _unique([_item(i) for i in listed if shown(i)])
         status = _status(items)
         substitutes: list[SubstituteOut] = []
-        if status == "listed_in_shortage":
+        if status in ("listed_in_shortage", "possibly_listed"):
             found = await same_ingredient_results(
                 details_backend, equivalence, market, register_number, MAX_SUBSTITUTES
             )
@@ -164,6 +190,7 @@ async def shortage(
                 )
         note = {
             "listed_in_shortage": NOTE_LISTED,
+            "possibly_listed": NOTE_POSSIBLE,
             "resolved": NOTE_RESOLVED,
             "not_listed": NOTE_NONE,
         }[status]

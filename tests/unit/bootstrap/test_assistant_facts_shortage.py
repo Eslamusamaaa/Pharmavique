@@ -1,6 +1,7 @@
 """The assistant shortage facts: only rows that name the product, then a coverage record."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -8,6 +9,7 @@ import pytest
 
 from pharmavique.bootstrap.assistant_facts import ContractDrugFacts
 from pharmavique.catalog.contracts.queries import CardPage, ListItem, ProductCard
+from pharmavique.catalog.domain.list_linking import UNSTATED
 from pharmavique.shared_kernel.market import Market
 
 SOURCE = "https://www.sfda.gov.sa/en/details_data?nid=17594&id=X"
@@ -115,3 +117,17 @@ async def test_an_unknown_product_and_a_missing_source_are_errors_not_answers() 
         await facts().shortage("9")
     with pytest.raises(ValueError, match="not available"):
         await facts(available=False).shortage("1")
+
+
+async def test_a_brand_listed_without_a_strength_is_a_possible_shortage_with_why() -> None:
+    # evaluation 2026-12-03, root cause H: shown with its reason instead of hidden
+    unstated = replace(row("drug-shortage", "possible"), reason=UNSTATED)
+
+    rows = await facts(unstated).shortage("1")
+
+    assert rows[0]["kind"] == "shortage_possible"
+    assert rows[0]["why"] == (
+        "SFDA lists TRULICITY 1.5 mg as in shortage without saying which strength or form, so it "
+        "may or may not be this product."
+    )
+    assert rows[-1]["status"] == "possibly_listed"

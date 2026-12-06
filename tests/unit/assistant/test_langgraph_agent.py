@@ -394,6 +394,23 @@ async def test_a_shortage_answer_is_cited_to_the_sfda_list_and_the_prompt_has_th
     assert "Never answer a shortage question without calling it" in model.seen[0][0].content
 
 
+def test_a_possible_shortage_row_is_cited_to_the_sfda_list_and_the_prompt_says_it_is_not_sure() -> (
+    None
+):
+    # evaluation 2026-12-03, root cause H: the list names the brand with no strength or form
+    from pharmavique.assistant.infrastructure.langgraph_agent import _shortage_citation
+    from pharmavique.assistant.infrastructure.prompts import system_prompt
+
+    citation = _shortage_citation(
+        {"register_number": "1-1", "kind": "shortage_possible", "list": "drug-shortage"}
+    )
+
+    assert citation.title == "قائمة النواقص في هيئة الغذاء والدواء (SFDA)"
+    prompt = system_prompt(Level.PATIENT, None)
+    assert "possibly listed" in prompt
+    assert "never say it is short" in prompt
+
+
 class FakeWeb:
     def __init__(self) -> None:
         self.queries: list[str] = []

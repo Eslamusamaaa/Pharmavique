@@ -131,7 +131,7 @@ def _shortage_citation(record: dict[str, Any]) -> Citation:
     key = f"{record.get('register_number', '')}:{kind}:{record.get('list', '')}"
     title = (
         "قائمة النواقص في هيئة الغذاء والدواء (SFDA)"
-        if kind in ("shortage", "shortage_resolved")
+        if kind in ("shortage", "shortage_resolved", "shortage_possible")
         else "حالة النقص حسب قائمة الهيئة"
     )
     return Citation(

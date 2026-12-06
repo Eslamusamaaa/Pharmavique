@@ -38,6 +38,9 @@ class RowLink:
 # this brand. Written here once, for the index that writes them and for `link_scope`.
 SUBSTANCE_ONLY = "the row names only the substance"
 GENERIC_ONLY = "generic name only"
+# The row names the brand with no strength or form, and the brand has several products of these
+# substances: it may be this one or another (811 rows of the shortage list, 2026-12-03).
+UNSTATED = "same trade name, strength or form not stated"
 _SUBSTANCE_NAMED = re.compile(r"[a-z]+ names \S+")
 Scope = Literal["product", "substance", "uncertain"]
 
@@ -457,7 +460,7 @@ class ProductLinkIndex:
                             RowLink(
                                 item.register_number,
                                 "possible",
-                                "same trade name, strength or form not stated",
+                                UNSTATED,
                             )
                         )
                 else:

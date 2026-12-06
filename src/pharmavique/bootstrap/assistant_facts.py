@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from pharmavique.bootstrap.api_drugs import MAX_SAME_INGREDIENT, VERDICT_RANK
+from pharmavique.bootstrap.api_shortage import shown, unstated_why
 from pharmavique.catalog.contracts.queries import (
     CatalogDetails,
     CatalogListItems,
@@ -370,18 +371,21 @@ class ContractDrugFacts:
             self._market, number, ("drug-shortage", "drug-shortage-resolved")
         )
         rows: list[dict[str, Any]] = []
-        seen: set[tuple[str, tuple[str, ...]]] = set()
+        seen: set[tuple[str, tuple[str, ...], bool]] = set()
         for item in found:
-            if item.confidence != "matched":
+            if not shown(item):
                 continue  # a row that names only the ingredient says nothing about this product
             names = tuple(sorted({v for k, v in item.detail if k.lower() == "trade name" and v}))
-            if (item.list_name, names) in seen:
+            sure = item.confidence == "matched"
+            if (item.list_name, names, sure) in seen:
                 continue
-            seen.add((item.list_name, names))
+            seen.add((item.list_name, names, sure))
             resolved = item.list_name == "drug-shortage-resolved"
+            kind = "shortage_resolved" if resolved else "shortage" if sure else "shortage_possible"
             rows.append(
                 {
-                    "kind": "shortage_resolved" if resolved else "shortage",
+                    "kind": kind,
+                    **({} if sure else {"why": unstated_why(list(names))}),
                     "register_number": number,
                     "list": item.list_name,
                     "availability": dict(item.facets).get("availability"),
@@ -392,7 +396,16 @@ class ContractDrugFacts:
                 }
             )
         current = any(r["kind"] == "shortage" and r["availability"] != "resolved" for r in rows)
-        status = "listed_in_shortage" if current else "resolved" if rows else "not_listed"
+        possible = any(r["kind"] == "shortage_possible" for r in rows)
+        status = (
+            "listed_in_shortage"
+            if current
+            else "possibly_listed"
+            if possible
+            else "resolved"
+            if rows
+            else "not_listed"
+        )
         rows.append(
             {
                 "kind": "coverage",
