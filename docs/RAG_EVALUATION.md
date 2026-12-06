@@ -509,6 +509,19 @@ etoricoxib, vildagliptin, betahistine; or nutrients and amino acids). They stay 
 and marking nutrients "not assessed" needs a classification the registry does not give (no ATC
 code). Wrong or missed mentions are possible; a pharmacist's look at a sample is still to do.
 
+**Reviewed (2026-12-06).** Two random samples of 50 mentions were read by hand. The first had 12
+wrong, the second 9. Rules that know no medicine now skip:
+- a sentence cut where two stored label pieces meet;
+- other wordings of "no change" and "no effect on";
+- a laboratory test;
+- a name that is part of another term ("calcium free", "calcium ions", "FLUDARABINE PHOSPHATE");
+- a pair where one name contains the other.
+
+The rest needs the sentence's meaning. A language model's answers hide a sentence it judged not
+about the two used together: 79 answers so far, from the two samples. On the second sample, which
+is now a unit test, the rules alone show all 41 right mentions and 3 of the 9 wrong ones. With the
+model's answers they show 40 right and no wrong one (ADR-008, update 2026-12-06).
+
 ### H. Shortage (symptom 10)
 
 **Fix.** Show the "possible" links with their reason instead of hiding them, for example: "SFDA

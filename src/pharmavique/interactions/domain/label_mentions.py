@@ -8,6 +8,7 @@ reader sees the sentence. A sentence that says there is no interaction is not a 
 A sample of 50 mentions reviewed 2026-12-06 had 12 wrong. Nine came from three causes handled here:
 a sentence cut where the stored label pieces meet, other wordings of "no dose change", and a name
 that is part of another term ("calcium free", "alanine transaminase", "FLUDARABINE PHOSPHATE").
+A second sample of 50 added three: "no effect on", a laboratory test, and "calcium ions".
 """
 
 import hashlib
@@ -32,17 +33,20 @@ _NONE = re.compile(
     r" (?:needed|required|necessary|recommended|warranted)"
     r"|\bdos(?:e|age|ing) (?:adjustments?|changes?) (?:is|are) not"
     r" (?:needed|required|necessary|recommended|warranted)"
-    r"|\b(?:does|do) not require (?:a |any )?dos(?:e|age|ing) (?:adjustment|change)",
+    r"|\b(?:does|do) not require (?:a |any )?dos(?:e|age|ing) (?:adjustment|change)"
+    r"|\b(?:had |has |was |were )?no effect on\b"
+    # a sentence about a laboratory test names substances as what the test measures
+    r"|\blaboratory tests?\b|\bassays?\b",
     re.IGNORECASE,
 )
 # A name used for a measure, a class of drugs or a test, not for the medicine: "calcium channel
 # blocker", "serum calcium", "prothrombin time", "potassium levels", "calcium free phosphate
 # binders", "phosphate-binding agents", "phosphate transport", "alanine transaminase",
-# "radioactive iodine uptake".
+# "radioactive iodine uptake", "calcium ions".
 _AS_MEASURE_AFTER = re.compile(
     r"\s*(?:-\s*)?(?:time|times|levels?|concentrations?|channels?|values?|homeostasis|balance"
     r"|excretion|metabolism|status|deficiency|loss|antagonists?|blockers?|inhibitors?"
-    r"|free|binding|binders?|transaminase|aminotransferase|uptake|transport)\b",
+    r"|free|binding|binders?|transaminase|aminotransferase|uptake|transport|ions?)\b",
     re.IGNORECASE,
 )
 _AS_MEASURE_BEFORE = re.compile(

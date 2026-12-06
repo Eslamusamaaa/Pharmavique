@@ -172,3 +172,36 @@ def test_a_study_that_found_no_interaction_is_not_a_mention() -> None:
     )
 
     assert mention([text], ["levonorgestrel"]) is None
+
+
+# Second sample of 50 mentions reviewed 2026-12-06: three wrong ones follow a pattern a rule can
+# tell without knowing any medicine.
+
+
+def test_no_effect_on_another_drug_is_not_a_mention() -> None:
+    sentence = (
+        "There was no effect on neostigmine action on rocuronium reversal by cefuroxime, "
+        "metronidazole, cefuroxime or metronidazole."
+    )
+
+    assert mention([sentence], ["rocuronium"]) is None
+
+
+def test_a_laboratory_test_is_not_a_mention() -> None:
+    sentence = (
+        "7.6 Interference with Laboratory Tests High concentrations of mannitol can cause false "
+        "low results for inorganic phosphorus blood concentrations when an assay based on the "
+        "conversion of phosphate (orthophosphate) to the phosphomolybdate complex is used."
+    )
+
+    assert mention([sentence], ["phosphate"]) is None
+
+
+def test_ions_of_a_mineral_are_not_the_medicine() -> None:
+    sentence = (
+        "Inhalation anesthetics: Animal experiments have shown that inhalation anesthetics depress "
+        "cardiovascular activity by decreasing the inward movement of calcium ions."
+    )
+
+    assert mention([sentence], ["calcium"]) is None
+    assert mention(["Avoid use with calcium supplements."], ["calcium"]) is not None
