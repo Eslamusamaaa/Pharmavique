@@ -361,9 +361,29 @@ The answer in what the assistant reads (4 passages of 800 characters), same ques
 
 After step 4, step 2 makes no difference on its own (86% and 91% against 86% and 92%). It is kept
 for the answers past character 800, which the reranker also brings forward. Weakest now: safety
-alerts 88% and DHPC 90%. Not done: a reserved place for SFDA notices, and removing contact-detail
-pieces and OCR noise. Rerankers on a real user's Arabic wording are not measured: the evaluation
+alerts 88% and DHPC 90%. Rerankers on a real user's Arabic wording are not measured: the evaluation
 gives the reranker the question's English wording, and the model writes shorter search words.
+
+**The last eight misses (2026-12-06).** Three more changes were looked at, and none was made:
+
+- **A reserved place for SFDA notices** (when all 4 places are from one list, the best passage of
+  another list takes the fourth). Measured: it changed none of the 297 results. Where US labels
+  fill the places (Olaparib, safety-alert-021), the SFDA notice is not among the 20 candidates at
+  all; in the other SFDA misses the notice is already in the 4.
+- **Removing OCR noise.** Each of the 666 OCR pieces was scored by the share of words mixing
+  scripts or holding letters outside Latin and Arabic. Two score above 5% and none above 10%; the
+  scanned letters read as English with a few broken words. Nothing to remove.
+- **Removing contact-detail pieces** (694 SFDA pieces name the toll-free number 19999 or the
+  pharmacovigilance email). It would remove answers: "How can I report adverse effects for
+  Riacavilol?" (dhpc-003) is answered by the contact details. Not removed.
+
+What the eight are: two are scoring misses, because the passage given holds the answer in other
+words ("QTc prolongation has been reported with Kytril" for the quote "Risk of QTc prolongation";
+"Thioguanine and the risk of Arthralgia"). One question is wrong: safety-alert-018 asks for the
+toll-free number, which every alert repeats. One is the 800-character cut: the Riacavilol letter's
+window went to the company's address in Arabic, not the reporting paragraph after it. Four are
+ranking misses, where the passage is not among the 20 candidates or the reranker puts it fifth or
+lower (carvedilol dizziness, mometasone, fentanyl with benzodiazepines, Olaparib).
 
 ### D. Equivalence (symptom 7)
 
