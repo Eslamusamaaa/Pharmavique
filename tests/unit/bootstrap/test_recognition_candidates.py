@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any, ClassVar, cast
 
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
-from pharmavique.catalog.contracts.queries import ProductCard
+from pharmavique.catalog.contracts.queries import IngredientDetail, ProductCard
 from pharmavique.search.contracts.queries import MatchReason, SearchMatch, SearchResult
 from pharmavique.shared_kernel.market import Market
 
@@ -248,3 +248,109 @@ async def test_a_suppository_is_another_form_than_a_tablet() -> None:
 
     assert found["supp"].form_differs
     assert not found["tab"].form_differs
+
+
+# Real SFDA products the box scan confused (scan evaluation of 2026-12-06): the English name, the
+# Arabic name as SFDA wrote it, and each ingredient's strength from the details page.
+BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]] = {
+    "108-119-01": ("TAKEPRON 15MG CAP.", "تاكيبرون 30 ملجم", (("LANSOPRAZOLE", "15", "mg"),)),
+    "86-119-97": ("TAKEPRON 30MG CAPS", "تاكيبرون 15 ملجم", (("LANSOPRAZOLE", "30", "mg"),)),
+    "3012246503": (
+        "UNASYN 500:250MG VIAL",
+        None,
+        (("AMPICILLIN", "250", "mg"), ("SULBACTAM", "125", "mg")),
+    ),
+    "3012246504": (
+        "UNASYN 1000:500MG VIAL",
+        None,
+        (("AMPICILLIN", "1000", "mg"), ("SULBACTAM", "500", "mg")),
+    ),
+    "42-972-19": (
+        "VIDONORM 5MG/4MG TABLET",
+        None,
+        (("AMLODIPINE BESILATE", "5", "mg"), ("PERINDOPRIL ARGININE", "4", "mg")),
+    ),
+    "43-972-19": (
+        "VIDONORM 5MG/8MG TABLET",
+        None,
+        (("AMLODIPINE BESILATE", "5", "mg"), ("PERINDOPRIL ARGININE", "8", "mg")),
+    ),
+    "1510246043": ("Remox", "ريموكس", (("AMOXICILLIN", "250", "mg"),)),
+    "0801256551": ("Remox", "ريموكس", (("AMOXICILLIN", "500", "mg"),)),
+    "0402256820": (
+        "CLAVODAR 1GM F.C. TABLETS",
+        None,
+        (("AMOXICILLIN", "875", "mg"), ("CLAVULANIC ACID", "125", "mg")),
+    ),
+    "0801256563": (
+        "CLAVODAR 625GM FILM COATED TABLET",
+        None,
+        (("AMOXICILLIN", "500", "mg"), ("CLAVULANIC ACID", "125", "mg")),
+    ),
+}
+
+
+class TwinSearch:
+    """Every product of the brand ties on its name, the wrong strength listed first."""
+
+    def __init__(self, numbers: Sequence[str]) -> None:
+        self._numbers = numbers
+
+    async def search(self, query: Any) -> SearchResult:
+        tie = (MatchReason("fuzzy_first", 1, 0.95),)
+        return SearchResult(
+            tuple(SearchMatch(Market.SA, n, 0.95, False, tie) for n in self._numbers)
+        )
+
+
+class TwinCatalog:
+    async def get_cards(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> tuple[ProductCard, ...]:
+        cards = []
+        for n in register_numbers:
+            en, ar, ingredients = BRAND_TWINS[n]
+            cards.append(
+                replace(
+                    card("1"),
+                    register_number=n,
+                    trade_name_en=en,
+                    trade_name_ar=ar,
+                    dosage_form_en=None,
+                    ingredient_names=tuple(name for name, _, _ in ingredients),
+                    ingredients=tuple(IngredientDetail(*line) for line in ingredients),
+                )
+            )
+        return tuple(cards)
+
+
+async def twins(query: str, wrong: str, right: str) -> list[str]:
+    finder = SearchCandidateFinder(TwinSearch([wrong, right]), cast(Any, TwinCatalog()))
+    found = await finder.find(query, 2)
+    assert [c.strength_differs for c in found] == [False, True], query
+    return [c.register_number for c in found]
+
+
+async def test_a_combination_needs_every_strength_not_one_shared_number() -> None:
+    # "5/8" shares the 5 with "5/4", and "1000:500" shares the 500 with "500:250"
+    assert await twins("VIDONORM 5MG/8MG", "42-972-19", "43-972-19") == ["43-972-19", "42-972-19"]
+    assert await twins("UNASYN 1000:500MG", "3012246503", "3012246504") == [
+        "3012246504",
+        "3012246503",
+    ]
+
+
+async def test_the_english_name_wins_over_an_arabic_name_with_another_strength() -> None:
+    # SFDA swapped the Arabic names of the two TAKEPRON capsules
+    found = await twins("TAKEPRON 30 mg Gastro-resistant Hard Capsules", "108-119-01", "86-119-97")
+
+    assert found == ["86-119-97", "108-119-01"]
+
+
+async def test_the_ingredient_strength_tells_apart_products_whose_names_carry_none() -> None:
+    assert await twins("Remox® 500", "1510246043", "0801256551") == ["0801256551", "1510246043"]
+
+
+async def test_a_total_written_on_the_box_matches_the_sum_of_the_ingredients() -> None:
+    # "Clavodar 1g" is 875 mg plus 125 mg; the 625 is 500 plus 125
+    assert await twins("Clavodar 1g", "0801256563", "0402256820") == ["0402256820", "0801256563"]

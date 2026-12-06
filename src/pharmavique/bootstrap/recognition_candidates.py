@@ -2,9 +2,10 @@
 
 import re
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
-from pharmavique.recognition.domain.scans import MatchCandidate, other_strength
+from pharmavique.recognition.domain.scans import MatchCandidate
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import brand_words
@@ -32,7 +33,7 @@ _FORM_WORDS = frozenset(word for _, spelled in _FORMS for word in spelled)
 _PER_VOLUME = re.compile(r"\d\s*(?:mg|mcg|g|iu)\s*[/\\-]\s*\d*(?:\.\d+)?\s*ml\b", re.IGNORECASE)
 
 
-def _amounts(text: str) -> set[Decimal]:
+def _amounts(text: str) -> frozenset[Decimal]:
     found: set[Decimal] = set()
     for number, unit in _AMOUNT.findall(text):
         try:
@@ -42,7 +43,7 @@ def _amounts(text: str) -> set[Decimal]:
         if unit.lower() == "ml":
             continue  # a volume: two suspensions "per 5 ml" share it whatever their strength
         found.add((value * _TO_MG.get(unit.lower(), Decimal(1))).normalize())
-    return found
+    return frozenset(found)
 
 
 def _form(text: str) -> str | None:
@@ -69,16 +70,63 @@ def _name(card: ProductCard) -> str:
     return f"{card.trade_name_en or ''} {card.trade_name_ar or ''}"
 
 
+_MASS_UNITS = {"mg": Decimal(1), "mcg": Decimal("0.001"), "g": Decimal(1000), "iu": Decimal(1)}
+
+
+def _stated_strengths(card: ProductCard) -> frozenset[Decimal]:
+    """Each ingredient's strength as SFDA's details state it, in mg (or IU). Empty when one has
+    none or a unit per volume ("80 mg/ml" cannot be compared with "457mg/5ml" on a box)."""
+    found = set()
+    for line in card.ingredients:
+        factor = _MASS_UNITS.get((line.unit or "").strip().lower())
+        if line.strength is None or factor is None:
+            return frozenset()
+        try:
+            found.add((Decimal(line.strength) * factor).normalize())
+        except InvalidOperation:
+            return frozenset()
+    return frozenset(found)
+
+
+def _strength_views(card: ProductCard) -> list[frozenset[Decimal]]:
+    """The product's strength as each source states it: its English name, its ingredients. The
+    Arabic name only when neither states one: SFDA swapped the Arabic names of the two TAKEPRON
+    capsules (the 15 mg one says "30 ملجم")."""
+    views = [view for view in (_amounts(card.trade_name_en or ""), _stated_strengths(card)) if view]
+    if not views and card.trade_name_ar:
+        arabic = _amounts(card.trade_name_ar)
+        views = [arabic] if arabic else []
+    return views
+
+
+Strength = Literal["same", "part", "other", "unknown"]
+
+
+def _strength(read: frozenset[Decimal], views: list[frozenset[Decimal]]) -> Strength:
+    """How the strength read fits a product. `same`: one source states exactly what was read, or a
+    combination's total ("Clavodar 1g" is 875 plus 125 mg). `part`: one holds the other (a box text
+    that also lists the ingredients' amounts, a line that names one amount of a combination).
+    `other`: no source agrees. Sharing one number is not agreeing: "5mg/8mg" shares the 5 with
+    "5MG/4MG", "1000:500MG" the 500 with "500:250MG"."""
+    if not read or not views:
+        return "unknown"
+    if any(view == read or read == {sum(view)} for view in views):
+        return "same"
+    if any(view <= read or read <= view for view in views):
+        return "part"
+    return "other"
+
+
+_STRENGTH_FIT: dict[Strength, float] = {"same": 0.1, "part": 0.03, "other": -0.25, "unknown": 0.0}
+
+
 def _fit(query: str, card: ProductCard) -> float:
-    """How well the strength and form read fit a product: a strength in its name that was read
-    counts most, a strength in its name that was not read counts against it."""
+    """How well the strength and form read fit a product: a strength that was read counts most,
+    another strength counts against it."""
     name = _name(card)
-    read, ours = _amounts(query), _amounts(name)
-    fit = 0.0
-    if read and ours:
-        # another strength outweighs a plainer name: "Amoxil 250mg/5ml" scored 1.0 on the 125 mg
-        # suspension's name and 0.79 on "AMOXIL ... FORTE 250MG-5ML"
-        fit += 0.1 if read & ours else -0.25
+    # another strength outweighs a plainer name: "Amoxil 250mg/5ml" scored 1.0 on the 125 mg
+    # suspension's name and 0.79 on "AMOXIL ... FORTE 250MG-5ML"
+    fit = _STRENGTH_FIT[_strength(_amounts(query), _strength_views(card))]
     wanted, theirs = _form(query), _form(f"{name} {card.dosage_form_en or ''}")
     if wanted and theirs:
         # another form is another product, whatever its name scores ("Amoxil 250mg/5ml" scored
@@ -127,7 +175,7 @@ class SearchCandidateFinder:
                 card.trade_name_en,
                 score,
                 by_ingredient=_by_ingredient(query, card),
-                strength_differs=other_strength(_name(card), query),
+                strength_differs=_strength(_amounts(query), _strength_views(card)) == "other",
                 form_differs=_form_differs(query, card),
             )
             for _, _, card, score in ranked[:limit]
