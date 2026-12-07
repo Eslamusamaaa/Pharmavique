@@ -53,6 +53,28 @@ What is left is not the matching: SFDA registers some products twice with the sa
 (the TRACTOCILE picture of `0809222595` shows the concentrate for infusion; the CLAVODAR picture of
 `1904269456` shows the 1 g tablets box), and three Arabic or partly hidden names were not read.
 
+### Why the reader misses on these photos (2026-12-07)
+
+The four misses that are the reader's, looked at one by one: every one is a shop thumbnail of about
+265 x 265 pixels with only Arabic text and Arabic-Indic digits.
+
+| Product | On the box | Read |
+|---|---|---|
+| BETAGEN `3003221897` | ١٦ ملجم | 10 ملجم |
+| VOTREX 50 `2610222812` | فوتركس ٥٠ | the name without the 50 (two VOTREX products tie) |
+| CUREAML `1406222189` | ٥٠٠ ملجم، ٣٠ كبسولة | the name without 500, and "قرص" for the capsules |
+| AVODART `2306210821` | أفودارت ٠٫٥ ملجم | "0.5 ميلي": the unknown word drops the name's score from 0.95 to 0.58 |
+
+The matching is not the cause: with what is printed ("AVODART 0.5 ملجم") the right product scores
+0.95. Enlarging the pictures four times before reading did not help: VOTREX read its 50, but AVODART
+came back as another name ("لوتسيفار"), called confident, and a line "هيدروزون" was named from
+"هيدروكسي يوريا". These thumbnails are smaller than any phone photo; photos taken in a pharmacy are
+still not measured, and they are what decides whether the reader is good enough.
+
+The picture of TRACTOCILE `0809222595` (the concentrate's box) and the 1 g CLAVODAR box filed under
+the 625 mg tablets `0801256563` and the suspension `1904269456` are marked `wrong_product` in
+`data/media/verification.jsonl` and the mapping, after looking at them: the API does not show them.
+
 ## Measure real photos (the dataset format)
 
 Decision of 2026-11-25: the photos come from the internet and from pictures people posted (a patient, a
