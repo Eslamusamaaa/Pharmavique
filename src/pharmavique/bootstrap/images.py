@@ -597,6 +597,7 @@ _CHECK_RANK = {
     "unchecked": 2,
     "not_confirmed": 3,
     "strength_conflict": 4,
+    "wrong_product": 5,  # set by a person who looked at the picture: never chosen over another
 }
 _STATUS_RANK = {"confirmed": 0, "matched": 1, "needs_review": 2, "rejected": 3}
 

@@ -27,7 +27,8 @@ class StoredPicture:
     status: str | None  # "matched", "needs_review" ...
     # how the text on the box was checked: "confirmed", "likely", "not_confirmed",
     # "strength_conflict" (the box states strengths and none is the registry's), "no_picture",
-    # "page_conflict" (the shop page names another variant or strength of the brand)
+    # "page_conflict" (the shop page names another variant or strength of the brand),
+    # "wrong_product" (a person looked at the picture and it is another product)
     verification: str | None = None
 
 

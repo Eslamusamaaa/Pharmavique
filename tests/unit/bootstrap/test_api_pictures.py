@@ -142,3 +142,24 @@ async def test_a_picture_whose_shop_page_is_another_variant_is_not_shown() -> No
         response = await client.get("/v1/products/4/picture")
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(("verification", "status"), [("confirmed", 307), ("wrong_product", 404)])
+async def test_a_picture_a_person_found_to_be_another_product_is_not_shown(
+    verification: str, status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # owner review 2026-12-07: the TRACTOCILE solution for injection had the concentrate's box,
+    # the CLAVODAR suspension the 1 g tablets' box
+    monkeypatch.setenv("PHARMAVIQUE_PICTURE_BASE_URL", "https://bucket.example/pics/")
+    from pharmavique.bootstrap.settings import get_settings
+
+    get_settings.cache_clear()
+    row = StoredPicture("real", "products/SA/5/a.jpg", "image/jpeg", "matched", verification)
+    app = create_app(pictures=FakePictures({"5": row}))
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/v1/products/5/picture", follow_redirects=False)
+
+    get_settings.cache_clear()
+    assert response.status_code == status

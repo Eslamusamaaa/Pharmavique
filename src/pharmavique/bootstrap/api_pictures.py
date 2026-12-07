@@ -58,8 +58,9 @@ def _no_picture() -> HTTPException:
     return HTTPException(status_code=404, detail="no picture for this product", headers=_KEEP)
 
 
-# the box or its shop page is another strength or variant of the brand
-_NOT_THIS_PRODUCT = {"strength_conflict", "page_conflict"}
+# the box or its shop page is another strength or variant of the brand, or a person who looked at
+# the picture found it is another product ("wrong_product", set by hand in the verification file)
+_NOT_THIS_PRODUCT = {"strength_conflict", "page_conflict", "wrong_product"}
 
 
 @router.get(
