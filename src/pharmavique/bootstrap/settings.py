@@ -180,13 +180,10 @@ class Settings(BaseSettings):
     ]
     # Speech to text: Whisper through Groq.
     stt_model: str = "whisper-large-v3-turbo"
-    # Text to speech: ElevenLabs by default (owner, 2026-11-19), Groq Orpheus Arabic Saudi as the
-    # alternative. Set ELEVENLABS_VOICE_ID to a Saudi voice from the ElevenLabs voice library.
-    tts_provider: Literal["elevenlabs", "groq"] = "elevenlabs"
+    # Text to speech: ElevenLabs (owner, 2026-11-19; Groq Orpheus removed 2026-12-07). Set
+    # ELEVENLABS_VOICE_ID to a Saudi voice from the ElevenLabs voice library.
     elevenlabs_voice_id: str = "JBFqnCBsd6RMkjVDRZzb"
     elevenlabs_model: str = "eleven_v3"
-    tts_model: str = "canopylabs/orpheus-arabic-saudi"
-    tts_voice: str = "noura"  # Saudi voices: abdullah, fahad, sultan, lulwa, noura, aisha
 
     @property
     def cloudflare_base_url(self) -> str | None:

@@ -152,9 +152,8 @@ def test_voice_has_a_backup_for_listening_and_speaking(monkeypatch: pytest.Monke
     from pharmavique.bootstrap.ai import build_stt, build_tts
     from pharmavique.voice.infrastructure.cloudflare_speech import CloudflareSpeechToText
     from pharmavique.voice.infrastructure.elevenlabs_speech import ElevenLabsTextToSpeech
-    from pharmavique.voice.infrastructure.groq_speech import GroqSpeechToText, GroqTextToSpeech
+    from pharmavique.voice.infrastructure.groq_speech import GroqSpeechToText
 
-    monkeypatch.delenv("PHARMAVIQUE_TTS_PROVIDER", raising=False)
     env = settings(
         monkeypatch,
         {
@@ -166,7 +165,7 @@ def test_voice_has_a_backup_for_listening_and_speaking(monkeypatch: pytest.Monke
     )
 
     assert [type(s) for s in build_stt(env)] == [GroqSpeechToText, CloudflareSpeechToText]
-    assert [type(v) for v in build_tts(env)] == [ElevenLabsTextToSpeech, GroqTextToSpeech]
+    assert [type(v) for v in build_tts(env)] == [ElevenLabsTextToSpeech]
 
 
 def test_the_larger_models_answer_before_the_small_cloudflare_one(

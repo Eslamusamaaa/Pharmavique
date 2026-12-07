@@ -67,7 +67,7 @@ from pharmavique.voice.application.ports import DrugNameExtractor, SpeechToText,
 from pharmavique.voice.application.speak import Speak, Transcribe
 from pharmavique.voice.infrastructure.cloudflare_speech import CloudflareSpeechToText
 from pharmavique.voice.infrastructure.elevenlabs_speech import ElevenLabsTextToSpeech
-from pharmavique.voice.infrastructure.groq_speech import GroqSpeechToText, GroqTextToSpeech
+from pharmavique.voice.infrastructure.groq_speech import GroqSpeechToText
 
 if TYPE_CHECKING:
     from pharmavique.foundation.ocr import VisionOcr
@@ -283,22 +283,16 @@ def build_name_extractor(settings: Settings) -> DrugNameExtractor | None:
 
 
 def build_tts(settings: Settings) -> list[TextToSpeech]:
-    """Every voice that has a key, the chosen provider first: ElevenLabs and Groq's Orpheus Arabic
-    Saudi back each other up."""
-    elevenlabs: TextToSpeech | None = None
-    groq: TextToSpeech | None = None
-    if settings.elevenlabs_api_key is not None:
-        elevenlabs = ElevenLabsTextToSpeech(
+    """The voice: ElevenLabs when it has a key (Groq's Orpheus was removed on 2026-12-07)."""
+    if settings.elevenlabs_api_key is None:
+        return []
+    return [
+        ElevenLabsTextToSpeech(
             settings.elevenlabs_api_key.get_secret_value(),
             settings.elevenlabs_voice_id,
             settings.elevenlabs_model,
         )
-    if settings.groq_api_key is not None:
-        groq = GroqTextToSpeech(
-            settings.groq_api_key.get_secret_value(), settings.tts_model, settings.tts_voice
-        )
-    order = [elevenlabs, groq] if settings.tts_provider == "elevenlabs" else [groq, elevenlabs]
-    return [voice for voice in order if voice is not None]
+    ]
 
 
 def build_stt(settings: Settings) -> list[SpeechToText]:

@@ -231,7 +231,7 @@ users (load balancer, PgBouncer, replica, managed Redis, CDN, object storage); E
   |---|---|
   | Assistant and spoken drug name | Groq `gpt-oss-120b` (25 s), Cloudflare `Gemma 4 26B` (45 s), OpenRouter `nemotron-3-ultra-550b-a55b:free`, `gemma-4-31b-it:free` (`llm_backup_models`) |
   | Speech to text | Groq Whisper, then Cloudflare `@cf/openai/whisper-large-v3-turbo` (its own `/ai/run` route: the OpenAI-style audio route does not exist there) |
-  | Text to speech | ElevenLabs, then Groq Orpheus Arabic Saudi (each text cut to that provider's length) |
+  | Text to speech | ElevenLabs (Groq Orpheus removed 2026-12-07) |
   | Embeddings | bge-m3 on Cloudflare, then on OpenRouter (same vectors, same stored label) |
   | Box and prescription reading | Cloudflare Llama 4 Scout, then the three free OpenRouter vision models (unchanged) |
   Measured 2026-11-24 with real calls: Nemotron 3 Ultra called `search_drugs` with "بنادول" and answered in

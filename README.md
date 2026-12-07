@@ -184,9 +184,8 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
 ### 4.5 Voice
 
 - **Speech to text**: Whisper (`whisper-large-v3-turbo`) through Groq, with an Arabic language hint.
-- **Text to speech**: ElevenLabs (`eleven_v3`, any voice id, MP3) by default, or Groq Orpheus Arabic Saudi
-  (six Saudi dialect voices, WAV, 200 characters per request). Long text is split at sentence ends to fit
-  each provider's limit and the audio is joined into one file.
+- **Text to speech**: ElevenLabs (`eleven_v3`, any voice id, MP3). Long text is split at sentence ends
+  to fit its limit. (Groq Orpheus Arabic Saudi was removed on 2026-12-07.)
 
 ### 4.6 Box and prescription scan
 
@@ -256,7 +255,7 @@ the text cut into cited chunks for the assistant.
 | Claim check of web and document answers | `ClaimChecker` | `ModelClaimChecker` | the assistant's chat model chain |
 | OCR of scanned documents | none (a command-line tool) | `VisionOcr` (`foundation/ocr.py`, PDF pages drawn with PDFium) | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then `@cf/mistralai/mistral-small-3.1-24b-instruct` |
 | Speech to text | `SpeechToText` | `GroqSpeechToText` | Groq `whisper-large-v3-turbo` |
-| Text to speech | `TextToSpeech` | `ElevenLabsTextToSpeech`, `GroqTextToSpeech` | ElevenLabs `eleven_v3`, or Groq `canopylabs/orpheus-arabic-saudi` |
+| Text to speech | `TextToSpeech` | `ElevenLabsTextToSpeech` | ElevenLabs `eleven_v3` |
 
 Model ids, providers and keys are configuration, never code. Every port has a fake adapter used by the
 unit tests, so no test needs a network or a key.
@@ -638,11 +637,8 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `SCAN_IDENTIFY_TIMEOUT_SECONDS` | `35` | Time the language model has to find the medicines in a scan's text |
 | `OCR_MODELS` | Llama 4 Scout, Mistral Small 3.1 | Cloudflare vision models for the OCR of scanned documents, tried in order |
 | `STT_MODEL` | `whisper-large-v3-turbo` | Speech to text |
-| `TTS_PROVIDER` | `elevenlabs` | `elevenlabs` or `groq` |
 | `ELEVENLABS_MODEL` | `eleven_v3` | ElevenLabs model |
 | `ELEVENLABS_VOICE_ID` | a default voice | Set to a Saudi Arabic voice from the ElevenLabs voice library |
-| `TTS_MODEL` | `canopylabs/orpheus-arabic-saudi` | Groq voice model |
-| `TTS_VOICE` | `noura` | Groq Saudi voice: abdullah, fahad, sultan, lulwa, noura or aisha |
 
 ## 13. Command line reference
 
