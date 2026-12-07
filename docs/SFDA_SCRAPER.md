@@ -190,3 +190,12 @@ The owner added three lists to the ones the product uses: `drugs-circulars` (rec
 - **Loaded (lists-1)**: rmm 578 rows (complete); drugs-circulars 146; dhpc 105.
 - **Documents**: `sfda-list-files` downloads the PDFs, Word files and pictures the rows link to; `sfda-list-texts` reads the text layer of PDFs and the XML of `.docx`; `sfda-list-ocr` reads what has none with the Cloudflare OCR (`pharmavique.foundation.ocr`: PDFium draws the pages in memory, a Cloudflare vision model told to transcribe only reads them; these are public SFDA documents). OCR text is marked `ocr: true` in `texts.jsonl` and surfaces as `Document text source = ocr` on the loaded row. It can hold misread characters (a "≥ 0.8" came back as "2 0.8"), so it must never be shown as exact.
 - **Site gaps** (not ours to fix): three July 2026 safety-alert PDFs answer HTTP 404, one safety-alert picture (`DEFIROX.jpg`) times out, and `Diphenhydramine.docx` returns the SFDA homepage with a document content type (the crawler now rejects an HTML page sent under a document type). safety-labeling is 20 rows short, drug-shortage 3, resolved shortages 7, all hidden by the site.
+
+### The drugs list cannot be read newest first (2026-12-07)
+
+The list page has no sort links (Scientific Name, Trade Name, Strength, Dosage Form, Price, no date)
+and ignores `?order=title&sort=desc`: page 0 came back with the same 20 rows. Its default order is
+not newest first either: of the 5 drugs listed on 2026-12-02 and not on 2026-11-27, four were on the
+last pages (460 to 462) and one on page 303. Reading only the first or last pages would miss new
+drugs, so the daily run keeps reading the whole list (463 pages, one pass since the repeats fix).
+
