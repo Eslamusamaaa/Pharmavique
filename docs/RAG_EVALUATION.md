@@ -681,3 +681,13 @@ severity) stayed; what still goes is what the model added from memory ("lithium 
 On 15 document answers, 17 of 37 before and 18 of 37 after (one broken JSON each way): the HYMPAVZI,
 rosuvastatin, Cellcept, azithromycin and midazolam answers now keep their sentences. Not measured:
 the full answer evals, because Groq's daily token limit was used up on 2026-12-07.
+
+**The quote lookup removed (owner, 2026-12-07).** The model's verdict now decides alone: no code
+looks its quote up in the sources afterwards, and a sentence it calls "none" stays even with a
+number in it. Instead the prompt holds the model to the sources: nothing from its own knowledge (a
+true fact no source states is "unsupported"), and a sentence it is unsure of is "unsupported".
+Replayed with Gemma on the same 9 facts answers: 8 of 18 sentences removed, every core sentence kept
+(the ingredient, the interaction and its severity); the removed ones are what the answer added from
+memory ("lithium regulates mood", how two drugs raise serotonin). What the lookup used to catch and
+now rests on the model: a sentence it calls supported while quoting the answer itself (Lescol XL,
+"fluvastatin" in no source, 2026-12-06).
