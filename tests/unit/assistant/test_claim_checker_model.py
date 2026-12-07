@@ -1,5 +1,5 @@
 """The model-based claim check sends the sources and the numbered sentences, and reads one verdict
-per sentence; a "supported" verdict counts only with a quote found in the sources."""
+per sentence; its verdict alone decides (owner, 2026-12-07: no code checks it afterwards)."""
 
 from typing import Any
 
@@ -34,11 +34,11 @@ class Model:
         return reply
 
 
-async def test_a_sentence_is_flagged_unless_its_quote_is_really_in_the_sources() -> None:
+async def test_the_sentences_the_model_calls_unsupported_are_flagged() -> None:
     model = Model(
         'Here: {"sentences": ['
         '{"n": 1, "verdict": "supported", "quote": "eye drops lower pressure"},'
-        '{"n": 2, "verdict": "supported", "quote": "Fakedrolol is a common drop"},'
+        '{"n": 2, "verdict": "unsupported"},'
         '{"n": 3, "verdict": "unsupported"},'
         '{"n": 4, "verdict": "none"}]}'
     )
@@ -57,6 +57,20 @@ async def test_a_sentence_is_flagged_unless_its_quote_is_really_in_the_sources()
     assert "two" in sent
     assert "1. Eye drops lower pressure [1]." in sent
     assert "4. Ask your pharmacist." in sent
+
+
+async def test_a_supported_verdict_is_kept_whatever_its_quote() -> None:
+    # live 2026-12-06: right answers went because the quote was looked up and not found
+    model = Model('{"sentences": [{"n": 1, "verdict": "supported", "quote": "not in a source"}]}')
+
+    assert await ModelClaimChecker(model).unsupported("Takes it with food [1].", ["s"]) == []
+
+
+def test_the_prompt_forbids_knowledge_from_memory_and_doubt_is_unsupported() -> None:
+    from pharmavique.assistant.infrastructure.claim_checker import _PROMPT
+
+    assert "your own knowledge" in _PROMPT
+    assert "When unsure" in _PROMPT
 
 
 @pytest.mark.parametrize(

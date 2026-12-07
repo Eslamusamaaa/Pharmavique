@@ -4,8 +4,9 @@ a sentence only partly supported names its unsupported last clause, which alone 
 
 The check is generic: it does not know any medicine. Its reply is parsed strictly (one verdict for
 every numbered sentence); anything else is a failure, and the use case then keeps the answer under
-the other guardrails. Whether a quote really is in the sources is decided by
-`domain.grounding`, not by the model (evaluation report 2026-12-03, root cause B).
+the other guardrails. The verdict decides, with no lookup of the quote afterwards (owner,
+2026-12-07); the prompt holds the model to the sources: nothing from its own knowledge, and a
+sentence it is unsure of is unsupported.
 """
 
 import asyncio
@@ -32,6 +33,9 @@ _PROMPT = """You check a drug-information answer against its sources.
 SOURCES is everything the lookup tools returned. SENTENCES are the sentences of the answer,
 numbered. They may be in another language than the sources: a faithful translation of what a
 source states is supported.
+
+Judge only from SOURCES. Never use your own knowledge: a fact that is true but that no source
+states is "unsupported". When unsure whether a source states it, answer "unsupported".
 
 Give every sentence one verdict:
 - "supported": a source states it. Add "quote": the shortest text that states it, copied
@@ -121,7 +125,7 @@ class ModelClaimChecker:
         def read(reply: Any) -> list[str]:
             content = reply.content if isinstance(reply.content, str) else ""
             try:
-                return unsupported_sentences(sentences, parse_verdicts(content), sources)
+                return unsupported_sentences(sentences, parse_verdicts(content))
             except IncompleteVerdicts as error:
                 raise ClaimCheckError(str(error)) from error
 
