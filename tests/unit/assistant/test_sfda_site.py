@@ -98,3 +98,67 @@ async def test_a_site_that_fails_is_an_error_not_a_no_result() -> None:
 
     with pytest.raises(SfdaSiteError):
         await client_for(httpx.MockTransport(handler)).lookup("Redoxon", 5)
+
+
+# ---- many questions at once (audit 2026-12-07) -------------------------------------------------
+# One request at a time goes to the site and the lock was held for the whole request (up to 12 s),
+# so every other question waited in line, and two questions about the same name both asked the site.
+
+
+async def test_two_questions_about_one_name_at_once_ask_the_site_once() -> None:
+    import asyncio
+
+    calls = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return httpx.Response(200, text=FOUND)
+
+    search = client_for(httpx.MockTransport(handler))
+    first, second = await asyncio.gather(search.lookup("Cataflam", 5), search.lookup("cataflam", 5))
+
+    assert calls == 1
+    assert first == second
+
+
+async def test_a_question_that_would_wait_too_long_in_line_is_an_error_not_a_wait() -> None:
+    import asyncio
+    import time
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1.0)  # the site answers slowly
+        return httpx.Response(200, text=FOUND)
+
+    search = SfdaSiteSearch(
+        base_url="https://sfda.test",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        min_gap=0.0,
+        max_wait=0.1,
+    )
+    slow = asyncio.ensure_future(search.lookup("Cataflam", 5))
+    await asyncio.sleep(0.02)  # the first question now holds the line
+    started = time.monotonic()
+
+    with pytest.raises(SfdaSiteError):
+        await search.lookup("Panadol", 5)
+
+    assert time.monotonic() - started < 0.5  # "could not check now", never a 12 s wait each
+    assert (await slow)[0]["trade_name_en"] == "CATAFLAM 50MG TABLET"
+
+
+async def test_the_answers_kept_are_bounded() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=NOTHING)
+
+    search = SfdaSiteSearch(
+        base_url="https://sfda.test",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        min_gap=0.0,
+        max_cached=3,
+    )
+    for name in ("A1", "B2", "C3", "D4", "E5"):
+        await search.lookup(name, 5)
+
+    assert search.cached() == 3
