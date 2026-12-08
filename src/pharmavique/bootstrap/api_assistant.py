@@ -48,7 +48,9 @@ class TurnIn(BaseModel):
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION)
     level: Level = Level.PATIENT
-    register_number: str | None = Field(default=None, max_length=40)
+    # Written into the model's system prompt, so only the shape of a register number (letters,
+    # digits, dashes) is accepted, never a sentence (audit 2026-12-07).
+    register_number: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9-]+$")
     spoken: bool = False  # the answer will be read aloud: written in Saudi dialect
     # Earlier turns, oldest first, for a caller whose conversation is not saved (a guest). A saved
     # conversation's earlier turns are read on the server and this is ignored.
