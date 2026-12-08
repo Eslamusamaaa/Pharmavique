@@ -58,6 +58,7 @@ from pharmavique.bootstrap.job_handlers import build_handlers
 from pharmavique.bootstrap.label_sections import KnowledgeLabelSections
 from pharmavique.bootstrap.monitoring import init_monitoring
 from pharmavique.bootstrap.rate_limit import RateLimitMiddleware
+from pharmavique.bootstrap.security_headers import SecurityHeadersMiddleware
 from pharmavique.bootstrap.settings import check_signing_secret, get_settings
 from pharmavique.bootstrap.sources_status import SourceStatusReader, SqlAlchemySourceStatusReader
 from pharmavique.bootstrap.web_app import mount_web_app
@@ -371,6 +372,8 @@ def create_app(
             # a failed question that was saved: the app shows "try again" in its conversation
             expose_headers=["X-Conversation-Id"],
         )
+    # added last, so it wraps everything else: rate-limit, CORS and website answers included
+    app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health.router)
     app.include_router(features.router)
     app.include_router(observability.router)

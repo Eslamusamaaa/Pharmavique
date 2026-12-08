@@ -22,6 +22,8 @@ owner can read it.
 - The API limits requests per client (a lower limit for the assistant, voice and scan endpoints),
   caps upload sizes, restricts browser origins (CORS) and answers a model-provider limit with a
   retryable 429 instead of an error.
+- Every answer carries browser protection headers (`bootstrap/security_headers.py`): no framing
+  by another site, no content-type guessing, a strict referrer policy.
 - Database and Redis ports in `docker-compose.yml` are bound to `127.0.0.1` only; the API
   container runs as a non-root user.
 - Outbound crawlers identify themselves, honour `robots.txt`, throttle, and stop on a block.
