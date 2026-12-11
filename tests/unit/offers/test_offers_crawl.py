@@ -17,14 +17,16 @@ from pharmavique.offers.domain.page import ParsedProduct
 NOW = datetime(2026, 11, 23, tzinfo=UTC)
 
 
-def product(source_id: str, url: str) -> ParsedProduct:
+def product(
+    source_id: str, url: str, category_path: tuple[str, ...] = ("Medicines", "Pain Relief")
+) -> ParsedProduct:
     return ParsedProduct(
         source_id=source_id,
         url=url,
         name=f"Product {source_id}",
         language="en",
         brand=None,
-        category_path=("Medicines", "Pain Relief"),
+        category_path=category_path,
         description=None,
         ingredients_text=None,
         barcode=None,
@@ -95,10 +97,19 @@ def page(url: str) -> FetchResult:
     return FetchResult(200, f"page of {url}".encode())
 
 
+PATHS = {
+    "lipstick": ("Beauty", "Makeup", "Lips"),
+    "thermometer": ("Medical Devices", "Thermometers"),
+    "vitamin": ("Vitamins & Supplements",),
+    "mystery": ("Weekly Deals",),
+}
+
+
 def parse_all(html: str, url: str) -> ParsedProduct | None:
     if "skip-me" in url:
         return None
-    return product(url.rsplit("/", 1)[-1], url)
+    name = url.rsplit("/", 1)[-1]
+    return product(name, url, PATHS.get(name, ("Medicines", "Pain Relief")))
 
 
 def run(urls, answers, store, budget=None):
@@ -208,3 +219,38 @@ async def test_nothing_in_the_sitemap_is_a_failed_run() -> None:
     task = run([], {}, FakeStore())
 
     assert (await task).status is RunStatus.FAILED
+
+
+async def test_only_medicines_are_kept_and_other_products_are_remembered_and_not_asked_again() -> (
+    None
+):
+    # Owner's decision 2026-12-11: drugs only. A cosmetic, a device or a supplement is never
+    # stored as a listing; its address is remembered so the next run does not fetch it again.
+    names = ["panadol", "lipstick", "thermometer", "vitamin"]
+    urls = [f"https://s/p/{n}" for n in names]
+    store = FakeStore()
+
+    report = await run(urls, {u: page(u) for u in urls}, store)
+
+    assert [p.source_id for p, _ in store.saved] == ["panadol"]
+    assert store.skipped == [
+        ("https://s/p/lipstick", "not_a_drug"),
+        ("https://s/p/thermometer", "not_a_drug"),
+        ("https://s/p/vitamin", "not_a_drug"),
+    ]
+    assert report.counters["not_a_drug"] == 3
+    assert report.counters["category_cosmetic"] == 1
+    assert report.status is RunStatus.COMPLETE
+
+
+async def test_a_product_whose_category_is_unknown_is_set_aside_apart_from_non_drugs() -> None:
+    # Not stored and not called a non-drug: its own reason, so it can be looked at again once
+    # the category rules know its path.
+    url = "https://s/p/mystery"
+    store = FakeStore()
+
+    report = await run([url], {url: page(url)}, store)
+
+    assert store.saved == []
+    assert store.skipped == [(url, "unclassified")]
+    assert report.counters["unclassified"] == 1

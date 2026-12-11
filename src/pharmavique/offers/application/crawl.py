@@ -1,4 +1,5 @@
-"""The first full load of one retailer: every product address in its sitemaps, once.
+"""The first full load of one retailer: every product address in its sitemaps, once; only drugs
+are kept.
 
 Resumable by construction: an address already stored (or already judged not to be a product) is
 never fetched again, so a stopped run continues where it stopped. A block ends the run at once;
@@ -21,7 +22,7 @@ from pharmavique.offers.application.ports import (
 )
 from pharmavique.offers.domain.category import classify
 from pharmavique.offers.domain.lifecycle import RunOutcome, classify_run
-from pharmavique.offers.domain.model import JobType, RunStatus
+from pharmavique.offers.domain.model import JobType, ListingCategory, RunStatus
 from pharmavique.offers.domain.page import ParsedProduct
 
 __all__ = ["CrawlBudget", "CrawlReport", "InitialLoad"]
@@ -120,6 +121,15 @@ class InitialLoad:
             counts["skipped"] += 1
             return
         category = classify(product.category_path)
+        counts[f"category_{category.value}"] += 1
+        if category is not ListingCategory.MEDICINE:
+            # Drugs only (owner's decision 2026-12-11). The address is remembered, so the next run
+            # does not fetch it again; an unknown category keeps its own reason, to be looked at
+            # again once the category rules know its path.
+            reason = "unclassified" if category is ListingCategory.UNCLASSIFIED else "not_a_drug"
+            await self._store.skip(url, reason, self._now())
+            counts[reason] += 1
+            return
         saved = await self._store.save(product, category, self._now())
         counts[
             "new"
@@ -128,7 +138,6 @@ class InitialLoad:
             if saved.price_changed or saved.details_changed
             else "unchanged"
         ] += 1
-        counts[f"category_{category.value}"] += 1
         if product.price is None:
             counts["missing_price"] += 1
         if saved.quarantined:
