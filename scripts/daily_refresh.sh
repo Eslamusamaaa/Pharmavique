@@ -23,9 +23,22 @@
 # data/refresh/ATTENTION.md. Not part of this script: the pictures (they need a place to be kept).
 # Scanned PDFs of new knowledge rows are read with the Cloudflare OCR (`sfda-list-ocr`).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || { echo "cannot enter the repository root" >&2; exit 1; }
 
-STEPS="${STEPS:-drugs,lists}"
+STEPS="${STEPS-drugs,lists}"   # unset means both; set but empty is refused below
+# a typo (STEPS=drug) must not end as a green run that did nothing
+unknown=""
+for want in ${STEPS//,/ }; do
+  case "$want" in
+    drugs|lists|names|weekly|monthly) ;;
+    *) unknown="$unknown $want" ;;
+  esac
+done
+if [ -z "${STEPS//,/}" ] || [ -n "$unknown" ]; then
+  echo "unknown step(s):${unknown:- (none given)} (allowed: drugs, lists, names, weekly, monthly)" >&2
+  echo "::error title=daily refresh: STEPS::unknown step(s):${unknown:- (none given)}"
+  exit 2
+fi
 RECHECK="${RECHECK:-300}"
 BASELINE="${BASELINE:-full-20261116}"
 FAST_LISTS="${FAST_LISTS:-drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals}"
@@ -48,6 +61,25 @@ event() { printf '%s
 ' "$1" >> "$events"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"   # set inside Actions, absent in a local run
+FAILED_STEPS=""
+
+# What a failing step said, where the owner sees it without downloading the artifact. The repository
+# is public, so only lines that look like a cause are printed, never the whole tail (a crawler log can
+# hold a page's content), and database addresses are masked. The whole log stays in the artifact.
+# REFRESH_DIAGNOSE=0 keeps only the annotation.
+diagnose() {
+  [ "${REFRESH_DIAGNOSE:-1}" = "0" ] && return 0
+  local name="$1" lines
+  lines="$(grep -E -i 'error|traceback|exception|blocked|refus|denied|forbidden|429|403|401|timeout|timed out|ERR_[A-Z_]+|no baseline|source changed|missing from|cannot connect|crawl stopped' "$logs/$name.log" 2>/dev/null | tail -n 8 | sed -E 's#(postgres(ql)?(\+[a-z0-9]+)?://)[^[:space:]]*#\1[redacted]#g')"
+  [ -z "$lines" ] && lines="$(tail -n 3 "$logs/$name.log" 2>/dev/null | sed -E 's#(postgres(ql)?(\+[a-z0-9]+)?://)[^[:space:]]*#\1[redacted]#g')"
+  {
+    printf '\n### %s exited non-zero\n```\n' "$name"
+    printf '%s\n' "$lines"
+    printf '```\n'
+  } >> "$GITHUB_STEP_SUMMARY"
+}
+
 has_step() { case ",$STEPS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 cli() { uv run --no-sync python -X utf8 -m pharmavique.bootstrap.cli "$@"; }
 
@@ -62,7 +94,12 @@ step() {
   minutes="$(( ($(date +%s) - started) / 60 ))"
   echo "| $name | exit $code | $minutes min |" >> "$summary"
   local bad=false
-  case ",$ok," in *",$code,"*) ;; *) failed=$((failed + 1)); bad=true ;; esac
+  case ",$ok," in *",$code,"*) ;; *)
+    failed=$((failed + 1)); bad=true; FAILED_STEPS="$FAILED_STEPS $name(exit $code)"
+    echo "::error title=daily refresh: $name::$name exited $code after $minutes min"
+    diagnose "$name"
+    ;;
+  esac
   event "{\"event\":\"step\",\"time\":\"$(now)\",\"step\":\"${name//\"/}\",\"exit_code\":$code,\"minutes\":$minutes,\"failed\":$bad}"
   LAST_CODE=$code
 }
@@ -98,7 +135,9 @@ if has_step drugs; then
     step "drugs-update-retry$attempt" 0 "${update[@]}"
     code=$LAST_CODE
   done
-  if [ "$code" -eq 0 ] && [ "$attempt" -gt 0 ]; then failed=$((failed - attempt)); fi  # recovered
+  if [ "$code" -eq 0 ] && [ "$attempt" -gt 0 ]; then  # recovered: the earlier tries are not failures
+    failed=$((failed - attempt)); FAILED_STEPS=""
+  fi
 
   {
     echo "# Needs attention $stamp"; echo
@@ -120,7 +159,7 @@ PY
       *) echo "NOTHING was loaded today: the database still holds the previous data. Resume with --run-id $run." ;;
     esac
   } > "$logs/attention.md"
-  cp "$logs/attention.md" data/refresh/ATTENTION.md
+  cp "$logs/attention.md" data/refresh/ATTENTION.md || failed=$((failed + 1))
 
   if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then
     # Only the drugs that changed since the run last loaded: a full load reads every stored drug back
@@ -135,7 +174,8 @@ PY
       load+=(--changed-since "$loaded_id")
     fi
     step drugs-load 0 "${load[@]}"
-    if [ "$LAST_CODE" -eq 0 ]; then
+    load_code=$LAST_CODE
+    if [ "$load_code" -eq 0 ]; then
       printf '{"run_id": "%s"}
 ' "$run" > data/sfda/loaded.json
     fi
@@ -147,8 +187,18 @@ PY
     step search-reindex 0 search-reindex
     # every product's look-alike names, so the API reads one row (about two minutes)
     step similar-names 0 similar-names-rebuild
-    step alerts-relay 0 outbox-relay --once
-    step alerts-email 0,4 notify-emails        # 4: not configured, nothing to send
+    # The load commits in batches, so a failure can leave part of today's drugs in the catalog, and
+    # a notification sent from a half-loaded catalog cannot be recalled: notify only after a whole
+    # load (2026-11-29 sent them after a refused load).
+    if [ "$load_code" -eq 0 ]; then
+      step alerts-relay 0 outbox-relay --once
+      step alerts-email 0,4 notify-emails        # 4: not configured, nothing to send
+    else
+      echo "| alerts-relay | skipped: the load exited $load_code | |" >> "$summary"
+      echo "| alerts-email | skipped: the load exited $load_code | |" >> "$summary"
+      echo "alerts were NOT sent: the load did not finish (exit $load_code). A re-run of steps=drugs finishes it." >> "$logs/attention.md"
+      cp "$logs/attention.md" data/refresh/ATTENTION.md || failed=$((failed + 1))
+    fi
     step analytics-rebuild 0 analytics-rebuild
     step cache-invalidate 0,4 cache-invalidate # 4: no shared cache in this deployment
   fi
@@ -224,6 +274,10 @@ if has_step lists; then
           step knowledge-embed 0 knowledge-embed
         fi
       fi
+    else
+      echo "| lists-load | nothing loadable: every list was empty or under 85% of the baseline | |" >> "$summary"
+      failed=$((failed + 1)); FAILED_STEPS="$FAILED_STEPS lists-load(nothing loadable)"
+      echo "::error title=daily refresh: lists-load::nothing loadable: every list was empty or under 85% of the baseline"
     fi
   fi
 fi
@@ -236,5 +290,16 @@ find data/lists -maxdepth 2 -type d -name 'know-20*' -mtime +4 -exec rm -rf {} +
 event "{\"event\":\"run\",\"time\":\"$(now)\",\"steps\":\"${STEPS//\"/}\",\"failed_steps\":$failed}"
 
 cat "$summary"
-[ "$failed" -gt 0 ] && exit 1
+{
+  printf '\n## Failed steps\n\n'
+  if [ "$failed" -gt 0 ]; then
+    printf '%s step(s) failed:%s\n' "$failed" "$FAILED_STEPS"
+  else
+    printf 'none\n'
+  fi
+} >> "$GITHUB_STEP_SUMMARY"
+if [ "$failed" -gt 0 ]; then
+  echo "$failed step(s) failed:$FAILED_STEPS (the step logs are in the refresh-logs artifact)" >&2
+  exit 1
+fi
 exit 0

@@ -56,6 +56,8 @@ def run_script(
         "STEPS": "drugs",
         "FAKE_UPDATE_CODE": str(update_code),
         "FAKE_OTHER_CODE": str(other_code),
+        # in CI the real job summary must not collect the fake runs
+        "GITHUB_STEP_SUMMARY": "",
         **(extra_env or {}),
     }
     assert BASH is not None
@@ -241,3 +243,89 @@ def test_an_unreachable_robots_txt_is_resumed(tmp_path: Path) -> None:
     )
     assert "| drugs-update-retry1 | exit 0 |" in result.stdout
     assert result.returncode == 0, result.stdout
+
+
+def test_an_unknown_step_is_refused_instead_of_a_green_run_that_did_nothing(
+    tmp_path: Path,
+) -> None:
+    result = run_script(tmp_path, update_code=0, extra_env={"STEPS": "drug"})
+
+    assert result.returncode == 2
+    assert "unknown step(s): drug" in result.stderr
+
+
+def test_an_empty_step_list_is_refused(tmp_path: Path) -> None:
+    assert run_script(tmp_path, update_code=0, extra_env={"STEPS": ""}).returncode == 2
+
+
+def test_the_names_step_alone_still_succeeds(tmp_path: Path) -> None:
+    result = run_script(tmp_path, update_code=0, extra_env={"STEPS": "names"})
+
+    assert "| similar-names | exit 0 |" in result.stdout
+    assert result.returncode == 0
+
+
+def test_a_lists_run_with_nothing_loadable_is_a_failure(tmp_path: Path) -> None:
+    # the fake crawl writes no records, as a crawl that read zero rows would
+    result = run_script(
+        tmp_path, update_code=0, extra_env={"STEPS": "lists", "FAST_LISTS": "drug-shortage"}
+    )
+
+    assert "nothing loadable" in result.stdout
+    assert result.returncode == 1
+
+
+def step_summary(
+    tmp_path: Path, update_code: int, extra_env: dict[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    summary = tmp_path / "step-summary.md"
+    env = {"GITHUB_STEP_SUMMARY": str(summary), **(extra_env or {})}
+    result = run_script(tmp_path, update_code=update_code, extra_env=env)
+    return result, summary.read_text(encoding="utf-8")
+
+
+def test_a_failed_step_is_named_in_an_annotation_and_the_job_summary(tmp_path: Path) -> None:
+    result, summary = step_summary(tmp_path, update_code=1)
+
+    assert "::error title=daily refresh: drugs-update::drugs-update exited 1" in result.stdout
+    assert "### drugs-update exited non-zero" in summary
+    assert summary.rstrip().endswith("1 step(s) failed: drugs-update(exit 1)")
+    assert "drugs-update(exit 1)" in result.stderr
+
+
+def test_a_green_run_says_no_step_failed(tmp_path: Path) -> None:
+    result, summary = step_summary(tmp_path, update_code=0)
+
+    assert result.returncode == 0
+    assert "::error" not in result.stdout
+    assert summary.rstrip().endswith("none")
+
+
+def test_the_diagnosis_masks_a_database_address(tmp_path: Path) -> None:
+    _, summary = step_summary(
+        tmp_path,
+        update_code=1,
+        extra_env={"FAKE_UPDATE_MESSAGE": "error: cannot connect to postgresql://u:pw@host/db"},
+    )
+
+    assert "postgresql://[redacted]" in summary
+    assert "pw@host" not in summary
+
+
+def test_a_run_outside_actions_still_prints_the_table(tmp_path: Path) -> None:
+    env_without = {"GITHUB_STEP_SUMMARY": ""}
+    result = run_script(tmp_path, update_code=1, extra_env=env_without)
+
+    assert "| drugs-update | exit 1 |" in result.stdout
+    assert result.returncode == 1
+
+
+def test_a_failed_load_sends_no_alerts(tmp_path: Path) -> None:
+    result = run_script(tmp_path, update_code=0, other_code=1)
+
+    assert "| alerts-relay | skipped: the load exited 1 |" in result.stdout
+    assert "| alerts-email | skipped: the load exited 1 |" in result.stdout
+    (day,) = (tmp_path / "data" / "refresh").glob("20*")
+    assert not (day / "alerts-relay.log").exists()
+    attention = (tmp_path / "data" / "refresh" / "ATTENTION.md").read_text(encoding="utf-8")
+    assert "alerts were NOT sent" in attention
