@@ -107,16 +107,18 @@ jobs:
         run: |
           mkdir -p backup
           for schema in catalog search interactions; do
-            docker run --rm -e PHARMAVIQUE_DATABASE_URL postgres:18 sh -c               'pg_dump "$PHARMAVIQUE_DATABASE_URL" --schema="$1" --format=custom --compress=9 --no-owner --no-privileges'               sh "$schema" > "backup/$schema.dump"
+            docker run --rm -e PHARMAVIQUE_DATABASE_URL postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 sh -c               'pg_dump "$PHARMAVIQUE_DATABASE_URL" --schema="$1" --format=custom --compress=9 --no-owner --no-privileges'               sh "$schema" > "backup/$schema.dump"
           done
           ls -l backup
 
+      # always(): a dump that failed must not hide its own error behind a failed upload
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: contains(env.STEPS, 'drugs')
+        if: always() && contains(env.STEPS, 'drugs')
         with:
           name: database-before-refresh
           path: backup
           retention-days: 2
+          if-no-files-found: ignore
 
       - name: Refresh
         env:
