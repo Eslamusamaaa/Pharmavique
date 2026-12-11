@@ -8,7 +8,16 @@ _STEP = re.compile(r"^\|\s*([\w-]+)\s*\|\s*exit\s+(-?\d+)\s*\|\s*([\d.]+)\s*min\
 _REJECTED = re.compile(r"rejected=(\d+)")
 _SKIPPED = re.compile(r"skipped \(no usable details\)=(\d+)")
 _LOADED = re.compile(r"loaded (\d+) drugs")
-OK_EXIT_CODES = {"lists-crawl": {0, 2}}  # the lists crawler exits 2 when a list finished with holes
+# The exit codes scripts/daily_refresh.sh does not count as failures; keep the two in step.
+OK_EXIT_CODES = {
+    "drugs-update": {0, 2},  # 2: a partial crawl; the rows that were read are loaded
+    "drugs-withdraw": {0, 2},  # 2: a safeguard held, nothing was withdrawn
+    "lists-crawl": {0, 2},  # 2: a list finished with holes
+    "alerts-email": {0, 4},  # 4: no mail backend configured
+    "cache-invalidate": {0, 4},  # 4: no shared cache in this deployment
+    "cache-invalidate-lists": {0, 4},
+    "knowledge-ocr": {0, 8},  # 8: no Cloudflare account
+}
 
 
 @dataclass(frozen=True, slots=True)

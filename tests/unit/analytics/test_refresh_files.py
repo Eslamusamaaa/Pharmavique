@@ -61,3 +61,21 @@ def test_recent_days_come_newest_first_and_skip_odd_folders(tmp_path: Path) -> N
 
 def test_a_missing_folder_gives_no_days(tmp_path: Path) -> None:
     assert FileRefreshHistory(tmp_path / "absent").recent(5) == []
+
+
+def test_the_exit_codes_the_refresh_script_accepts_are_not_failures() -> None:
+    # a partial drug crawl (2) is loaded on purpose, a held withdrawal (2), no mail backend or
+    # shared cache (4) and no OCR account (8) are not failures in scripts/daily_refresh.sh either
+    table = "\n".join(
+        [
+            "| drugs-update | exit 2 | 50 min |",
+            "| drugs-withdraw | exit 2 | 0 min |",
+            "| alerts-email | exit 4 | 0 min |",
+            "| cache-invalidate | exit 4 | 0 min |",
+            "| cache-invalidate-lists | exit 4 | 0 min |",
+            "| knowledge-ocr | exit 8 | 1 min |",
+            "| drugs-load | exit 1 | 3 min |",
+        ]
+    )
+
+    assert [s.name for s in parse_summary(table) if s.failed] == ["drugs-load"]
