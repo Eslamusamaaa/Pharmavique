@@ -63,6 +63,11 @@ jobs:
           uv export --frozen --no-hashes --all-extras --no-emit-project -o requirements-audit.txt
           uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip
 
+      # Flags `${{ }}` expressions pasted into shell lines (the db-check injection of 2026-12-11).
+      # It does not prove an injection is gone; the dispatch test in the docs does.
+      - name: Workflow files (actionlint)
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
+
       - name: Secrets in the code and its history (gitleaks)
         run: |
           docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.28.0             git /repo --no-banner --redact --verbose --log-opts="--all"

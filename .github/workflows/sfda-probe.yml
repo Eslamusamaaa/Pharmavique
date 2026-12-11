@@ -39,5 +39,5 @@ jobs:
           set +e
           timeout 240 uv run pharmavique sfda-update --baseline full-20261116 --run-id probe --recheck 0 2>&1 | tail -40
           echo "exit code of the crawler (124 means it was stopped by the time limit while working): ${PIPESTATUS[0]}"
-          ls data/sfda/probe 2>/dev/null | head
+          find data/sfda/probe -maxdepth 1 2>/dev/null | head
           head -c 1500 data/sfda/probe/manifest.json 2>/dev/null || true
