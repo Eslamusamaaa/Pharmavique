@@ -52,9 +52,12 @@ still runs when the last one is a week old (`full_crawl_at` in the manifest), wh
 complete run, and whenever a page looks odd. Tried for real on 2026-11-24: DHPC unchanged after 2 requests,
 105 rows reused, 37 seconds.
 
-**Safeguards.** Two runs never overlap (`concurrency`). Before every run the four registry schemas are
-copied with `pg_dump` and kept two days as an artifact (`database-before-refresh`); they hold public
-registry data only, never accounts. The code refuses a list under 85% of the baseline, never withdraws more
+**Safeguards.** Two runs never overlap (`concurrency`). On Fridays (the full-load day) and when a
+manual run sets the input `backup`, the `catalog`, `search` and `interactions` schemas are copied with
+`pg_dump` and kept two days as an artifact (`database-before-refresh`); they hold public registry data
+only, never accounts. The other nights load only the drugs that changed, and rely on Neon's own
+restore window (6 hours on the free plan). Before 2026-12-11 the copy ran every night; once a week
+cuts its share of the 5 GB monthly transfer by about six sevenths. The code refuses a list under 85% of the baseline, never withdraws more
 than 50 drugs at once, and never withdraws after a partial run. A step that fails does not stop the next
 one, but the job ends red and GitHub e-mails the owner; `ATTENTION.md` and the job summary say what was not
 checked. The state of the last runs (`data/sfda`, `data/lists`) is kept with `actions/cache`.
@@ -62,11 +65,28 @@ checked. The state of the last runs (`data/sfda`, `data/lists`) is kept with `ac
 **Restoring.** Download the artifact, then load it with `pg_restore --data-only --single-transaction` after
 emptying the tables (the same way `scripts/db_copy_remote.sh` loads), or ask for a branch restore in Neon.
 
+**Secrets stay in the steps that use them.** The job environment holds no secret, so checkout,
+setup-uv, the installs and the uploads never see one. The first step fails a drug run whose database,
+JWT or SMTP secret is empty, because a missing mail secret would otherwise only make `notify-emails`
+exit 4, which is accepted.
+
+**Alerts.** A failed run is red and GitHub e-mails the owner. With the optional secret
+`PHARMAVIQUE_ALERT_EMAIL`, the run also mails that address itself through the project's SMTP account
+(`scripts/send_failure_alert.py`: the run address and `ATTENTION.md`, never a log). The workflow
+`refresh-watchdog.yml` runs at 06:17 UTC and fails, and mails the same way, when no daily refresh has
+succeeded in 26 hours: that catches a scheduled run GitHub never started.
+
 **Repository secrets** (Settings, Secrets and variables, Actions): `NEON_DIRECT_URL` (the direct, not the
 pooled, address), `PHARMAVIQUE_JWT_SECRET` (the same value as on Vercel: it signs the unsubscribe links),
 `PHARMAVIQUE_OPENROUTER_API_KEY`, `PHARMAVIQUE_CLOUDFLARE_API_TOKEN`, `PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID`
 (embeddings), and the e-mail settings `PHARMAVIQUE_EMAIL_BACKEND`, `PHARMAVIQUE_EMAIL_FROM`,
-`PHARMAVIQUE_SMTP_HOST`, `PHARMAVIQUE_SMTP_PORT`, `PHARMAVIQUE_SMTP_USERNAME`, `PHARMAVIQUE_SMTP_PASSWORD`.
+`PHARMAVIQUE_SMTP_HOST`, `PHARMAVIQUE_SMTP_PORT`, `PHARMAVIQUE_SMTP_USERNAME`, `PHARMAVIQUE_SMTP_PASSWORD`;
+optional `PHARMAVIQUE_ALERT_EMAIL` (the owner's own address, for the failure mail).
+
+**The run state cache** (`refresh-state-<run id>`, restored by prefix) was measured on 2026-12-11:
+24 entries, 2,521 MB of the repository's 10 GB, 22 of them refresh state. GitHub drops an entry not
+read for 7 days, so it stays bounded and there is no pruning job; check `gh cache list` if it nears
+the limit.
 
 ## Not covered
 
