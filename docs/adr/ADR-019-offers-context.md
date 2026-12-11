@@ -70,3 +70,10 @@ only medicines can be matched to the registry. Neon Free holds 1 GB, and about 2
 - A matched offer is evidence of a listing, not a statement that two products are equivalent: equivalence stays in
   `substitution`.
 - Blocked retailers (403 to a plain request) are replaced, not bypassed.
+
+## Amendment, 2026-12-11 (owner's decisions on the 50-site list)
+
+The context stays. Changed: scope is drugs only; offers move to a Neon project of their own, with the app
+reading a small nightly copy; pictures are stored and shown from that project's public bucket; the crawler names
+itself `PharmaviqueBot/0.1 (+https://pharmavique.vercel.app/bot)`; a drug not found in SFDA after three runs is
+shown under its pharmacy with a mark saying so. Details and phases: `docs/PHARMACY_SCRAPING_PLAN.md` section 0.

@@ -1,7 +1,7 @@
 # Saudi pharmacy catalog scraping: plan, first findings and questions
 
-Status: **revised plan (v3: adds the database design and the phased execution plan), no scraper code written
-yet.** Date: 2026-11-23.
+Status: **v4, 2026-12-11: the owner's decisions on the 50-site list (section 0) on top of v3 (2026-11-23,
+sections 1 to 16).** Section 0 wins where they disagree.
 Owner request: collect the public catalogs of Saudi online pharmacies (products, prices, availability, image
 URLs, ingredients where the page states them), refreshed regularly, as a section of its own inside
 Pharmavique. Owner's verdict on v1: "fundamentally approved", with the new `offers` context accepted and eight
@@ -11,6 +11,87 @@ revision requirements (sections 3 to 11 answer them one by one). Decision record
 Working agreement (CLAUDE.md): plan first, assumptions and questions listed, wait for approval before code.
 Numbers marked **[assumption]** are guesses to be replaced by measurements from the first real crawls; numbers
 marked **[measured]** come from our own database on 2026-11-23.
+
+## 0. Version 4 (2026-12-11): the owner's decisions on the 50-site list
+
+Source: the owner's document "Saudi pharmacy drug crawl: the 50-site list and the build prompt" (checked by its
+author on 2026-12-11), read against what this repository already has. The owner's rule: keep the existing
+`offers` work where it serves the new logic, drop what does not; no new repository. Every answer below is the
+owner's, given on 2026-12-11. Sections 1 to 16 stay as the record of v3; where they disagree with this section,
+this section wins.
+
+### 0.1 Decisions
+
+| # | Question | Owner's answer |
+|---|---|---|
+| V4-1 | Build again or continue | Continue on the `offers` context. Take the new document's logic (run health, drugs-only scope, matching rules, per-site phases) into it. Its separate tables map onto what exists: `crawl_runs` is `offers.scrape_run`, `product_match` is `offers.listing_match`, `drug_registration` is the registry read through `catalog.contracts` |
+| V4-2 | Scope | **Drugs only.** A crawl reads only a site's drug categories. Veterinary, cosmetic, food, feed and device lists were removed from the SFDA list catalog the same day (`docs/DATA_SOURCES.md`) |
+| V4-3 | Where the offers data lives | A **new Neon project** of its own (1 GB storage, 5 GB transfer a month). If a crawl uses up its allowance, only the offers project stops; the app's database keeps working. The owner creates the project and adds its secrets |
+| V4-4 | User-Agent | The project's name and a link, no personal email: `PharmaviqueBot/0.1 (+https://pharmavique.vercel.app/bot)`. The `/bot` page says what the crawler reads and how to reach us. This replaces `DrugRegistrySync/0.1` and the rule tested by `test_default_user_agent_names_no_person_or_project` |
+| V4-5 | Site order | As the document says: Nahdi, then Whites, then Al-Aziz, one phase each. Then United, Adam and Innova (adapters exist), then Care, Ad-Dukkan, Razi (`agents.md` first) and Dawi |
+| V4-6 | Where crawls run | GitHub Actions (the owner left the choice to us). Own workflow and concurrency group, every job under 2 hours, a stopped job continues where it stopped. The repository is public, so logs carry counts and reasons, never product dumps |
+| V4-7 | Pictures | Shown in the app. Two WebP sizes (800 and 400 px) in a public bucket of the **new** Neon project, so picture traffic uses the offers project's 5 GB, not the app's |
+| V4-8 | How the app gets offers | A small copy every night: per register number, the pharmacy, price, currency, availability, the date seen, the listing URL and the picture URL, copied from the offers project into the app's database. If the offers project is down the app shows the last copy and its date |
+| V4-9 | Classifying a product that matches no drug | Check the drug register and the herbal products register first. The cosmetics, food and devices registers are added later only if the unclassified share turns out large |
+| V4-10 | A pharmacy drug not found in SFDA | Matched again on **three separate runs** (each with that day's SFDA data). Still not found after the third: it is shown under that pharmacy anyway, marked "not found in SFDA with exactly these details at the moment" (app copy in Saudi dialect). It never counts as equivalent to anything, and it is never shown as the registry's record |
+
+### 0.2 What exists and what is kept
+
+Measured on 2026-12-11 on the owner's laptop: the local `offers` tables hold **0 rows** (the 21,239 listings and
+221 pictures recorded in `docs/HANDOFF.md` are no longer in the local database), and no `data/offers` folder
+exists. So nothing from the first load is reused as data. The code is reused: the context and its migrations, the
+polite fetcher, the five retailer configs (`config/retailers/*.toml`), the sitemap reader and the lifecycle,
+price and availability rules. `data/media/sitemaps/` (9 shops, 308,438 product URLs of every category) belongs to
+the `media` picture finder, not to `offers`, and is left as it is.
+
+### 0.3 Matching (from the document, onto `listing_match`)
+
+1. Normalise the trade name: Arabic first (alef forms, taa marbuta, alef maqsura, tatweel, diacritics), then
+   lowercase, collapse spaces, drop pack noise ("24 tabs", "عبوة 20", "3 x 10"). Reuse `search`'s normaliser.
+2. Exact normalised name with the same strength and dosage-form family: `exact`.
+3. Otherwise trigram similarity 0.92 or more **and** identical strength and form: `fuzzy`, score recorded.
+   The threshold is never lowered to raise the match rate.
+4. Otherwise: no match on this run. After three runs without a match, V4-10 applies.
+5. Registration numbers for drugs and herbal products are both 10 digits, so the number alone never says which
+   register a product is in.
+
+### 0.4 Run health (from the document, onto `scrape_run`)
+
+Every run writes one row per site: start, end, status, pages fetched, products seen, products new, match rate,
+the block reason and the crawler version. The job fails (non-zero exit) when:
+
+- a site that normally returns thousands of products returns **zero**;
+- the product count drops more than **40 %** against the site's 7-day median (`degraded`);
+- the first request gets 403 or 429 (`blocked`, reason recorded; no retry around a block);
+- robots.txt cannot be fetched (the host is treated as disallowed for that run).
+
+A separate scheduled check fails when a site has no run row for yesterday, like `refresh-watchdog.yml` does for
+the daily refresh. Every site gets fixture tests: three saved product pages and one category page, with the
+parse output asserted, so a template change fails a test instead of loading a quiet zero.
+
+### 0.5 Phases (each ends with its checks passing and a short note of what is verified, assumed and missing)
+
+| Phase | Work | Done when |
+|---|---|---|
+| A | Drugs-only crawl: each retailer config names its drug entry points; product URLs come only from those categories (the category tree discovered from the site and stored, so a rename shows as a diff). New User-Agent and the `/bot` page | Tests prove a non-drug URL is never queued; the UA test asserts the new string |
+| B | Run health (0.4) and the missing-day check | Tests for zero, 40 % drop, first-request block, unreachable robots |
+| C | Nahdi: `otc-treatments/plp/home` and `rx-treatments/plp/72570` and their children; honour its `Disallow` lines (`/en-sa/erx`, `/en-sa/search`, cart, checkout, account, login, `/*?q=`, `/*?query=`) | Fixtures pass; one full run locally; counts written down |
+| D | Whites: `/en-sa/medicine/`, products `/en-sa/{slug}/`; the sitemap lists each product twice; robots blocks `*?search_text=`, `*/search`, `*?sorter`, `*&`, `*?category_ids`, `*?attributes_Brand` | Same as C |
+| E | Al-Aziz (WooCommerce): `/product-category/medicines/`, products `/product/{slug}/`; robots blocks `/wp-admin/`, `wc-logs`, `woocommerce_transient_files`, `*?add-to-cart=` | Same as C |
+| F | Matching (0.3) and the three-run rule (V4-10); herbal register as the second classifier (V4-9) | Tests for exact, fuzzy at 0.92, strength or form mismatch, three runs then shown with the mark |
+| G | New Neon project: migrations, pictures bucket (V4-7), the nightly copy into the app (V4-8) | The app shows offers from the copy; with the offers project unreachable it shows the last copy and its date |
+| H | `offers-crawl.yml` on GitHub Actions (V4-6) plus the watchdog | Three green nights in a row |
+| I | United, Adam, Innova; then Care, Ad-Dukkan, Razi, Dawi | Each passes C's checks |
+
+**Not crawled:** Al-Dawaa, Lemon and Kunooz (403 to plain clients; never bypassed). Tdawi and Tadawina publish a
+Content-Signal policy: read it and ask the operator before fetching a single product page. Sites that need a
+browser session or a login are out.
+
+### 0.6 What the owner does
+
+- Create the new Neon project and its bucket, then add the GitHub secrets the offers workflow reads
+  (`OFFERS_DATABASE_URL` and the bucket's S3 settings). Names are fixed in phase G.
+- Nothing else is needed before phase A starts.
 
 ## 1. What the project already has
 
