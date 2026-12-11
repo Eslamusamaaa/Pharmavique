@@ -103,3 +103,47 @@ By 2026-11-26 the project had used 4.2 GB, almost all of it from this workflow:
 
 The duplicate report of the migrate workflow (2026-11-25) found no extra copies in any table: the
 refresh replaces rows, it does not append them.
+
+## The failed runs (diagnosed 2026-12-11)
+
+Read from each run's `refresh-logs` artifact and step log with `gh` (the 2026-11-22 artifact had
+expired, so its summary table was read from the step log). The four do not share a cause; three
+were SFDA being unreachable or unstable, one was the script's own exit handling.
+
+| run | step that failed | cause | status |
+|---|---|---|---|
+| 45081919886 (2026-11-22, by hand) | none in the table: `drugs-update` exit 2 | the script then counted a partial crawl (exit 2) as a failure | fixed 2026-11-23 (`5eaaa0d8`) |
+| 46244511100 (2026-11-29) | `drugs-load` exit 5 | `--changed-since` left 2 drugs to load, one had no scientific name: 1 of 2 read as "50% missing, SFDA changed its pages" and the load was refused; the alerts were still sent after it | the label check now reads the whole run; alerts now wait for a whole load |
+| 47248471868 (2026-12-04) | `drugs-update` exit 1, `lists-crawl` exit 1 | SFDA's robots.txt timed out through all four tries (`httpx.ConnectTimeout`); the exception escaped as a traceback, so the script never resumed | fixed 2026-12-11: an unreachable robots.txt is a resumable stop (exit 3) and the script resumes it |
+| 48825523709 (2026-12-11) | `drugs-update` exit 3 after 21 min | SFDA answered HTTP 500 on pages 72 and 144, then served page 430 of 460 without its table three times; the crawl stopped and nothing was loaded | fixed 2026-12-11: the script resumes that stop the same way as a lost connection |
+
+Classification: dropped connection (12-04), source instability (12-11), the script's own exit
+handling (11-22), a load safeguard misfiring on a tiny sample (11-29). None was a block by the site.
+The `lists-crawl` of 2026-12-04 died on the same robots.txt timeout and is not resumed; the noon run
+reads the shortage lists again.
+
+## A failed run
+
+A failed step now names itself: one `::error` annotation per step (`daily refresh: <step>`), the
+cause-shaped lines of its log in the job summary (database addresses masked; `REFRESH_DIAGNOSE=0`
+turns that off), and a `## Failed steps` line at the end. An unknown or empty `STEPS` is refused with
+exit 2 instead of a green run that did nothing, and a lists run where no list was loadable is a
+failure. After a load that did not finish, the alerts are not sent (`skipped` in the summary,
+explained in `ATTENTION.md`).
+
+| What the annotation names | What it means | Dispatch with |
+|---|---|---|
+| `drugs-update` | the crawl stopped (blocked, or still unreachable after three resumes) or SFDA's pages changed; nothing was loaded | `steps=drugs` |
+| `drugs-load` | the crawl was fine and the load into Neon failed; the catalog may hold part of today, no alerts were sent | `steps=drugs`, then check `/ready` |
+| `search-reindex`, `similar-names` | the catalog has today's rows, the read side does not | `steps=names` (no crawl) |
+| `alerts-relay`, `alerts-email` | the load is in and the notifications are not | `steps=drugs` |
+| `lists-crawl`, `lists-load` | the list queue stopped, or no list had enough rows to load | `steps=lists` |
+| `knowledge-*` | the documents, chunks or embeddings of the new knowledge rows | `steps=lists` with `fast_lists=dhpc,safety-alert,drugs-circulars,rmm,safety-labeling` |
+| `STEPS` | a typo in the steps input | the right steps |
+| the secret guard step | a secret is missing or empty | add the secret, then the same inputs |
+| no annotation, the job stopped at 330 minutes | the run was too slow that night | `steps=lists`, then `steps=drugs` |
+
+Every one is safe to repeat: the run id is `update-<date>` or `lists-<date>` in UTC, so a re-run on
+the same UTC day resumes the same run from the cache, and `sfda-load` takes only what changed since
+the run last loaded. The app's refresh page accepts the same exit codes as the script
+(`OK_EXIT_CODES` in `analytics/domain/refresh.py`).
