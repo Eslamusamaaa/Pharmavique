@@ -1,0 +1,53 @@
+# Catches the refresh that never started: a scheduled run GitHub dropped cannot go red by itself
+# (the run of 2026-11-24 did not start at all). Reads the repository's own run list, writes nothing.
+name: Refresh watchdog
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 09:17 in Saudi Arabia, after the night refresh
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: A refresh succeeded in the last 26 hours
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          last="$(gh run list --workflow daily-refresh.yml --status success --limit 1 --json createdAt --jq '.[0].createdAt // empty')"
+          if [ -z "$last" ]; then
+            echo "::error::no successful daily refresh was found"
+            exit 1
+          fi
+          age=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 3600 ))
+          echo "last successful refresh: $last (${age}h ago)"
+          if [ "$age" -gt 26 ]; then
+            echo "::error::no successful daily refresh in ${age} hours"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: failure()
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: failure()
+
+      - name: Tell the owner
+        if: failure()
+        env:
+          WORKFLOW_NAME: Refresh watchdog (no successful daily refresh in 26 hours)
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PHARMAVIQUE_ALERT_EMAIL: ${{ secrets.PHARMAVIQUE_ALERT_EMAIL }}
+          PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
+          PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT }}
+          PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
+          PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
+        run: uv run --no-project python scripts/send_failure_alert.py
