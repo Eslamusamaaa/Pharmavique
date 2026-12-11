@@ -65,10 +65,21 @@ jobs:
       - name: Code scan (bandit, medium severity and above)
         run: uv run bandit -c pyproject.toml -r src scripts -ll -q
 
+      # Written exceptions (owner's rule of 2026-11-25), each with its reason and an end date after
+      # which this step fails again until the exception is renewed or removed:
+      #   orjson 3.13.0, PYSEC-2026-4403..4406 (published 2026-12-10): no fixed release exists yet.
+      #   orjson is not ours: langsmith (tracing is off) and langgraph's checkpoint serializer (no
+      #   checkpointer is used) load it; user text does not pass through it. Ends 2026-12-25.
       - name: Known vulnerabilities in the locked dependencies (pip-audit)
         run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20261225 ]; then
+            echo "::error::the orjson exception ended on 2026-12-25: update orjson or renew it in ci.yml and docs/OPEN_QUESTIONS.md"
+            exit 1
+          fi
           uv export --frozen --no-hashes --all-extras --no-emit-project -o requirements-audit.txt
-          uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip
+          uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
       # Flags `${{ }}` expressions pasted into shell lines (the db-check injection of 2026-12-11).
       # It does not prove an injection is gone; the dispatch test in the docs does.
