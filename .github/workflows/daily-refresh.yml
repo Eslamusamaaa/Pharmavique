@@ -33,27 +33,30 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    # Only what is not secret sits here, so checkout, setup-uv, the installs and the uploads never
+    # see a credential. Each secret is given to the steps that use it.
     env:
-      PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
-      PHARMAVIQUE_JWT_SECRET: ${{ secrets.PHARMAVIQUE_JWT_SECRET }}
       PHARMAVIQUE_PUBLIC_URL: https://pharmavique.vercel.app
-      PHARMAVIQUE_OPENROUTER_API_KEY: ${{ secrets.PHARMAVIQUE_OPENROUTER_API_KEY }}
-      PHARMAVIQUE_CLOUDFLARE_API_TOKEN: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_API_TOKEN }}
-      PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID }}
-      PHARMAVIQUE_EMAIL_BACKEND: ${{ secrets.PHARMAVIQUE_EMAIL_BACKEND || 'console' }}
-      PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM || 'Pharmavique <no-reply@localhost>' }}
-      PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
-      PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT || '587' }}
-      PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
-      PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
       # the noon schedule reads only the shortage lists; the night one reads everything
       STEPS: ${{ github.event.schedule == '17 13 * * *' && 'lists' || inputs.steps || 'drugs,lists' }}
       FAST_LISTS: ${{ github.event.schedule == '17 13 * * *' && 'drug-shortage,drug-shortage-resolved' || inputs.fast_lists || 'drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals' }}
     steps:
-      - name: The database address is set
+      # A missing mail secret would not fail anything later (notify-emails exits 4, which is
+      # accepted), so the secrets a drug run needs are checked here, before any work.
+      - name: The secrets are set
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
+          PHARMAVIQUE_JWT_SECRET: ${{ secrets.PHARMAVIQUE_JWT_SECRET }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
         run: |
-          if [ -z "$PHARMAVIQUE_DATABASE_URL" ]; then
-            echo "::error::the secret NEON_DIRECT_URL is not set"
+          missing=""
+          [ -n "$PHARMAVIQUE_DATABASE_URL" ] || missing="$missing NEON_DIRECT_URL"
+          if [[ ",$STEPS," == *",drugs,"* ]]; then
+            [ -n "$PHARMAVIQUE_JWT_SECRET" ] || missing="$missing PHARMAVIQUE_JWT_SECRET"
+            [ -n "$PHARMAVIQUE_SMTP_HOST" ] || missing="$missing PHARMAVIQUE_SMTP_HOST"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::these secrets are not set:$missing"
             exit 1
           fi
 
@@ -90,6 +93,8 @@ jobs:
       # copy reads leaves Neon and counts against the free plan's monthly transfer.
       - name: Copy the database before the refresh
         if: contains(env.STEPS, 'drugs')
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
         run: |
           mkdir -p backup
           for schema in catalog search interactions; do
@@ -105,11 +110,25 @@ jobs:
           retention-days: 2
 
       - name: Refresh
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
+          PHARMAVIQUE_JWT_SECRET: ${{ secrets.PHARMAVIQUE_JWT_SECRET }}
+          PHARMAVIQUE_OPENROUTER_API_KEY: ${{ secrets.PHARMAVIQUE_OPENROUTER_API_KEY }}
+          PHARMAVIQUE_CLOUDFLARE_API_TOKEN: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_API_TOKEN }}
+          PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID }}
+          PHARMAVIQUE_EMAIL_BACKEND: ${{ secrets.PHARMAVIQUE_EMAIL_BACKEND || 'console' }}
+          PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM || 'Pharmavique <no-reply@localhost>' }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
+          PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT || '587' }}
+          PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
+          PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
         run: bash scripts/daily_refresh.sh
 
       # the free plan holds 1,024 MB: a warning here comes days before a write fails
       - name: Room on the database
         if: always()
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
         run: uv run python scripts/db_size_report.py
 
       - name: What happened
