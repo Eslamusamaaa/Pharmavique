@@ -105,3 +105,20 @@ def test_a_page_without_any_category_link_is_unclassified() -> None:
 
 def test_a_retailer_without_drug_sections_keeps_the_word_rules() -> None:
     assert classify_listing(("Medicines", "Pain Relief"), (), None) is ListingCategory.MEDICINE
+
+
+@pytest.mark.parametrize(
+    ("path", "section"),
+    [
+        (("Toothpaste",), "oral-care/toothpaste"),
+        (("Breast Pumps",), "mother-baby/breast-pumps"),
+        (("Blasters",), "toys/blasters"),
+    ],
+)
+def test_outside_the_drug_sections_an_unknown_path_is_not_a_drug(
+    path: tuple[str, ...], section: str
+) -> None:
+    # the first real run set these aside as unknown (2026-12-11); the site's own sections already
+    # say they are not drugs
+    links = (f"{BASE}/{section}/plp/3",)
+    assert classify_listing(path, links, CONFIG.drug_sections) is ListingCategory.OTHER

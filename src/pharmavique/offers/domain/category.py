@@ -80,9 +80,10 @@ def classify_listing(
     """The category, from the site's own drug sections when the retailer names them.
 
     Inside a drug section a listing is a medicine, unless its path says vitamin, supplement or
-    device. Outside, the words decide, but never `medicine`: a medicine-sounding path outside the
-    site's drug sections is set aside (`unclassified`) for a person to look at. Without any
-    category link the section is unknown."""
+    device. Outside, the site already says it is not a drug: the words only name the kind
+    (`other` when they know none), except a medicine-sounding path, which is set aside
+    (`unclassified`) for a person to look at. Without any category link the
+    section is unknown."""
     if drug_sections is None:
         return classify(category_path)
     if not category_urls:
@@ -94,6 +95,8 @@ def classify_listing(
         return ListingCategory.MEDICINE
     if words is ListingCategory.MEDICINE:
         return ListingCategory.UNCLASSIFIED
+    if words is ListingCategory.UNCLASSIFIED:
+        return ListingCategory.OTHER  # outside the drug sections and no medicine word: not a drug
     return words
 
 
