@@ -27,7 +27,7 @@ from pharmavique.offers.domain.model import (
 from pharmavique.offers.domain.page import ParsedProduct
 from pharmavique.offers.infrastructure.config import RetailerConfig
 
-__all__ = ["PostgresListingStore"]
+__all__ = ["PostgresListingStore", "last_run_starts"]
 
 _EXISTING = text(
     """
@@ -313,7 +313,12 @@ class PostgresListingStore:
             return int(result.scalar_one())
 
     async def finish_run(
-        self, run_id: int, status: RunStatus, counters: dict[str, int], now: datetime
+        self,
+        run_id: int,
+        status: RunStatus,
+        counters: dict[str, int],
+        now: datetime,
+        errors: dict[str, str] | None = None,
     ) -> None:
         discovered = counters.get("discovered", 0)
         completeness = (
@@ -329,7 +334,8 @@ class PostgresListingStore:
                         requests = :requests, discovered = :discovered, new = :new,
                         changed = :changed, unchanged = :unchanged, failed = :failed,
                         missing_price = :missing_price, completeness = :completeness,
-                        counters = CAST(:counters AS jsonb)
+                        counters = CAST(:counters AS jsonb),
+                        error_classes = CAST(:errors AS jsonb)
                     WHERE id = :id
                     """
                 ),
@@ -346,5 +352,32 @@ class PostgresListingStore:
                     "missing_price": counters.get("missing_price", 0),
                     "completeness": None if completeness is None else round(completeness, 3),
                     "counters": json.dumps(counters),
+                    "errors": json.dumps(errors or {}),
                 },
             )
+
+    async def recent_discovered(self, since: datetime) -> list[int]:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                text(
+                    """
+                    SELECT discovered FROM offers.scrape_run
+                    WHERE retailer_id = :r AND job_type = 'discover'
+                        AND finished_at IS NOT NULL AND started_at >= :since AND discovered > 0
+                    ORDER BY started_at
+                    """
+                ),
+                {"r": self._retailer.id, "since": since},
+            )
+            return [int(row[0]) for row in result]
+
+
+async def last_run_starts(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> dict[str, datetime]:
+    """When each retailer's latest run started, for the missing-day check."""
+    async with session_factory() as session:
+        result = await session.execute(
+            text("SELECT retailer_id, max(started_at) FROM offers.scrape_run GROUP BY retailer_id")
+        )
+        return {str(row[0]): row[1] for row in result}

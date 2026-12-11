@@ -58,7 +58,11 @@ class PoliteFetcher:
     ) -> "PoliteFetcher":
         """Reads the host's robots.txt first; a missing one (404) allows everything, any other
         failure stops here rather than guess."""
-        response = await client.get(base_url + "/robots.txt")
+        try:
+            response = await client.get(base_url + "/robots.txt")
+        except httpx.TransportError as exc:
+            # no answer about what is allowed: the site is treated as disallowed for this run
+            raise SourceBlocked(f"robots.txt could not be reached ({exc!r})") from exc
         if response.status_code == 404:
             policy, interval = None, min_interval
         elif response.status_code == 200:

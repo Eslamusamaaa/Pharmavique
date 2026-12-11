@@ -21,11 +21,12 @@ from pharmavique.offers.application.ports import (
     SourceBlocked,
 )
 from pharmavique.offers.domain.category import classify
+from pharmavique.offers.domain.health import Health, Verdict, history_start, judge_run
 from pharmavique.offers.domain.lifecycle import RunOutcome, classify_run
 from pharmavique.offers.domain.model import JobType, ListingCategory, RunStatus
 from pharmavique.offers.domain.page import ParsedProduct
 
-__all__ = ["CrawlBudget", "CrawlReport", "InitialLoad"]
+__all__ = ["CrawlBudget", "CrawlReport", "InitialLoad", "record_refusal"]
 
 GONE = {404, 410}
 
@@ -40,7 +41,19 @@ class CrawlBudget:
 class CrawlReport:
     status: RunStatus
     counters: dict[str, int] = field(default_factory=dict)
-    message: str | None = None  # why a run was blocked, when it was
+    message: str | None = None  # why a run was blocked or failed, when it was
+    health: Verdict = field(default_factory=lambda: Verdict(Health.OK))
+
+
+async def record_refusal(store: ListingStore, now: datetime, message: str) -> CrawlReport:
+    """A site that refused before the first page (robots.txt unreachable, or a 403 on it) is still
+    a run row, so a day of refusals shows as a blocked run and never as a silence."""
+    await store.ensure_retailer()
+    run_id = await store.start_run(JobType.DISCOVER, now)
+    await store.finish_run(run_id, RunStatus.BLOCKED, {}, now, {"blocked": message})
+    return CrawlReport(
+        RunStatus.BLOCKED, {}, message, judge_run(RunStatus.BLOCKED, {}, [], message)
+    )
 
 
 def _text(content: bytes) -> str:
@@ -68,8 +81,20 @@ class InitialLoad:
 
     async def run(self, budget: CrawlBudget) -> CrawlReport:
         await self._store.ensure_retailer()
-        run_id = await self._store.start_run(JobType.DISCOVER, self._now())
-        entries = await self._sitemap.entries()
+        started_at = self._now()
+        run_id = await self._store.start_run(JobType.DISCOVER, started_at)
+        week = await self._store.recent_discovered(history_start(started_at))
+        try:
+            entries = await self._sitemap.entries()
+        except FetchFailed as exc:
+            why = str(exc)
+            empty = {"discovered": 0}
+            await self._store.finish_run(
+                run_id, RunStatus.FAILED, empty, self._now(), {"sitemap": why}
+            )
+            return CrawlReport(
+                RunStatus.FAILED, empty, why, judge_run(RunStatus.FAILED, empty, week, why)
+            )
         known = await self._store.known_urls()
         todo = [e.url for e in entries if e.url not in known]
         counts: Counter[str] = Counter(discovered=len(entries), known=len(entries) - len(todo))
@@ -103,8 +128,9 @@ class InitialLoad:
             None,
         )
         counters = dict(counts)
-        await self._store.finish_run(run_id, status, counters, self._now())
-        return CrawlReport(status, counters, message)
+        errors = {"blocked": message} if blocked and message else None
+        await self._store.finish_run(run_id, status, counters, self._now(), errors)
+        return CrawlReport(status, counters, message, judge_run(status, counters, week, message))
 
     async def _one(self, url: str, counts: Counter[str]) -> None:
         counts["requests"] += 1

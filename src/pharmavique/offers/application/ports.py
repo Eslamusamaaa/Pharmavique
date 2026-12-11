@@ -63,5 +63,17 @@ class ListingStore(Protocol):
     async def start_run(self, job: JobType, now: datetime) -> int: ...
 
     async def finish_run(
-        self, run_id: int, status: RunStatus, counters: dict[str, int], now: datetime
-    ) -> None: ...
+        self,
+        run_id: int,
+        status: RunStatus,
+        counters: dict[str, int],
+        now: datetime,
+        errors: dict[str, str] | None = None,
+    ) -> None:
+        """`errors`: why the run stopped, e.g. {"blocked": "HTTP 403 for ..."}."""
+        ...
+
+    async def recent_discovered(self, since: datetime) -> list[int]:
+        """Product addresses seen by this retailer's finished runs that started after `since`
+        and read the sitemap (the week's baseline for the health check)."""
+        ...

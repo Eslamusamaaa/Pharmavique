@@ -1,4 +1,5 @@
-"""`pharmavique offers-crawl` and `offers-report`: load a pharmacy's whole catalog and look at it.
+"""`pharmavique offers-crawl`, `offers-watchdog` and `offers-report`: load a pharmacy's drugs,
+check every scheduled pharmacy was crawled, and look at what is stored.
 
 The crawl writes to the database in PHARMAVIQUE_DATABASE_URL and refuses a database that is not on
 this machine unless `--allow-remote` is given: a pharmacy catalog is large and Neon Free is small.
@@ -16,15 +17,16 @@ from sqlalchemy import text
 
 from pharmavique.bootstrap.settings import get_settings
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
-from pharmavique.offers.application.crawl import CrawlBudget, InitialLoad
+from pharmavique.offers.application.crawl import CrawlBudget, InitialLoad, record_refusal
 from pharmavique.offers.application.images import DownloadImages
-from pharmavique.offers.application.ports import FetchFailed, SourceBlocked
+from pharmavique.offers.application.ports import SourceBlocked
+from pharmavique.offers.domain.health import Health, silent_retailers
 from pharmavique.offers.domain.model import RunStatus
 from pharmavique.offers.infrastructure.config import load_retailers
 from pharmavique.offers.infrastructure.fetch import USER_AGENT, PoliteFetcher
 from pharmavique.offers.infrastructure.images import DiskImageSink, PostgresImageStore
 from pharmavique.offers.infrastructure.parsing import decode, parse_product
-from pharmavique.offers.infrastructure.persistence import PostgresListingStore
+from pharmavique.offers.infrastructure.persistence import PostgresListingStore, last_run_starts
 from pharmavique.offers.infrastructure.sitemap import SitemapReader
 
 EXIT_OK = 0
@@ -33,6 +35,7 @@ EXIT_PARTIAL = 2
 EXIT_STOPPED = 3
 EXIT_NO_DATABASE = 4
 EXIT_BAD_ARGUMENT = 5
+EXIT_UNHEALTHY = 6  # the run finished but its health check failed (plan v4, 0.4)
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
 
 
@@ -57,6 +60,11 @@ def add_arguments(commands: Any) -> None:
     images.add_argument("--folder", default="data/offers/images")
     images.add_argument("--limit", type=int, help="at most N pictures in this run (for a trial)")
     images.add_argument("--allow-remote", action="store_true")
+    watchdog = commands.add_parser(
+        "offers-watchdog", help="fail when a scheduled pharmacy has no crawl run in the last hours"
+    )
+    watchdog.add_argument("--retailers", required=True, help="comma-separated retailer ids")
+    watchdog.add_argument("--hours", type=float, default=26.0)
     report = commands.add_parser("offers-report", help="what the pharmacies' catalogs hold now")
     report.add_argument("--retailer")
 
@@ -91,6 +99,11 @@ async def crawl(args: argparse.Namespace) -> int:
         ) as client:
             try:
                 fetcher = await PoliteFetcher.for_retailer(config, client)
+            except SourceBlocked as exc:
+                report = await record_refusal(store, datetime.now(UTC), str(exc))
+                print(f"{config.name}: health {report.health.health.value}: {report.health.reason}")
+                return EXIT_STOPPED
+            try:
                 use = InitialLoad(
                     SitemapReader(config, fetcher),
                     fetcher,
@@ -109,21 +122,48 @@ async def crawl(args: argparse.Namespace) -> int:
             except SourceBlocked as exc:
                 print(f"stopped, the site refused: {exc}", file=sys.stderr)
                 return EXIT_STOPPED
-            except FetchFailed as exc:
-                print(f"could not read the sitemap: {exc}", file=sys.stderr)
-                return EXIT_FAILED
     finally:
         await engine.dispose()
     shown = dict(sorted(report.counters.items()))
     print(f"{config.name}: {report.status.value} {shown}")
     if report.message:
         print(f"{config.name}: stopped because {report.message}")
+    verdict = report.health
+    print(
+        f"{config.name}: health {verdict.health.value}"
+        + (f": {verdict.reason}" if verdict.reason else "")
+    )
+    if verdict.health in (Health.DEGRADED, Health.NO_DRUGS):
+        return EXIT_UNHEALTHY
     return {
         RunStatus.COMPLETE: EXIT_OK,
         RunStatus.PARTIAL: EXIT_PARTIAL,
         RunStatus.BLOCKED: EXIT_STOPPED,
         RunStatus.FAILED: EXIT_FAILED,
     }[report.status]
+
+
+async def watchdog(args: argparse.Namespace) -> int:
+    """Plan v4, 0.4: a scheduled pharmacy with no run at all is an alarm of its own."""
+    secret = get_settings().database_url
+    if secret is None:
+        print("set PHARMAVIQUE_DATABASE_URL (see .env.example)", file=sys.stderr)
+        return EXIT_NO_DATABASE
+    wanted = [r.strip() for r in args.retailers.split(",") if r.strip()]
+    engine = create_engine(secret.get_secret_value())
+    try:
+        last = await last_run_starts(create_session_factory(engine))
+    finally:
+        await engine.dispose()
+    silent = silent_retailers(last, wanted, datetime.now(UTC), args.hours)
+    for retailer in silent:
+        seen = last.get(retailer)
+        when = seen.isoformat(timespec="minutes") if seen else "never"
+        print(f"{retailer}: no crawl run in the last {args.hours:g} hours (last: {when})")
+    if silent:
+        return EXIT_FAILED
+    print(f"every scheduled pharmacy ran in the last {args.hours:g} hours: {', '.join(wanted)}")
+    return EXIT_OK
 
 
 async def images(args: argparse.Namespace) -> int:

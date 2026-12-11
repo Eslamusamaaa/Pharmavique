@@ -247,3 +247,9 @@ async def test_an_unreachable_robots_txt_stops_the_drug_crawl_so_it_can_be_resum
 
     assert (code, manifest) == (EXIT_STOPPED, None)
     assert "crawl stopped: robots.txt could not be reached" in caplog.text
+
+
+def test_the_offers_watchdog_takes_the_scheduled_pharmacies_and_a_window() -> None:
+    args = build_parser().parse_args(["offers-watchdog", "--retailers", "nahdi,whites"])
+
+    assert (args.retailers, args.hours) == ("nahdi,whites", 26.0)

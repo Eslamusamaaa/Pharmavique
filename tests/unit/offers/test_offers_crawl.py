@@ -1,9 +1,9 @@
 """The initial load of one retailer, with fakes for the site and the database."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from pharmavique.offers.application.crawl import CrawlBudget, InitialLoad
+from pharmavique.offers.application.crawl import CrawlBudget, InitialLoad, record_refusal
 from pharmavique.offers.application.ports import (
     FetchFailed,
     FetchResult,
@@ -11,6 +11,7 @@ from pharmavique.offers.application.ports import (
     SitemapEntry,
     SourceBlocked,
 )
+from pharmavique.offers.domain.health import Health
 from pharmavique.offers.domain.model import Availability, JobType, ListingCategory, RunStatus
 from pharmavique.offers.domain.page import ParsedProduct
 
@@ -40,10 +41,13 @@ def product(
 
 
 class FakeSitemap:
-    def __init__(self, urls: list[str]) -> None:
+    def __init__(self, urls: list[str], error: Exception | None = None) -> None:
         self.urls = urls
+        self.error = error
 
     async def entries(self) -> list[SitemapEntry]:
+        if self.error is not None:
+            raise self.error
         return [SitemapEntry(u) for u in self.urls]
 
 
@@ -61,8 +65,11 @@ class FakeFetcher:
 
 
 class FakeStore:
-    def __init__(self, known: set[str] | None = None) -> None:
+    def __init__(self, known: set[str] | None = None, week: list[int] | None = None) -> None:
         self.known = known or set()
+        self.week = week or []  # product addresses seen by the runs of the last 7 days
+        self.errors: dict[int, dict[str, str]] = {}
+        self.asked_since: datetime | None = None
         self.saved: list[tuple[ParsedProduct, ListingCategory]] = []
         self.skipped: list[tuple[str, str]] = []
         self.runs: list[tuple[JobType, RunStatus | None, dict[str, int]]] = []
@@ -87,10 +94,20 @@ class FakeStore:
         return len(self.runs)
 
     async def finish_run(
-        self, run_id: int, status: RunStatus, counters: dict[str, int], now: datetime
+        self,
+        run_id: int,
+        status: RunStatus,
+        counters: dict[str, int],
+        now: datetime,
+        errors: dict[str, str] | None = None,
     ) -> None:
         job, _, _ = self.runs[run_id - 1]
         self.runs[run_id - 1] = (job, status, counters)
+        self.errors[run_id] = dict(errors or {})
+
+    async def recent_discovered(self, since: datetime) -> list[int]:
+        self.asked_since = since
+        return list(self.week)
 
 
 def page(url: str) -> FetchResult:
@@ -254,3 +271,64 @@ async def test_a_product_whose_category_is_unknown_is_set_aside_apart_from_non_d
     assert store.saved == []
     assert store.skipped == [(url, "unclassified")]
     assert report.counters["unclassified"] == 1
+
+
+async def test_a_healthy_run_says_so_and_compares_with_the_last_seven_days() -> None:
+    urls = [f"https://s/a/{i}" for i in range(3)]
+    store = FakeStore(week=[3, 3, 4])
+
+    report = await run(urls, {u: page(u) for u in urls}, store)
+
+    assert report.health.health is Health.OK
+    assert store.asked_since == NOW - timedelta(days=7)
+
+
+async def test_far_fewer_addresses_than_this_week_is_degraded_and_says_why() -> None:
+    urls = ["https://s/a/1"]
+    store = FakeStore(week=[10, 10, 10])
+
+    report = await run(urls, {u: page(u) for u in urls}, store)
+
+    assert report.health.health is Health.DEGRADED
+    assert report.health.reason is not None
+
+
+async def test_a_sitemap_that_cannot_be_read_is_a_recorded_failed_run_not_a_crash() -> None:
+    store = FakeStore()
+    use = InitialLoad(
+        FakeSitemap([], FetchFailed("sitemap answered 500")),
+        FakeFetcher({}),
+        store,
+        parse_all,
+        lambda: NOW,
+    )
+
+    report = await use.run(CrawlBudget())
+
+    assert report.status is RunStatus.FAILED
+    assert report.health.health is Health.ZERO
+    assert store.runs[0][1] is RunStatus.FAILED
+    assert store.errors[1] == {"sitemap": "sitemap answered 500"}
+
+
+async def test_a_refusal_mid_run_is_recorded_with_its_reason() -> None:
+    urls = ["https://s/a/1"]
+    store = FakeStore()
+
+    report = await run(urls, {urls[0]: SourceBlocked("HTTP 403 for https://s/a/1")}, store)
+
+    assert report.health.health is Health.BLOCKED
+    assert store.errors[1] == {"blocked": "HTTP 403 for https://s/a/1"}
+
+
+async def test_a_refusal_before_the_first_page_is_still_a_recorded_blocked_run() -> None:
+    # robots.txt could not be read, or answered 403: nothing is fetched, but the run is written
+    # down, so a day of refusals is a row and not a silence
+    store = FakeStore()
+
+    report = await record_refusal(store, NOW, "robots.txt could not be reached")
+
+    assert report.status is RunStatus.BLOCKED
+    assert report.health.health is Health.BLOCKED
+    assert store.runs == [(JobType.DISCOVER, RunStatus.BLOCKED, {})]
+    assert store.errors[1] == {"blocked": "robots.txt could not be reached"}

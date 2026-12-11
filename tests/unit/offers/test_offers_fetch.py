@@ -190,3 +190,12 @@ def test_the_crawler_names_itself_and_links_to_the_page_that_explains_it() -> No
     # Owner's decision 2026-12-11 (plan v4, V4-4): the project's name and a link, no personal email.
     assert USER_AGENT == "PharmaviqueBot/0.1 (+https://pharmavique.vercel.app/bot)"
     assert "@" not in USER_AGENT
+
+
+async def test_a_robots_txt_that_cannot_be_reached_stops_the_site_for_this_run() -> None:
+    # plan v4, 0.4: no robots.txt answer means the host is treated as disallowed for the run
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    with pytest.raises(SourceBlocked, match=r"robots\.txt could not be reached"):
+        await PoliteFetcher.for_retailer(CONFIG, client(handler))
