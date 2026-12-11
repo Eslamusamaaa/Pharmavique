@@ -152,21 +152,36 @@ async def test_a_page_limit_makes_a_partial_sample(tmp_path: Path) -> None:
     assert manifest["counts"]["records_written"] == 2
 
 
-def test_list_catalog_has_unique_names_and_marks_the_three_giants() -> None:
+def test_list_catalog_has_unique_names() -> None:
     names = [spec.name for spec in SFDA_LISTS]
     assert len(names) == len(set(names))
-    assert {s.name for s in SFDA_LISTS if s.is_giant} == {
-        "medical-equipment",
-        "food-products",
-        "cosmetic-products",
-    }
     assert get_list("pharmacies").path == "/en/list_registered_pharmacies"
     with pytest.raises(KeyError, match="unknown list"):
         get_list("nope")
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "vet-drugs",
+        "cosmetic-ingredients",
+        "cosmetic-products",
+        "feed",
+        "medical-equipment",
+        "food-products",
+    ],
+)
+def test_the_catalog_holds_no_non_drug_list(name: str) -> None:
+    # Owner's decision 2026-12-11: drugs only; veterinary, cosmetic, food, feed and device lists
+    # were removed and are not crawled.
+    with pytest.raises(KeyError, match="unknown list"):
+        get_list(name)
+
+
 def test_giant_lists_only_get_the_cheap_targeted_repair_passes() -> None:
-    assert get_list("cosmetic-products").max_passes(8) == 3
+    giant = ListSpec("giant", "/en/giant", "Giant", 10_001)
+    assert giant.is_giant
+    assert giant.max_passes(8) == 3
     assert get_list("drug-shortage").max_passes(8) == 8
 
 

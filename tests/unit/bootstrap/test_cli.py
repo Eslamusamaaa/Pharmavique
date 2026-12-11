@@ -128,7 +128,7 @@ def test_lists_show_prints_every_known_list_without_network(
 
     out = capsys.readouterr().out
     assert "drug-shortage" in out
-    assert out.count("giant") == 3
+    assert "giant" not in out  # the giant lists (food, cosmetics, devices) were removed
 
 
 def test_lists_with_an_unknown_name_says_which_names_exist(

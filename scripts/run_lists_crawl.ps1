@@ -1,7 +1,7 @@
 # Crawl the other official SFDA lists and restart if the crawl stops, until the queue is done.
 #
 #   .\scripts\run_lists_crawl.ps1 -RunId lists-1
-#   .\scripts\run_lists_crawl.ps1 -RunId lists-1 -Lists medical-equipment
+#   .\scripts\run_lists_crawl.ps1 -RunId lists-1 -Lists drug-companies
 #
 # Each list keeps its own progress under data\lists\<list>\<RunId>, and a list that is already
 # complete is skipped, so a restart continues where the queue stopped. The script stops for good

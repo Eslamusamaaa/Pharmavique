@@ -71,16 +71,20 @@ SFDA's "Information Lists" catalog (`https://www.sfda.gov.sa/en/lists-categories
 | Incentive Project List (`/en/unregistered-pharmaceuticals-lists`) | A list of unregistered pharmaceuticals (title only; its meaning must be read) | Possibly the "special access" products the owner asked about |
 | Released Vaccine, Under Studying List, Drug Clinical Trials List, Saudi Public Assessment Report (`/en/drug-evaluation-reports`) | Vaccines, products under review, trials, assessment reports | Later |
 
-### Other categories the owner asked to add
+### Other categories
 
 | Category | List (path) |
 |---|---|
-| Veterinary medicines | Veterinary drugs (`/en/vet-drugs`) |
-| Medical devices | Medical Equipment List (`/en/medical-equipment-list`) |
-| Cosmetics | All Cosmetic List (`/en/AllCosmeticList`), Notification of Marketing for Cosmetic Products (`/en/cosmetics-list`) |
-| Food, supplements and feed | Notification of Marketing for Food Products, Registered (`/en/products`), Feed List (`/en/feed-list`) |
 | Establishments | Licensed Establishments List (`/en/licensed-establishments-list`) |
 | Downloadable lists | Downloadable Information Lists (`/en/information_list`) |
+
+**Removed on 2026-12-11 (owner's decision: drugs only).** These lists are no longer in the crawler's
+catalog and are not crawled. None of them had been loaded into the database. Their paths, in case
+one is wanted again (for example to classify pharmacy products that match no drug): Veterinary
+drugs (`/en/vet-drugs`), Medical Equipment List (`/en/medical-equipment-list`), All Cosmetic List
+(`/en/AllCosmeticList`), Notification of Marketing for Cosmetic Products (`/en/cosmetics-list`),
+Notification of Marketing for Food Products, Registered (`/en/products`), Feed List
+(`/en/feed-list`).
 
 **Not found as separate lists:** a register of herbal or supplement products (they may sit under the food products list) and a register of drugs imported under exceptional permission. Both must be confirmed with SFDA (OPEN_QUESTIONS Q-28).
 

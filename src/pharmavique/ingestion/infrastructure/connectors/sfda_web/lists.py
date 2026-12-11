@@ -97,17 +97,8 @@ SFDA_LISTS: tuple[ListSpec, ...] = (
         "Licensed establishments",
         2_787,
     ),
-    ListSpec("vet-drugs", "/en/vet-drugs", "Veterinary drugs", 136),
-    ListSpec("cosmetic-ingredients", "/en/AllCosmeticList", "Cosmetic ingredients", 235),
-    ListSpec("feed", "/en/feed-list", "Feed List", 2_081),
-    ListSpec("medical-equipment", "/en/medical-equipment-list", "Medical Equipment List", 16_040),
-    ListSpec("food-products", "/en/products", "Food products (Registered)", 150_480),
-    ListSpec(
-        "cosmetic-products",
-        "/en/cosmetics-list",
-        "Cosmetic products (Notification of marketing)",
-        298_336,
-    ),
+    # Veterinary, cosmetic, food, feed and device lists were removed on 2026-12-11 (owner's
+    # decision: drugs only). docs/DATA_SOURCES.md keeps their paths in case they are wanted again.
 )
 
 _BY_NAME = {spec.name: spec for spec in SFDA_LISTS}
