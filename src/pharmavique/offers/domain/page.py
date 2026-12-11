@@ -27,6 +27,9 @@ class ParsedProduct:
     availability: Availability
     pack_text: str | None
     dosage_form_text: str | None
+    # the addresses of the breadcrumb's category links; on some sites (Nahdi) only these name
+    # the drug section, the visible breadcrumb shows just the last level
+    category_urls: tuple[str, ...] = ()
 
     @property
     def details_hash(self) -> bytes:

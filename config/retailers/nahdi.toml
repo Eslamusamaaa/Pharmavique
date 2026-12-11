@@ -9,3 +9,6 @@ min_interval = 2.0
 sitemaps = ["https://www.nahdionline.com/sitemap_index_en.xml"]
 url_include = '/en-sa/.+/pdp/\d+$'
 description_class = ["pdp-about-section"]
+# Its two drug sections (checked 2026-12-11): a product whose category link is under one of
+# them is a medicine; the visible breadcrumb shows only the last level ("Antibiotics").
+drug_sections = '/en-sa/(rx|otc)-treatments/'

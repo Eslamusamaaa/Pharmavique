@@ -20,7 +20,7 @@ from pharmavique.offers.application.ports import (
     SitemapSource,
     SourceBlocked,
 )
-from pharmavique.offers.domain.category import classify
+from pharmavique.offers.domain.category import classify_listing
 from pharmavique.offers.domain.health import Health, Verdict, history_start, judge_run
 from pharmavique.offers.domain.lifecycle import RunOutcome, classify_run
 from pharmavique.offers.domain.model import JobType, ListingCategory, RunStatus
@@ -70,6 +70,7 @@ class InitialLoad:
         now: Callable[[], datetime],
         decode: Callable[[bytes], str] = _text,
         clock: Callable[[], float] = time.monotonic,
+        drug_sections: str | None = None,
     ) -> None:
         self._sitemap = sitemap
         self._fetcher = fetcher
@@ -78,6 +79,7 @@ class InitialLoad:
         self._now = now
         self._decode = decode
         self._clock = clock
+        self._drug_sections = drug_sections
 
     async def run(self, budget: CrawlBudget) -> CrawlReport:
         await self._store.ensure_retailer()
@@ -146,7 +148,9 @@ class InitialLoad:
             await self._store.skip(url, "not_a_product", self._now())
             counts["skipped"] += 1
             return
-        category = classify(product.category_path)
+        category = classify_listing(
+            product.category_path, product.category_urls, self._drug_sections
+        )
         counts[f"category_{category.value}"] += 1
         if category is not ListingCategory.MEDICINE:
             # Drugs only (owner's decision 2026-12-11). The address is remembered, so the next run

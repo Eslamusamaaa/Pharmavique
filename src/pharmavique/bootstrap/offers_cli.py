@@ -111,6 +111,7 @@ async def crawl(args: argparse.Namespace) -> int:
                     lambda html, url: parse_product(html, url, config),
                     lambda: datetime.now(UTC),
                     decode,
+                    drug_sections=config.drug_sections,
                 )
                 print(f"{config.name}: one request every {fetcher.interval:g} s", flush=True)
                 report = await use.run(

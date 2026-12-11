@@ -177,6 +177,18 @@ def _barcode(product: dict[str, Any], offer: dict[str, Any]) -> str | None:
     return None
 
 
+def _category_urls(page_nodes: list[Any], product_url: str) -> tuple[str, ...]:
+    """The addresses the breadcrumb links to, without the product's own page."""
+    found: list[str] = []
+    for crumb in _nodes(page_nodes, "BreadcrumbList"):
+        for entry in crumb.get("itemListElement", []):
+            item = entry.get("item")
+            link = item.get("@id") or item.get("url") if isinstance(item, dict) else item
+            if isinstance(link, str) and link and link.rstrip("/") != product_url.rstrip("/"):
+                found.append(link)
+    return tuple(dict.fromkeys(found))
+
+
 def _category_path(page_nodes: list[Any], product: dict[str, Any], name: str) -> tuple[str, ...]:
     for crumb in _nodes(page_nodes, "BreadcrumbList"):
         names: list[str] = []
@@ -241,6 +253,7 @@ def parse_product(page: str, url: str, config: RetailerConfig) -> ParsedProduct 
         language=config.language,
         brand=brand_name,
         category_path=_category_path(nodes, product, name),
+        category_urls=_category_urls(nodes, url),
         description=description,
         ingredients_text=_ingredients(description),
         barcode=_barcode(product, offer),

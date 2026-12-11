@@ -13,7 +13,7 @@ import re
 from pharmavique.offers.domain.model import ListingCategory
 from pharmavique.shared_kernel.text import normalize_text
 
-__all__ = ["classify", "extract_pack_text"]
+__all__ = ["classify", "classify_listing", "extract_pack_text"]
 
 # Checked in this order: a vitamin inside "Medicines" is `other`, a skin cream inside it is a
 # cosmetic.
@@ -72,6 +72,29 @@ def classify(category_path: tuple[str, ...], name: str = "") -> ListingCategory:
     if _has(_MEDICINE, text, whole=True):
         return ListingCategory.MEDICINE
     return ListingCategory.UNCLASSIFIED
+
+
+def classify_listing(
+    category_path: tuple[str, ...], category_urls: tuple[str, ...], drug_sections: str | None
+) -> ListingCategory:
+    """The category, from the site's own drug sections when the retailer names them.
+
+    Inside a drug section a listing is a medicine, unless its path says vitamin, supplement or
+    device. Outside, the words decide, but never `medicine`: a medicine-sounding path outside the
+    site's drug sections is set aside (`unclassified`) for a person to look at. Without any
+    category link the section is unknown."""
+    if drug_sections is None:
+        return classify(category_path)
+    if not category_urls:
+        return ListingCategory.UNCLASSIFIED
+    words = classify(category_path)
+    if any(re.search(drug_sections, link) for link in category_urls):
+        if words in (ListingCategory.OTHER, ListingCategory.DEVICE):
+            return words
+        return ListingCategory.MEDICINE
+    if words is ListingCategory.MEDICINE:
+        return ListingCategory.UNCLASSIFIED
+    return words
 
 
 def extract_pack_text(name: str) -> str | None:

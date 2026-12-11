@@ -26,6 +26,9 @@ class RetailerConfig:
     url_exclude: str | None = None  # a regex that rules an address out
     sitemap_include: str | None = None  # a regex a child sitemap address must match
     description_class: tuple[str, ...] = ()  # class names of the HTML block holding the description
+    # a regex a category link's address matches when the product is in the site's drug sections;
+    # set, it decides what is a medicine (plan v4, phase C), unset, the category words do
+    drug_sections: str | None = None
 
 
 def _config(data: dict[str, object]) -> RetailerConfig:
@@ -47,6 +50,7 @@ def _config(data: dict[str, object]) -> RetailerConfig:
         url_exclude=text("url_exclude"),
         sitemap_include=text("sitemap_include"),
         description_class=tuple(str(c) for c in data.get("description_class", ())),  # type: ignore[attr-defined]
+        drug_sections=text("drug_sections"),
     )
 
 
