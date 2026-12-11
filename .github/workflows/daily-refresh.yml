@@ -164,6 +164,20 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Silent until the owner adds PHARMAVIQUE_ALERT_EMAIL: the red job stays the alert until then.
+      - name: Tell the owner the run failed
+        if: failure()
+        env:
+          WORKFLOW_NAME: Daily refresh
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PHARMAVIQUE_ALERT_EMAIL: ${{ secrets.PHARMAVIQUE_ALERT_EMAIL }}
+          PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
+          PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT }}
+          PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
+          PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
+        run: uv run --no-sync python scripts/send_failure_alert.py
+
       - name: Keep what was read for the next run
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
