@@ -24,7 +24,14 @@ FAKE_UV = """#!/usr/bin/env bash
 echo "$@"
 command="$8"
 case "$command" in
-  sfda-update) exit "${FAKE_UPDATE_CODE:-0}" ;;
+  sfda-update)
+    # one exit code per call (FAKE_UPDATE_CODES=3,0: stopped, then resumed to the end)
+    calls=$(( $(cat .update-calls 2>/dev/null || echo 0) + 1 ))
+    echo "$calls" > .update-calls
+    codes="${FAKE_UPDATE_CODES:-${FAKE_UPDATE_CODE:-0}}"
+    code="$(echo "$codes" | cut -d, -f"$calls")"
+    [ -n "${FAKE_UPDATE_MESSAGE:-}" ] && echo "$FAKE_UPDATE_MESSAGE"
+    exit "${code:-${codes##*,}}" ;;
   cache-invalidate|notify-emails) exit 4 ;;
   sfda-withdraw-absent) exit 2 ;;
   *) exit "${FAKE_OTHER_CODE:-0}" ;;
@@ -182,3 +189,55 @@ def test_a_failed_load_keeps_the_earlier_run(tmp_path: Path) -> None:
 
     loaded = json.loads((tmp_path / "data" / "sfda" / "loaded.json").read_text(encoding="utf-8"))
     assert loaded["run_id"] == "update-20261101"
+
+
+SFDA_PAGE_WITHOUT_TABLE = (
+    "ERROR crawl stopped: https://www.sfda.gov.sa/en/drugs-list?page=430: no table with the"
+    " expected drug list columns was found (run update-20261211 can be resumed with --run-id)"
+)
+
+
+def test_a_list_page_served_without_its_table_is_resumed(tmp_path: Path) -> None:
+    # run 48825523709 (2026-12-11): pages 0 to 429 parsed, page 430 came back without the table
+    # three times, and nothing was loaded although resuming the same run would have finished it
+    result = run_script(
+        tmp_path,
+        update_code=3,
+        extra_env={
+            "FAKE_UPDATE_CODES": "3,0",
+            "FAKE_UPDATE_MESSAGE": SFDA_PAGE_WITHOUT_TABLE,
+            "RESUME_WAIT": "0",
+        },
+    )
+    assert "| drugs-update-retry1 | exit 0 |" in result.stdout
+    assert "| drugs-load | exit 0 |" in result.stdout
+    assert result.returncode == 0, result.stdout
+
+
+def test_a_block_by_the_site_is_never_resumed(tmp_path: Path) -> None:
+    result = run_script(
+        tmp_path,
+        update_code=3,
+        extra_env={
+            "FAKE_UPDATE_CODES": "3,0",
+            "FAKE_UPDATE_MESSAGE": "ERROR the site blocked the crawl: HTTP 403; stopping the queue",
+            "RESUME_WAIT": "0",
+        },
+    )
+    assert "drugs-update-retry" not in result.stdout
+    assert "drugs-load" not in result.stdout
+    assert result.returncode == 1
+
+
+def test_an_unreachable_robots_txt_is_resumed(tmp_path: Path) -> None:
+    result = run_script(
+        tmp_path,
+        update_code=3,
+        extra_env={
+            "FAKE_UPDATE_CODES": "3,0",
+            "FAKE_UPDATE_MESSAGE": "ERROR crawl stopped: robots.txt could not be reached (timeout)",
+            "RESUME_WAIT": "0",
+        },
+    )
+    assert "| drugs-update-retry1 | exit 0 |" in result.stdout
+    assert result.returncode == 0, result.stdout

@@ -84,15 +84,17 @@ if has_step drugs; then
   # 2: a partial crawl, the changes that were read are loaded and the gap is in ATTENTION.md
   step drugs-update 0,2 "${update[@]}"
   code=$LAST_CODE
-  # Exit 3 after a lost connection is not a block by the site: wait and resume the same run. A block
-  # (401, 403, 429) or a robots.txt refusal is never retried.
+  # Exit 3 after a lost connection is not a block by the site: wait and resume the same run. The
+  # same for a list page that SFDA served without its table (an error page, after HTTP 500s on
+  # other pages): the run of 2026-12-11 stopped on page 430 of 460 that way. And for robots.txt
+  # that timed out through all its retries (2026-12-04). A resumed run keeps the pages it read. A block (401, 403, 429) or a robots.txt refusal is never retried.
   attempt=0
   while [ "$code" -eq 3 ] && [ "$attempt" -lt 3 ]; do
     last_log="$logs/drugs-update.log"
     [ "$attempt" -gt 0 ] && last_log="$logs/drugs-update-retry$attempt.log"
-    grep -Eq "ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_CONNECTION_(RESET|REFUSED|TIMED_OUT)|ERR_TIMED_OUT" "$last_log" || break
+    grep -Eq "ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_CONNECTION_(RESET|REFUSED|TIMED_OUT)|ERR_TIMED_OUT|crawl stopped: (robots.txt could not be reached|.*no table with the expected drug list columns)" "$last_log" || break
     attempt=$((attempt + 1))
-    sleep 600
+    sleep "${RESUME_WAIT:-600}"
     step "drugs-update-retry$attempt" 0 "${update[@]}"
     code=$LAST_CODE
   done
