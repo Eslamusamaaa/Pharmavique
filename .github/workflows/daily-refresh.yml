@@ -20,6 +20,10 @@ on:
       fast_lists:
         description: "lists to crawl (a short trial: drug-shortage)"
         default: "drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals"
+      backup:
+        description: "copy the catalog schemas with pg_dump before a drug load (Fridays do it anyway)"
+        type: boolean
+        default: false
 
 # two runs must never overlap: they would write to the same database and the same state
 concurrency:
@@ -60,6 +64,10 @@ jobs:
             exit 1
           fi
 
+      # 5 is Friday (UTC), the day the script loads every drug and the copy below runs
+      - name: The day of the week
+        run: echo "WEEKDAY=$(date -u +%u)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -88,11 +96,12 @@ jobs:
 
       # A copy of what the refresh may change, kept for two days. These schemas hold only public
       # registry data (the same data is committed under data/db). People's accounts are not in them.
-      # Only before the run that loads drugs, and without `knowledge` (about 50 MB compressed, far
-      # more on the wire): its refresh only adds rows, never changes or deletes them. Every byte a
-      # copy reads leaves Neon and counts against the free plan's monthly transfer.
+      # Without `knowledge`: its refresh only adds rows. Every byte a copy reads leaves Neon and
+      # counts against the free plan's 5 GB of monthly transfer, so it runs once a week, on Friday
+      # (the full-load day), and when a manual run asks for it (input `backup`). The other nights
+      # load only the changed drugs and rely on Neon's own restore window.
       - name: Copy the database before the refresh
-        if: contains(env.STEPS, 'drugs')
+        if: contains(env.STEPS, 'drugs') && (inputs.backup || (github.event_name == 'schedule' && env.WEEKDAY == '5'))
         env:
           PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
         run: |
