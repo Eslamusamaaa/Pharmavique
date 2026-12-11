@@ -5,8 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       registers:
-        description: "register numbers whose shortage links to print"
+        description: "register numbers whose shortage links to print (digits and spaces only)"
         default: "0207245466 1902244942"
+        type: string
 
 permissions:
   contents: read
@@ -15,8 +16,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
+    # The database address is given only to the steps that query it, never to the setup actions.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -24,11 +24,33 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run python scripts/db_size_report.py
-      - run: uv run python scripts/db_check_shortage.py ${{ inputs.registers }}
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
+      # The input reaches bash as a value in the environment, never pasted into the command line:
+      # `${{ inputs.registers }}` inside `run:` would run whatever was typed as shell code.
+      - name: Registers hold digits and spaces only
+        env:
+          REGISTERS: ${{ inputs.registers }}
+        run: |
+          if [[ ! "$REGISTERS" =~ ^[0-9[:space:]]*$ ]]; then
+            echo "::error::registers may hold digits and spaces only"
+            exit 1
+          fi
+      - name: Shortage links
+        env:
+          REGISTERS: ${{ inputs.registers }}
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
+        run: |
+          read -r -a regs <<< "$REGISTERS"
+          uv run python scripts/db_check_shortage.py "${regs[@]}"
       - run: uv run python scripts/db_schema_fingerprint.py > fingerprint.txt
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: schema-fingerprint
           path: fingerprint.txt
           retention-days: 2
       - run: uv run python scripts/db_damage_report.py
+        env:
+          PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
