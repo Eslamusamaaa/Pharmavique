@@ -376,7 +376,18 @@ async def _crawl(
 ) -> tuple[int, dict[str, Any] | None]:
     """Run a full crawl (no baseline) or an update (with a baseline)."""
     log = logging.getLogger("sfda.cli")
-    robots = await _load_robots(args.base_url, args.user_agent)
+    try:
+        robots = await _load_robots(args.base_url, args.user_agent)
+    except httpx.TransportError as exc:
+        # SFDA unreachable for the whole retry window: the same as a dropped connection, so the
+        # refresh script waits and resumes the run instead of reading a traceback as a failure
+        log.error(
+            "crawl stopped: robots.txt could not be reached (%s)"
+            " (run %s can be resumed with --run-id)",
+            type(exc).__name__,
+            store.run_id,
+        )
+        return EXIT_STOPPED, None
     config = CrawlConfig(
         base_url=args.base_url,
         max_pages=getattr(args, "max_pages", None),

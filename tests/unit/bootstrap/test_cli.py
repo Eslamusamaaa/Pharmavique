@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 
@@ -6,6 +7,8 @@ import pytest
 
 from pharmavique.bootstrap.cli import (
     DEFAULT_USER_AGENT,
+    EXIT_STOPPED,
+    _crawl,
     _load_robots,
     _required_label_check,
     build_parser,
@@ -226,3 +229,21 @@ def test_the_label_check_reads_the_whole_run_even_when_only_changes_are_loaded(
     assert check.records == 100
     assert check.missing == {"Scientific Name": 1}
     assert check.failing(0.02) == {}
+
+
+async def test_an_unreachable_robots_txt_stops_the_drug_crawl_so_it_can_be_resumed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # run 47248471868 (2026-12-04): robots.txt timed out four times, the exception escaped as a
+    # traceback (exit 1), and the refresh script never resumed the run
+    async def unreachable(*_: object, **__: object) -> object:
+        raise httpx.ConnectTimeout("timed out")
+
+    monkeypatch.setattr("pharmavique.bootstrap.cli._load_robots", unreachable)
+    args = argparse.Namespace(base_url="https://example.test", user_agent="agent")
+    store = SnapshotStore(tmp_path, "update-20261204")
+
+    code, manifest = await _crawl(args, store, baseline=None)
+
+    assert (code, manifest) == (EXIT_STOPPED, None)
+    assert "crawl stopped: robots.txt could not be reached" in caplog.text
