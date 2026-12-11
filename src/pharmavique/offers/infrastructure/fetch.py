@@ -19,7 +19,8 @@ from pharmavique.offers.infrastructure.config import RetailerConfig
 
 __all__ = ["USER_AGENT", "PoliteFetcher"]
 
-USER_AGENT = "DrugRegistrySync/0.1 (polite research crawler; throttled)"
+# The project's name and the page that explains the crawler (plan v4, V4-4); no personal email.
+USER_AGENT = "PharmaviqueBot/0.1 (+https://pharmavique.vercel.app/bot)"
 BLOCKED = {401, 403, 429}
 _CRAWL_DELAY = re.compile(r"(?im)^\s*crawl-delay\s*:\s*([0-9.]+)")
 

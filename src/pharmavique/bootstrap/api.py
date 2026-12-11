@@ -23,6 +23,7 @@ from pharmavique.assistant.infrastructure.postgres_history import PostgresConver
 from pharmavique.bootstrap import (
     api_assistant,
     api_auth,
+    api_bot,
     api_company,
     api_compare,
     api_conversations,
@@ -397,6 +398,7 @@ def create_app(
     app.include_router(api_shelf.router)
     app.include_router(api_sources.router)
     app.include_router(api_jobs.router)
+    app.include_router(api_bot.router)
     if settings.web_dir:
         mount_web_app(app, Path(settings.web_dir))
     return app

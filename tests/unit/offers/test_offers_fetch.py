@@ -184,3 +184,9 @@ async def test_a_sitemap_that_does_not_answer_is_an_error_not_an_empty_list() ->
 
     with pytest.raises(FetchFailed):
         await SitemapReader(CONFIG, Down()).entries()
+
+
+def test_the_crawler_names_itself_and_links_to_the_page_that_explains_it() -> None:
+    # Owner's decision 2026-12-11 (plan v4, V4-4): the project's name and a link, no personal email.
+    assert USER_AGENT == "PharmaviqueBot/0.1 (+https://pharmavique.vercel.app/bot)"
+    assert "@" not in USER_AGENT
