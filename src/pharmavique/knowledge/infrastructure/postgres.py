@@ -109,11 +109,12 @@ _SAVE = text(
 _BY_VECTOR = text(
     """
     SELECT chunk_id, list_name, title, text, source_ref, published, register_numbers, ocr,
-           row_key, position
+           row_key, position, trust, fetched_at
     FROM knowledge.chunk
     WHERE embedding_model = :model
       AND (cardinality(CAST(:numbers AS text[])) = 0
            OR register_numbers && CAST(:numbers AS text[]))
+      AND (cardinality(CAST(:lists AS text[])) = 0 OR list_name = ANY(CAST(:lists AS text[])))
     ORDER BY embedding <=> CAST(:vector AS halfvec)
     LIMIT :limit
     """
@@ -142,14 +143,16 @@ _BY_TEXT = text(
         SELECT c.chunk_id, sum(weighted.weight) AS score
         FROM weighted JOIN knowledge.chunk_search s ON s.words @@ weighted.one
         JOIN knowledge.chunk c ON c.chunk_id = s.chunk_id
-        WHERE cardinality(CAST(:numbers AS text[])) = 0
-              OR c.register_numbers && CAST(:numbers AS text[])
+        WHERE (cardinality(CAST(:numbers AS text[])) = 0
+               OR c.register_numbers && CAST(:numbers AS text[]))
+          AND (cardinality(CAST(:lists AS text[])) = 0
+               OR c.list_name = ANY(CAST(:lists AS text[])))
         GROUP BY c.chunk_id
         ORDER BY score DESC, c.chunk_id  -- chunks with the same words tie: the same ones each time
         LIMIT :limit * 5
     )
     SELECT c.chunk_id, c.list_name, c.title, c.text, c.source_ref, c.published,
-           c.register_numbers, c.ocr, c.row_key, c.position
+           c.register_numbers, c.ocr, c.row_key, c.position, c.trust, c.fetched_at
     FROM scored JOIN knowledge.chunk c ON c.chunk_id = scored.chunk_id
         JOIN knowledge.chunk_search s ON s.chunk_id = scored.chunk_id
     ORDER BY scored.score DESC,
@@ -169,7 +172,7 @@ _BY_NAME = text(
         ), '') AS tsquery) AS words
     )
     SELECT c.chunk_id, c.list_name, c.title, c.text, c.source_ref, c.published,
-           c.register_numbers, c.ocr, c.row_key, c.position
+           c.register_numbers, c.ocr, c.row_key, c.position, c.trust, c.fetched_at
     FROM knowledge.chunk_search s JOIN knowledge.chunk c ON c.chunk_id = s.chunk_id, q
     WHERE q.words IS NOT NULL AND s.words @@ q.words
     ORDER BY ts_rank_cd(s.words, q.words) DESC, c.chunk_id
@@ -194,6 +197,8 @@ def _passage(row: Any) -> Passage:
         ocr=bool(row.ocr),
         row_key=row.row_key,
         position=row.position,
+        trust=row.trust,
+        fetched_at=row.fetched_at.isoformat() if row.fetched_at else None,
     )
 
 
@@ -224,13 +229,19 @@ class PostgresPassageSearch:
         self._session_factory = session_factory
 
     async def by_vector(
-        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+        self,
+        model: str,
+        vector: list[float],
+        register_numbers: Sequence[str],
+        limit: int,
+        lists: Sequence[str] = (),
     ) -> list[Passage]:
         params = {
             "model": model,
             "vector": _vector_literal(vector),
             "numbers": list(register_numbers),
             "limit": limit,
+            "lists": list(lists),
         }
         async with self._session_factory() as session, session.begin():
             # the HNSW index filters after its scan: keep scanning until enough rows pass
@@ -240,9 +251,14 @@ class PostgresPassageSearch:
         return [_passage(row) for row in rows]
 
     async def by_text(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, lists: Sequence[str] = ()
     ) -> list[Passage]:
-        params = {"query": query, "numbers": list(register_numbers), "limit": limit}
+        params = {
+            "query": query,
+            "numbers": list(register_numbers),
+            "limit": limit,
+            "lists": list(lists),
+        }
         async with self._session_factory() as session:
             rows = (await session.execute(_BY_TEXT, params)).all()
         return [_passage(row) for row in rows]

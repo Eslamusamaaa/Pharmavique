@@ -25,6 +25,10 @@ class Passage:
     ocr: bool
     row_key: str = ""  # the section of the document the chunk was cut from
     position: int = 0  # its order in that section
+    # "official" (SFDA) or "unofficial_unverified" (a US label): a US label is not an SFDA
+    # statement (RAG 10)
+    trust: str = "official"
+    fetched_at: str | None = None  # when the text was read from its source (RAG 18)
 
 
 def distinct(passages: Sequence[Passage]) -> list[Passage]:

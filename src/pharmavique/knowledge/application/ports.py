@@ -55,14 +55,20 @@ class ChunkVectors(Protocol):
 
 
 class PassageSearch(Protocol):
-    """Two independent rankings of stored chunks; fusion happens in the application layer."""
+    """Two independent rankings of stored chunks; fusion happens in the application layer.
+    `lists`: only chunks of these lists (none: every list, RAG 11)."""
 
     async def by_vector(
-        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+        self,
+        model: str,
+        vector: list[float],
+        register_numbers: Sequence[str],
+        limit: int,
+        lists: Sequence[str] = (),
     ) -> list[Passage]: ...
 
     async def by_text(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, lists: Sequence[str] = ()
     ) -> list[Passage]: ...
 
     async def by_name(self, name: str, limit: int) -> list[Passage]:
@@ -76,3 +82,10 @@ class Reranker(Protocol):
     async def scores(self, query: str, texts: Sequence[str]) -> list[float]:
         """One score per text, in the order given; higher is better."""
         ...
+
+
+class RetrievalObserver(Protocol):
+    """Told when a stage of a search could not run, so a weaker search is never silent (RAG 6,
+    7). `stage` is "embed" or "rerank"; `error` the exception's type name, never any text."""
+
+    def stage_failed(self, stage: str, error: str) -> None: ...

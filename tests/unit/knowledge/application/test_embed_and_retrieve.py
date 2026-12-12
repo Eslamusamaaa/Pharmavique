@@ -32,12 +32,12 @@ class FakeVectors:
         self.saved.update(dict(vectors))
 
 
-def passage(chunk_id: str, text: str = "text") -> Passage:
+def passage(chunk_id: str, text: str = "") -> Passage:
     return Passage(
         chunk_id=chunk_id,
         list_name="dhpc",
         title=f"title {chunk_id}",
-        text=text,
+        text=text or f"text of {chunk_id}",  # distinct texts: equal texts take one place
         source_ref=f"https://www.sfda.gov.sa/{chunk_id}",
         published="2026-10-01",
         register_numbers=("1-1",),
@@ -53,13 +53,18 @@ class FakeSearch:
         self.names: list[str] = []
 
     async def by_vector(
-        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+        self,
+        model: str,
+        vector: list[float],
+        register_numbers: Sequence[str],
+        limit: int,
+        lists: Sequence[str] = (),
     ) -> list[Passage]:
         self.filters.append(tuple(register_numbers))
         return self.vector_hits[:limit]
 
     async def by_text(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, lists: Sequence[str] = ()
     ) -> list[Passage]:
         return self.text_hits[:limit]
 
@@ -141,12 +146,17 @@ class PerTextSearch(FakeSearch):
         self.text_queries: list[str] = []
 
     async def by_vector(
-        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+        self,
+        model: str,
+        vector: list[float],
+        register_numbers: Sequence[str],
+        limit: int,
+        lists: Sequence[str] = (),
     ) -> list[Passage]:
         return self.by_length.get(int(vector[0]), [])[:limit]
 
     async def by_text(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, lists: Sequence[str] = ()
     ) -> list[Passage]:
         self.text_queries.append(query)
         return self.text_hits[:limit]
@@ -251,13 +261,18 @@ async def test_without_the_reranker_the_passages_keep_the_search_order() -> None
 
 class SlowSearch(FakeSearch):
     async def by_vector(
-        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+        self,
+        model: str,
+        vector: list[float],
+        register_numbers: Sequence[str],
+        limit: int,
+        lists: Sequence[str] = (),
     ) -> list[Passage]:
         await asyncio.sleep(0.2)
         return await super().by_vector(model, vector, register_numbers, limit)
 
     async def by_text(
-        self, query: str, register_numbers: Sequence[str], limit: int
+        self, query: str, register_numbers: Sequence[str], limit: int, lists: Sequence[str] = ()
     ) -> list[Passage]:
         await asyncio.sleep(0.2)
         return await super().by_text(query, register_numbers, limit)
