@@ -1,13 +1,14 @@
 """POST /v1/assistant/ask: grounded answers with citations; rules enforced; 503 without a key."""
 
 import asyncio
+import json
 from collections.abc import Sequence
 
 import httpx
 import pytest
 
 from pharmavique.assistant.application.ask import AskAssistant
-from pharmavique.assistant.application.ports import AgentRun, AssistantBusy
+from pharmavique.assistant.application.ports import AgentRun, AssistantBusy, Step
 from pharmavique.assistant.domain.answers import Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.bootstrap import api_assistant
@@ -32,6 +33,8 @@ class FakeRunner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         self.levels.append(level)
         return self.run_result
@@ -125,6 +128,8 @@ class SlowRunner(FakeRunner):
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         await asyncio.sleep(self.delay)
         if self.fail is not None:
@@ -199,3 +204,76 @@ async def test_real_register_number_shapes_are_accepted(register_number: str) ->
     response = await post(app, {"question": "ايه ده؟", "register_number": register_number})
 
     assert response.status_code == 200
+
+
+class SteppingRunner(FakeRunner):
+    """Reports two steps, as the LangGraph runner does while its tools run."""
+
+    async def run(
+        self,
+        question: str,
+        level: Level,
+        register_number: str | None,
+        *,
+        spoken: bool = False,
+        history: Sequence[Turn] = (),
+        guidance: str = "",
+        review: object = None,
+        progress: object = None,
+    ) -> AgentRun:
+        assert callable(progress)
+        progress(Step("search_drugs", "بنادول"))
+        progress(Step("drug_details"))
+        return self.run_result
+
+
+def events(text: str) -> list[tuple[str, dict[str, object]]]:
+    found = []
+    for block in text.split("\n\n"):
+        lines = [line for line in block.splitlines() if not line.startswith(":")]
+        if not lines:
+            continue
+        name = lines[0].removeprefix("event: ")
+        found.append((name, json.loads(lines[1].removeprefix("data: "))))
+    return found
+
+
+async def stream_post(app: object, body: dict[str, object]) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)  # type: ignore[arg-type]
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post("/v1/assistant/ask/stream", json=body)
+
+
+async def test_the_stream_sends_each_step_then_the_answer_once() -> None:
+    app = create_app(assistant=AskAssistant(SteppingRunner("الباراسيتامول [1].")))
+
+    response = await stream_post(app, {"question": "ايه هو بنادول؟"})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    found = events(response.text)
+    assert [name for name, _ in found] == ["step", "step", "step", "answer"]
+    assert found[0][1] == {"step": "search_drugs", "label": "أدوّر على «بنادول» في سجل الأدوية"}
+    assert found[2][1]["step"] == "checking"
+    assert found[3][1]["answer"] == "الباراسيتامول [1]."
+
+
+async def test_a_busy_model_ends_the_stream_with_an_error_event() -> None:
+    class Busy(FakeRunner):
+        async def run(self, *args: object, **kwargs: object) -> AgentRun:
+            raise AssistantBusy("rate limit")
+
+    app = create_app(assistant=AskAssistant(Busy("x")))
+
+    found = events((await stream_post(app, {"question": "ايه هو بنادول؟"})).text)
+
+    assert found[-1][0] == "error"
+    assert found[-1][1]["status"] == 429
+
+
+def test_every_step_label_is_saudi_arabic_text() -> None:
+    for kind in api_assistant.STEP_LABELS:
+        label = api_assistant.step_label(Step(kind, "x"))
+        assert label
+        assert "{" not in label
+    assert api_assistant.step_label(Step("search_drugs")) == "أدوّر في سجل الأدوية"

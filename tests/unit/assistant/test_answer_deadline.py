@@ -33,6 +33,8 @@ class Runner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         await asyncio.sleep(self.seconds)
         return AgentRun(TEXT, (DOC,), ("search_documents",), evidence=("eye drops lower pressure",))

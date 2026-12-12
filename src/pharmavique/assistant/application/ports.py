@@ -5,7 +5,7 @@ The agent framework (LangGraph) lives only in `infrastructure`. Tools read other
 `DrugFacts`, which the composition root implements over their published contracts.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -26,6 +26,34 @@ class ToolCall:
     # the arguments the model passed, as JSON: for an `AnswerTrace` only, never for the observer
     # (a query may hold what a person wrote about their health)
     arguments: str = ""
+    # ids of the document chunks this call returned: opaque hashes, safe for the observer (RAG 8)
+    chunk_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """An answer the model just wrote, before any check: what the review step reads."""
+
+    text: str
+    cited_kinds: frozenset[str]  # the kinds of the records its [n] point at
+    tool_calls: tuple[ToolCall, ...]
+
+
+# Reads a draft; an instruction sends the same conversation back to the model (speed plan D4).
+Review = Callable[[Draft], str | None]
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """One step of an answer the app shows while it waits (speed plan D9). `kind` is a tool name
+    or "checking"; `detail` is what was looked up, in the person's own words, or empty. Shown to
+    the person who asked, never logged."""
+
+    kind: str
+    detail: str = ""
+
+
+Progress = Callable[[Step], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,9 +81,13 @@ class AgentRunner(Protocol):
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: Review | None = None,
+        progress: Progress | None = None,
     ) -> AgentRun:
         """`history`: earlier turns of this conversation, already cleaned. `guidance`: the
-        instruction for this kind of question, from the triage (added to the system prompt)."""
+        instruction for this kind of question, from the triage (added to the system prompt).
+        `review`: called on every answer the model writes; an instruction it returns is given to
+        the model on the same conversation. `progress`: told each step as it starts."""
         ...
 
 
@@ -141,6 +173,9 @@ class AssistantEvent:
     citations: int
     question_chars: int
     ungrounded_facts: int = 0
+    # (tool, milliseconds, records) per call, and the document chunk ids returned (RAG 8)
+    tool_ms: tuple[tuple[str, int, int], ...] = ()
+    chunks: tuple[str, ...] = ()
 
 
 class AssistantObserver(Protocol):

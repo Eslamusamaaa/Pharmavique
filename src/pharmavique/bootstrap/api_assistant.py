@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from pharmavique.assistant.application.ask import MAX_QUESTION, AskAssistant
 from pharmavique.assistant.application.history import ConversationService, PendingQuestion
-from pharmavique.assistant.application.ports import AssistantBusy
+from pharmavique.assistant.application.ports import AssistantBusy, Progress, Step
 from pharmavique.assistant.domain.answers import Answer, Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.assistant.domain.history import (
@@ -149,35 +149,66 @@ async def _settle(
         _log.error("saving an answer failed", extra={"error": type(error).__name__})
 
 
-@router.post("/ask", response_model=AnswerOut, summary="Ask about a drug; cited answers only")
-async def ask(
-    body: AskIn,
-    request: Request,
-    principal: Annotated[Principal | None, Depends(signed_in_for_ai)],
-    assistant: Annotated[AskAssistant, Depends(get_assistant)],
-    features: Annotated[Features, Depends(get_features)],
-) -> AnswerOut | StreamingResponse:
-    # A signed-in account always gets its role's level, so a saved list has one level (ADR-022).
-    level = level_for_roles(principal.roles, body.level) if principal else body.level
-    service = _conversations(request, principal, features)
-    pending = await _begin(service, principal, body, level)
-    conversation_id = pending.conversation.id if pending else None
-    saved_turns = pending.history if pending else None
+# What the app shows while an answer is made (speed plan D9), in Saudi Arabic like all app copy.
+STEP_LABELS = {
+    "search_drugs": "أدوّر على «{detail}» في سجل الأدوية",
+    "drug_details": "أقرأ بيانات الدواء من السجل",
+    "same_ingredient": "أشوف الأدوية اللي فيها نفس المادة الفعالة",
+    "search_documents": "أقرأ النشرات والتعاميم الرسمية",
+    "check_interactions": "أتأكد من التداخلات بين الأدوية",
+    "contraindications": "أشوف موانع الاستعمال",
+    "shortage": "أشيّك على قائمة النواقص في الهيئة",
+    "web_search": "أدوّر في مواقع صحية موثوقة",
+    "sfda_site_check": "أتأكد من موقع هيئة الغذاء والدواء",
+    "checking": "أتأكد من الإجابة",
+}
+_PLAIN_LABELS = {"search_drugs": "أدوّر في سجل الأدوية"}
 
-    async def answer() -> AnswerOut:
+
+def step_label(step: Step) -> str:
+    """The line the app shows for one step; unknown steps get a neutral line."""
+    if step.kind in _PLAIN_LABELS and not step.detail:
+        return _PLAIN_LABELS[step.kind]
+    return STEP_LABELS.get(step.kind, "أجهّز الإجابة").format(detail=step.detail)
+
+
+class _Answering:
+    """One question: saved before the model answers, answered, then the answer saved."""
+
+    def __init__(
+        self,
+        body: AskIn,
+        request: Request,
+        principal: Principal | None,
+        assistant: AskAssistant,
+        service: ConversationService | None,
+        pending: PendingQuestion | None,
+        level: Level,
+    ) -> None:
+        self.body, self.request, self.principal = body, request, principal
+        self.assistant, self.service, self.pending, self.level = assistant, service, pending, level
+        self.conversation_id = pending.conversation.id if pending else None
+
+    async def answer(self, progress: Progress | None = None) -> AnswerOut:
+        body, pending = self.body, self.pending
         history = (
-            await history_for_request(request, principal, body.register_number)
+            await history_for_request(self.request, self.principal, body.register_number)
             if body.use_history
             else None
         )
         turns = (
-            list(saved_turns)
-            if saved_turns is not None
+            list(pending.history)
+            if pending is not None
             else [Turn(t.role, t.text) for t in body.history]
         )
         try:
-            result = await assistant.ask(
-                body.question, level, body.register_number, spoken=body.spoken, history=turns
+            result = await self.assistant.ask(
+                body.question,
+                self.level,
+                body.register_number,
+                spoken=body.spoken,
+                history=turns,
+                progress=progress,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
@@ -189,20 +220,54 @@ async def ask(
             ) from error
         out = answer_out(result)
         out.history_check = history
-        out.conversation_id = conversation_id
+        out.conversation_id = self.conversation_id
         out.new_conversation = bool(pending and pending.created)
         return out
 
-    async def answer_and_save() -> AnswerOut:
+    async def answer_and_save(self, progress: Progress | None = None) -> AnswerOut:
         try:
-            out = await answer()
+            out = await self.answer(progress)
         except BaseException:
-            await _settle(service, principal, pending, None)
+            await _settle(self.service, self.principal, self.pending, None)
             raise
-        await _settle(service, principal, pending, out)
+        await _settle(self.service, self.principal, self.pending, out)
         return out
 
-    task = asyncio.ensure_future(answer_and_save())
+    def failure(self, error: BaseException) -> dict[str, object]:
+        if isinstance(error, HTTPException):
+            return _with_conversation(
+                {"status": error.status_code, "detail": error.detail}, self.conversation_id
+            )
+        return _with_conversation(
+            {"status": 500, "detail": "assistant failed"}, self.conversation_id
+        )
+
+
+async def _answering(
+    body: AskIn,
+    request: Request,
+    principal: Principal | None,
+    assistant: AskAssistant,
+    features: Features,
+) -> _Answering:
+    # A signed-in account always gets its role's level, so a saved list has one level (ADR-022).
+    level = level_for_roles(principal.roles, body.level) if principal else body.level
+    service = _conversations(request, principal, features)
+    pending = await _begin(service, principal, body, level)
+    return _Answering(body, request, principal, assistant, service, pending, level)
+
+
+@router.post("/ask", response_model=AnswerOut, summary="Ask about a drug; cited answers only")
+async def ask(
+    body: AskIn,
+    request: Request,
+    principal: Annotated[Principal | None, Depends(signed_in_for_ai)],
+    assistant: Annotated[AskAssistant, Depends(get_assistant)],
+    features: Annotated[Features, Depends(get_features)],
+) -> AnswerOut | StreamingResponse:
+    answering = await _answering(body, request, principal, assistant, features)
+    conversation_id = answering.conversation_id
+    task = asyncio.ensure_future(answering.answer_and_save())
     done, _ = await asyncio.wait({task}, timeout=HEARTBEAT_AFTER)
     if done:
         try:
@@ -221,17 +286,69 @@ async def ask(
                 yield b" "
             try:
                 yield task.result().model_dump_json().encode()
-            except HTTPException as error:
-                failure = {"status": error.status_code, "detail": error.detail}
-                yield json.dumps({"error": _with_conversation(failure, conversation_id)}).encode()
-            except Exception:  # the answer is lost; say so instead of closing the connection
-                failure = {"status": 500, "detail": "assistant failed"}
-                yield json.dumps({"error": _with_conversation(failure, conversation_id)}).encode()
+            except Exception as error:  # the answer is lost; say so instead of closing
+                yield json.dumps({"error": answering.failure(error)}).encode()
         finally:
             task.cancel()  # the person left: stop paying for the answer
 
     return StreamingResponse(
         stream(), media_type="application/json", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _event(name: str, data: object) -> bytes:
+    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+
+@router.post(
+    "/ask/stream",
+    summary="Ask, and see each step while the answer is made (server-sent events)",
+    response_description="`step` events ({step, label}), then one `answer` (the /ask JSON) or "
+    "one `error` ({status, detail, conversation_id?}). Lines starting with ':' keep the "
+    "connection alive.",
+)
+async def ask_stream(
+    body: AskIn,
+    request: Request,
+    principal: Annotated[Principal | None, Depends(signed_in_for_ai)],
+    assistant: Annotated[AskAssistant, Depends(get_assistant)],
+    features: Annotated[Features, Depends(get_features)],
+) -> StreamingResponse:
+    """The steps only, never the answer's text while it is written: the answer is sent once,
+    after every check (assistant speed plan D9)."""
+    answering = await _answering(body, request, principal, assistant, features)
+    steps: asyncio.Queue[Step] = asyncio.Queue()
+    task = asyncio.ensure_future(answering.answer_and_save(steps.put_nowait))
+
+    def step_event(step: Step) -> bytes:
+        return _event("step", {"step": step.kind, "label": step_label(step)})
+
+    async def events() -> AsyncIterator[bytes]:
+        try:
+            while not task.done():
+                waiting = asyncio.ensure_future(steps.get())
+                done, _ = await asyncio.wait(
+                    {task, waiting}, timeout=HEARTBEAT_EVERY, return_when=asyncio.FIRST_COMPLETED
+                )
+                if waiting in done:
+                    yield step_event(waiting.result())
+                    continue
+                waiting.cancel()
+                if not done:
+                    yield b": keep-alive\n\n"
+            while not steps.empty():
+                yield step_event(steps.get_nowait())
+            try:
+                yield _event("answer", task.result().model_dump(mode="json"))
+            except Exception as error:
+                yield _event("error", answering.failure(error))
+        finally:
+            task.cancel()  # the person left: stop paying for the answer
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
 
 

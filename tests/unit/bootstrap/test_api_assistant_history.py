@@ -40,6 +40,8 @@ class FakeRunner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         self.levels.append(level)
         self.histories.append([(t.role, t.text) for t in history])

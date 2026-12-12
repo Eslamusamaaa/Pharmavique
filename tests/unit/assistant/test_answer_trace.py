@@ -27,6 +27,8 @@ class Runner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         return self._run
 

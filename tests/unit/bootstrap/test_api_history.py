@@ -346,6 +346,8 @@ class Runner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         self.seen.append((question, register_number, len(history)))
         return AgentRun("المادة الفعالة هي الأسبرين.", (), ())

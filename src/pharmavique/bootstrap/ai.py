@@ -19,6 +19,8 @@ from pharmavique.assistant.application.ports import (
     AgentRunner,
     AnswerTracer,
     AssistantObserver,
+    Progress,
+    Review,
     SfdaSiteLookup,
 )
 from pharmavique.assistant.domain.answers import Level
@@ -572,9 +574,18 @@ class _LazyAgentRunner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: Review | None = None,
+        progress: Progress | None = None,
     ) -> AgentRun:
         if self._inner is None:
             self._inner = self._build()
         return await self._inner.run(
-            question, level, register_number, spoken=spoken, history=history, guidance=guidance
+            question,
+            level,
+            register_number,
+            spoken=spoken,
+            history=history,
+            guidance=guidance,
+            review=review,
+            progress=progress,
         )

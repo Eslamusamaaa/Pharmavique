@@ -62,6 +62,22 @@ def test_an_assistant_event_is_logged_as_json_and_counted(caplog: pytest.LogCapt
     assert "assistant_tokens_total" in text
 
 
+def test_each_tool_time_and_the_returned_chunk_ids_are_logged_never_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    metrics = Metrics()
+
+    with caplog.at_level(logging.INFO, logger="pharmavique.assistant"):
+        LoggingAssistantObserver(metrics).record(
+            event(tool_ms=(("search_documents", 420, 4),), chunks=("a1b2", "c3d4"))
+        )
+
+    record = json.loads(caplog.records[-1].getMessage())
+    assert record["tool_ms"] == [["search_documents", 420, 4]]
+    assert record["chunks"] == ["a1b2", "c3d4"]
+    assert 'assistant_tool_seconds_count{tool="search_documents"} 1' in metrics.render()
+
+
 async def test_metrics_endpoint_and_request_ids() -> None:
     app = create_app()
     transport = httpx.ASGITransport(app=app)

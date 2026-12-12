@@ -1,7 +1,7 @@
 """What a medicine is for is not in the registry. When someone asks what to take for a need, the
 active ingredients must come from a health page or a leaflet, cited; then the registry products with
-them. Only when a second try still finds no such source does the assistant answer from general
-knowledge, saying so (owner's decision, 2026-12-02). When someone asks what a
+them. Only when the review step's instruction still finds no such source does the assistant answer
+from general knowledge, saying so (owner's decision, 2026-12-02). When someone asks what a
 medicine is for and only the registry was read, every sentence the registry does not support goes.
 
 Generic: the fakes use invented medicines, and nothing here knows a condition.
@@ -9,8 +9,9 @@ Generic: the fakes use invented medicines, and nothing here knows a condition.
 
 from collections.abc import Sequence
 
-from pharmavique.assistant.application.ask import CITE_FIRST, SOURCE_FIRST, USE_FIRST, AskAssistant
-from pharmavique.assistant.application.ports import AgentRun, ToolCall
+from pharmavique.assistant.application.ask import AskAssistant
+from pharmavique.assistant.application.ports import AgentRun, Draft, Review, ToolCall
+from pharmavique.assistant.application.review import CITE_FIRST, SOURCE_FIRST, USE_FIRST
 from pharmavique.assistant.domain.answers import GENERAL_KNOWLEDGE_NOTE, Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.assistant.domain.triage import classify
@@ -29,7 +30,9 @@ FROM_PAGE = "Pages name zorvastatin for this [1]. ZORVEX contains it [2]."
 
 
 class Runner:
-    """Answers with the given runs in order and records the guidance of each call."""
+    """Plays the review step inside one run: each scripted answer is a draft the review reads;
+    an instruction moves on to the next answer. `guidance` holds the triage guidance, then every
+    instruction the review gave, in order."""
 
     def __init__(self, *runs: AgentRun) -> None:
         self.runs = list(runs)
@@ -44,9 +47,17 @@ class Runner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: Review | None = None,
+        progress: object = None,
     ) -> AgentRun:
         self.guidance.append(guidance)
-        return self.runs[min(len(self.guidance), len(self.runs)) - 1]
+        for index, scripted in enumerate(self.runs):
+            kinds = frozenset(c.kind for c in scripted.citations)
+            said = review(Draft(scripted.text, kinds, scripted.tool_calls)) if review else None
+            if said is None or index == len(self.runs) - 1:
+                return scripted
+            self.guidance.append(said)
+        return self.runs[-1]
 
 
 class Checker:
@@ -59,8 +70,13 @@ class Checker:
         return self.flagged
 
 
+LOOKUP = (ToolCall("search_drugs", True, 5, 1),)
+
+
 def run(text: str, *citations: Citation) -> AgentRun:
-    return AgentRun(text, citations, ("search_drugs",), evidence=("ZORVEX: ZORVASTATIN",))
+    return AgentRun(
+        text, citations, ("search_drugs",), evidence=("ZORVEX: ZORVASTATIN",), tool_calls=LOOKUP
+    )
 
 
 async def test_a_need_answered_from_memory_is_asked_again_for_a_source() -> None:
@@ -185,7 +201,8 @@ async def test_an_answer_still_uncited_from_registry_records_is_not_called_gener
 
 
 async def test_an_answer_with_no_records_read_is_not_asked_for_citations() -> None:
-    runner = Runner(AgentRun("general words", (), ()))
+    nothing = (ToolCall("search_drugs", True, 5, 0),)
+    runner = Runner(AgentRun("general words", (), ("search_drugs",), tool_calls=nothing))
 
     await AskAssistant(runner, checker=Checker([])).ask(PRICE, Level.PATIENT, None)
 

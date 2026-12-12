@@ -50,6 +50,8 @@ class FakeRunner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         self.calls += 1
         await asyncio.sleep(self._delay)

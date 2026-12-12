@@ -1,4 +1,5 @@
-"""`AgentRunner` built with LangGraph (ADR-007): a model node and a tool node in a loop.
+"""`AgentRunner` built with LangGraph (ADR-007) on the shared tool loop (`foundation.agent_loop`):
+a model step, a tools step and the review step the application gives (assistant speed plan D4).
 
 Tools read facts through the `DrugFacts` port. Every record a tool returns gets a citation number;
 the model cites by number and the runner returns the cited records, so a citation always points at
@@ -7,6 +8,7 @@ something that was really retrieved. The model is any LangChain chat model with 
 """
 
 import asyncio
+import contextlib
 import json
 import re
 import time
@@ -23,32 +25,28 @@ from langchain_core.messages import (
 )
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.errors import GraphRecursionError
-from langgraph.graph import END, START, MessagesState, StateGraph
-from langgraph.prebuilt import ToolNode, tools_condition
 
 from pharmavique.assistant.application.ports import (
     AgentRun,
     AssistantBusy,
+    Draft,
     DrugFacts,
+    Progress,
+    Review,
     SfdaSiteLookup,
+    Step,
     ToolCall,
     WebSearch,
 )
 from pharmavique.assistant.domain.answers import Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.assistant.infrastructure.prompts import system_prompt
+from pharmavique.foundation.agent_loop import build_tool_loop, final_text
 
-MAX_STEPS = 20  # graph steps (model + tool turns): room for the tool budget and an answer
+# graph steps (model, tools and review turns): room for the tool budget, three review
+# instructions and an answer
+MAX_STEPS = 30
 RUN_TIMEOUT = 150.0  # seconds for the whole answer, tools and backup models included
-VERIFY = (
-    "Before answering, look up every medicine named in my question or in our conversation with "
-    "search_drugs, then answer from what the registry returns. Never identify a medicine from "
-    "memory: brand names in Saudi Arabia can differ from other countries."
-)
-NUDGE = (
-    "Write the final answer to my question now, from the tool results above, "
-    "citing each fact with its [n]. If they do not answer it, say it is not in our sources."
-)
 # some models write 【n】 or 【n†L1-L5】 instead of [n]
 _CITED = re.compile(r"[\[【](\d+)(?:†[^\]】]*)?[\]】]")
 
@@ -213,7 +211,9 @@ class ToolBox:
         web: WebSearch | None = None,
         site: SfdaSiteLookup | None = None,
         question: str = "",
+        progress: Progress | None = None,
     ) -> None:
+        self._progress = progress
         self._facts = facts
         self._citations = citations
         self._question = question  # the user's own words, searched beside the English query
@@ -239,9 +239,19 @@ class ToolBox:
         maker = makers[kind]
         return [{"cite": self._citations.number(maker(r)), **r} for r in records]
 
-    async def _call(self, name: str, work: Any, note: str = UNTRUSTED, **arguments: str) -> str:
-        """Runs one tool. `arguments`: what the model passed, kept for an answer trace only."""
+    def _tell(self, name: str, detail: str) -> None:
+        if self._progress is None:
+            return
+        with contextlib.suppress(Exception):  # showing progress is optional
+            self._progress(Step(name, " ".join(detail.split())[:MAX_SITE_NAME]))
+
+    async def _call(
+        self, name: str, work: Any, note: str = UNTRUSTED, shown: str = "", **arguments: str
+    ) -> str:
+        """Runs one tool. `arguments`: what the model passed, kept for an answer trace only.
+        `shown`: what the app may show the person while it runs (their own words)."""
         self.used.append(name)
+        self._tell(name, shown)
         passed = json.dumps(arguments, ensure_ascii=False)
         if len(self.calls) >= MAX_TOOL_CALLS:
             self.calls.append(ToolCall(name, False, 0, 0, arguments=passed))
@@ -255,7 +265,12 @@ class ToolBox:
         except Exception:
             self.calls.append(ToolCall(name, False, _ms(started), 0, arguments=passed))
             return json.dumps({"error": "this source is unavailable right now"})
-        self.calls.append(ToolCall(name, True, _ms(started), len(records), arguments=passed))
+        chunks = tuple(
+            str(r["chunk_id"]) for r in records if isinstance(r, dict) and r.get("chunk_id")
+        )
+        self.calls.append(
+            ToolCall(name, True, _ms(started), len(records), arguments=passed, chunk_ids=chunks)
+        )
         output = _compact({"note": note, "records": records})
         self.evidence.append(output)
         self.returned.append((note, records))
@@ -281,7 +296,7 @@ class ToolBox:
                     row["note"] = _NAMING_NOTE
                 return rows + self._cite(naming, "document")
 
-            return await self._call("search_drugs", work, query=query)
+            return await self._call("search_drugs", work, shown=query, query=query)
 
         async def drug_details(register_number: str) -> str:
             """Every registry field of one product: ingredients and strengths, dosage form,
@@ -409,7 +424,9 @@ class ToolBox:
                 self._site_checks += 1
                 return self._cite(await site.lookup(text, MAX_WEB_RESULTS), "sfda_site")
 
-            return await self._call("sfda_site_check", work, trade_name=trade_name)
+            return await self._call(
+                "sfda_site_check", work, shown=trade_name, trade_name=trade_name
+            )
 
         return sfda_site_check
 
@@ -501,18 +518,6 @@ def split_citation_groups(text: str) -> str:
     return _CITATION_GROUP.sub(split, text)
 
 
-def _final_text(messages: Sequence[BaseMessage]) -> str:
-    for message in reversed(messages):
-        if isinstance(message, AIMessage) and not message.tool_calls:
-            content = message.content
-            if isinstance(content, str):
-                return content
-            return "".join(
-                part.get("text", "") if isinstance(part, dict) else str(part) for part in content
-            )
-    return ""
-
-
 class LangGraphAgentRunner:
     """Implements `AgentRunner`. `model` is a LangChain chat model that supports `bind_tools`."""
 
@@ -537,11 +542,19 @@ class LangGraphAgentRunner:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: Review | None = None,
+        progress: Progress | None = None,
     ) -> AgentRun:
         citations = _Citations()
-        box = ToolBox(self._facts, citations, self._web, self._site, question=question)
+        box = ToolBox(
+            self._facts,
+            citations,
+            self._web,
+            self._site,
+            question=question,
+            progress=progress,
+        )
         tools = box.tools()
-        bound = self._model.bind_tools(tools)
         prompt = SystemMessage(
             system_prompt(
                 level,
@@ -554,43 +567,36 @@ class LangGraphAgentRunner:
             )
         )
 
-        async def call_model(state: MessagesState) -> dict[str, list[BaseMessage]]:
-            return {"messages": [await bound.ainvoke([prompt, *state["messages"]])]}
+        def review_messages(messages: Sequence[BaseMessage]) -> str | None:
+            assert review is not None  # noqa: S101 (only passed when there is a review)
+            text = split_citation_groups(final_text(messages))
+            kinds = frozenset(
+                citations.items[int(n) - 1].kind
+                for n in _CITED.findall(text)
+                if 1 <= int(n) <= len(citations.items)
+            )
+            return review(Draft(text, kinds, tuple(box.calls)))
 
-        graph = StateGraph(MessagesState)
-        graph.add_node("model", call_model)
-        graph.add_node("tools", ToolNode(tools, handle_tool_errors=True))
-        graph.add_edge(START, "model")
-        graph.add_conditional_edges("model", tools_condition, {"tools": "tools", END: END})
-        graph.add_edge("tools", "model")
-        app = graph.compile()
+        app = build_tool_loop(
+            self._model,
+            tools,
+            prompt=(prompt,),
+            review=review_messages if review is not None else None,
+        )
         config: Any = {"recursion_limit": MAX_STEPS}
         earlier: list[AnyMessage] = [
             HumanMessage(turn.text) if turn.role == "user" else AIMessage(turn.text)
             for turn in history
         ]
-        messages: list[AnyMessage] = [*earlier, HumanMessage(question)]
+        messages: list[BaseMessage] = [*earlier, HumanMessage(question)]
         text = ""
         try:
             async with asyncio.timeout(RUN_TIMEOUT):
                 try:
-                    result = await app.ainvoke(MessagesState(messages=messages), config)
+                    state: Any = {"messages": messages, "rounds": 0, "reviews": 0}
+                    result = await app.ainvoke(state, config)
                     messages = result["messages"]
-                    text = _final_text(messages)
-                    if not text.strip():
-                        # Reasoning models sometimes end a turn with no visible text: ask once.
-                        result = await app.ainvoke(
-                            MessagesState(messages=[*messages, HumanMessage(NUDGE)]), config
-                        )
-                        messages = result["messages"]
-                        text = _final_text(messages)
-                    if text.strip() and not box.calls:
-                        # Answered without consulting the registry: one verification turn.
-                        result = await app.ainvoke(
-                            MessagesState(messages=[*messages, HumanMessage(VERIFY)]), config
-                        )
-                        messages = result["messages"]
-                        text = _final_text(messages)
+                    text = final_text(messages)
                 except GraphRecursionError:
                     text = ""  # the model kept calling tools: no answer rather than a loop
                 except openai.RateLimitError as error:

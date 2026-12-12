@@ -9,7 +9,8 @@ import openai
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
-from pharmavique.assistant.application.ports import AssistantBusy
+from pharmavique.assistant.application.ports import AssistantBusy, Draft, Step
+from pharmavique.assistant.application.review import answer_review
 from pharmavique.assistant.domain.answers import Level
 from pharmavique.assistant.infrastructure.langgraph_agent import (
     LangGraphAgentRunner,
@@ -35,7 +36,12 @@ class FakeFacts:
         return []
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+        self,
+        query: str,
+        register_numbers: Sequence[str],
+        limit: int,
+        question: str = "",
+        source: str = "",
     ) -> list[dict[str, Any]]:
         return [{"chunk_id": "c9", "title": "DHPC", "text": "...", "source_ref": "https://s/d"}]
 
@@ -171,7 +177,9 @@ async def test_an_empty_final_reply_gets_one_nudge_to_write_the_answer() -> None
         AIMessage("المادة الفعالة هي الباراسيتامول [1]."),
     )
 
-    run = await LangGraphAgentRunner(model, FakeFacts()).run("سؤال", Level.PATIENT, None)
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, review=answer_review(None)
+    )
 
     assert run.text == "المادة الفعالة هي الباراسيتامول [1]."
     assert [c.source_id for c in run.citations] == ["catalog:1-1"]
@@ -180,7 +188,9 @@ async def test_an_empty_final_reply_gets_one_nudge_to_write_the_answer() -> None
 async def test_a_model_that_stays_silent_ends_with_an_empty_answer() -> None:
     model = ScriptedModel(AIMessage(""), AIMessage(""))
 
-    run = await LangGraphAgentRunner(model, FakeFacts()).run("سؤال", Level.PATIENT, None)
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, review=answer_review(None)
+    )
 
     assert run.text == ""
 
@@ -283,7 +293,9 @@ async def test_an_answer_about_a_drug_without_any_lookup_gets_one_verification_t
         AIMessage("بنتلوك فيه بانتوبرازول [1]."),
     )
 
-    run = await LangGraphAgentRunner(model, FakeFacts()).run("ايه هو بنتلوك؟", Level.PATIENT, None)
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "ايه هو بنتلوك؟", Level.PATIENT, None, review=answer_review(None)
+    )
 
     assert run.text == "بنتلوك فيه بانتوبرازول [1]."
     assert run.tools_used == ("search_drugs",)
@@ -639,7 +651,12 @@ async def test_the_documents_are_searched_with_the_query_and_the_users_own_words
             self.searched: list[tuple[str, str]] = []
 
         async def documents(
-            self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+            self,
+            query: str,
+            register_numbers: Sequence[str],
+            limit: int,
+            question: str = "",
+            source: str = "",
         ) -> list[dict[str, Any]]:
             self.searched.append((query, question))
             return []
@@ -748,3 +765,55 @@ def test_the_system_prompt_says_each_rule_once() -> None:
     assert len(prompt) < 7_800
     assert prompt.count("language of the question") == 1
     assert prompt.count("stop or start a medicine because of it") == 0
+
+
+async def test_the_review_continues_the_same_conversation_without_repeating_lookups() -> None:
+    model = ScriptedModel(
+        call("drug_details", {"register_number": "1-1"}, "a"),
+        AIMessage("It is a tablet."),  # read a record, cited nothing
+        AIMessage("It is a tablet [1]."),
+    )
+    drafts: list[Draft] = []
+
+    def review(draft: Draft) -> str | None:
+        drafts.append(draft)
+        return "cite it" if len(drafts) == 1 else None
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, review=review
+    )
+
+    assert run.text == "It is a tablet [1]."
+    assert [c.name for c in run.tool_calls] == ["drug_details"]  # looked up once
+    assert drafts[0].cited_kinds == frozenset()
+    assert drafts[1].cited_kinds == {"catalog"}
+    asked = [m for m in model.seen[2] if type(m).__name__ == "HumanMessage"][-1]
+    assert asked.content == "cite it"
+
+
+async def test_each_tool_step_is_reported_with_what_was_looked_up() -> None:
+    model = ScriptedModel(
+        call("search_drugs", {"query": "panadol"}, "a"),
+        call("drug_details", {"register_number": "1-1"}, "b"),
+        AIMessage("x [1]"),
+    )
+    steps: list[Step] = []
+
+    await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, progress=steps.append
+    )
+
+    assert steps == [Step("search_drugs", "panadol"), Step("drug_details", "")]
+
+
+async def test_a_failing_progress_listener_never_stops_the_answer() -> None:
+    def broken(step: Step) -> None:
+        raise RuntimeError("the app went away")
+
+    model = ScriptedModel(call("drug_details", {"register_number": "1-1"}, "a"), AIMessage("x [1]"))
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, progress=broken
+    )
+
+    assert run.text == "x [1]"

@@ -40,6 +40,8 @@ class ObservedModel:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         guidance: str = "",
+        review: object = None,
+        progress: object = None,
     ) -> AgentRun:
         self.guidance.append(guidance)
         return AgentRun(self.text, (DOC,), self.tools)

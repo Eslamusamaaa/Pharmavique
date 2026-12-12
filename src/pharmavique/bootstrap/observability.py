@@ -102,6 +102,10 @@ class LoggingAssistantObserver:
             "citations": event.citations,
             "question_chars": event.question_chars,
             "ungrounded_facts": event.ungrounded_facts,
+            # per tool call: name, milliseconds, records; and the chunk ids the document tool
+            # returned (opaque hashes, never text: RAG 8)
+            "tool_ms": [list(call) for call in event.tool_ms],
+            "chunks": list(event.chunks),
         }
         self._log.info(json.dumps(payload, ensure_ascii=False))
         m = self._metrics
@@ -115,6 +119,8 @@ class LoggingAssistantObserver:
         m.inc("assistant_tokens_total", {"kind": "input"}, event.input_tokens)
         m.inc("assistant_tokens_total", {"kind": "output"}, event.output_tokens)
         m.observe("assistant_latency_seconds", event.latency_ms / 1000)
+        for tool, milliseconds, _ in event.tool_ms:
+            m.observe("assistant_tool_seconds", milliseconds / 1000, {"tool": tool})
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):

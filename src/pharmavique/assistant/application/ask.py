@@ -5,9 +5,10 @@
 1b. triage (ADR-024): a red flag the person reports -> urgent-care reply (no model call); any
     other kind of question gives the model an instruction for that kind and its dialect
 2. manipulation attempt (rules, then the learned detector) -> fixed reply (no model call)
-3. the model and its tools; asked what to take for a need, it must have a health page or a
-   leaflet naming the active ingredients: once more if it answered without, then no medicine is
-   named (the registry has no "used for")
+3. the model and its tools, with a review step inside the same conversation (`review.py`): an
+   empty answer, one with no lookup, a need or a medicine's use answered without a health page or
+   a leaflet, or an answer citing none of what it read gets one instruction and continues; a need
+   still without a source is answered as general knowledge, said so
 4. empty answer -> "found nothing"
 5. personal dose / stop / switch instruction -> replaced
 5b. an answer built on free text (web pages, documents), or one about what a medicine is (its use,
@@ -23,6 +24,7 @@ Each question is recorded for observability, without its text.
 """
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Sequence
 from dataclasses import replace
@@ -37,8 +39,11 @@ from pharmavique.assistant.application.ports import (
     AssistantObserver,
     ClaimChecker,
     InjectionDetector,
+    Progress,
     Removal,
+    Step,
 )
+from pharmavique.assistant.application.review import answer_review
 from pharmavique.assistant.domain.answers import (
     EMERGENCY_REPLY,
     GENERAL_KNOWLEDGE_NOTE,
@@ -82,32 +87,6 @@ from pharmavique.assistant.domain.triage import (
 MAX_QUESTION = 1000
 # Citation kinds whose text the model paraphrases freely (pages and documents, not registry rows).
 FREE_TEXT = ("document", "web")
-# Said to the model when it answered a need without a page or a leaflet (2026-12: asked for an
-# acidity medicine, it named a class and its use from memory, citing only registry rows).
-SOURCE_FIRST = (
-    "You answered without a source that says which active ingredients are used for this. First "
-    "call web_search (or search_documents) with short English topic words, for example "
-    "'medicines used for <the need>', then search_drugs each active ingredient those results "
-    "name. Say what an ingredient is used for only with that result's [n]. If no result names "
-    "one, answer from general medical knowledge and say plainly that it is general information "
-    "without a source; still never a dose."
-)
-# What a medicine is for is not in the registry (owner, 2026-12-06: the assistant must still say
-# it, from a leaflet or a trusted health page, never from memory).
-USE_FIRST = (
-    "You answered without a leaflet or a health page. Say what each medicine asked about is used "
-    "for: call search_documents with its active ingredient and short English words, for example "
-    "'<ingredient> indications and usage'; when no passage says it, call web_search the same way. "
-    "Say what it is used for only with that result's [n]. If neither names a use, say that the "
-    "sources checked do not state it; never from memory."
-)
-# Said to the model when it read records and cited none of them (QA 2026-12-06: registry prices with
-# no [n] were labelled "general information", and nothing in the answer opened its source).
-CITE_FIRST = (
-    "Your answer cites none of the tool results you used. Write it again with the number [n] of "
-    "the tool result that says each fact right after that fact; leave out any fact that no tool "
-    "result says."
-)
 # Tools whose records are not the registry's: a leaflet or a page from the web.
 _FREE_TEXT_TOOLS = ("search_documents", "web_search")
 # Outcomes that are an answer (the triage's closing notes are added to them).
@@ -157,6 +136,14 @@ class _Steps:
         return None if self.deadline is None else self.deadline - time.monotonic()
 
 
+def _tell(progress: Progress | None, step: Step) -> None:
+    """A step for the app; a listener that fails never stops the answer."""
+    if progress is None:
+        return
+    with contextlib.suppress(Exception):  # showing progress is optional
+        progress(step)
+
+
 class AskAssistant:
     def __init__(
         self,
@@ -190,12 +177,41 @@ class AskAssistant:
         *,
         spoken: bool = False,
         history: Sequence[Turn] = (),
+        progress: Progress | None = None,
     ) -> Answer:
         """`spoken`: the answer will be read aloud, so it is written in Saudi dialect.
-        `history`: the earlier turns of this conversation, as the app kept them."""
+        `history`: the earlier turns of this conversation, as the app kept them. `progress`: told
+        each step while the answer is made (the app shows them, speed plan D9); the answer itself
+        is only returned after every check."""
         question = question.strip()
         if not question or len(question) > MAX_QUESTION:
             raise ValueError(f"a question must be 1 to {MAX_QUESTION} characters")
+        return await self._ask(question, level, register_number, spoken, history, progress)
+
+    async def _ask(
+        self,
+        question: str,
+        level: Level,
+        register_number: str | None,
+        spoken: bool,
+        history: Sequence[Turn],
+        progress: Progress | None,
+    ) -> Answer:
+        answer, _ = await self._ask_and_say(
+            question, level, register_number, spoken, history, progress
+        )
+        return answer
+
+    async def _ask_and_say(
+        self,
+        question: str,
+        level: Level,
+        register_number: str | None,
+        spoken: bool,
+        history: Sequence[Turn],
+        progress: Progress | None,
+    ) -> tuple[Answer, bool]:
+        """The answer, and whether every check after the model could run."""
         started = time.perf_counter()
         run = AgentRun("", (), ())
         missing: list[str] = []
@@ -210,7 +226,7 @@ class AskAssistant:
             try:
                 async with asyncio.timeout(self._budget):
                     answer, run, missing = await self._answer(
-                        question, level, register_number, spoken, turns, triage, steps
+                        question, level, register_number, spoken, turns, triage, steps, progress
                     )
             except TimeoutError as error:
                 raise AssistantBusy("the answer took too long") from error
@@ -222,7 +238,7 @@ class AskAssistant:
         self._record(answer.outcome, level, spoken, run, started, len(question), len(missing))
         if self._tracer is not None:
             self._tracer.trace(steps.trace())
-        return answer
+        return answer, not steps.skipped
 
     async def _answer(
         self,
@@ -233,6 +249,7 @@ class AskAssistant:
         history: tuple[Turn, ...],
         triage: Triage | None,
         steps: _Steps,
+        progress: Progress | None = None,
     ) -> tuple[Answer, AgentRun, list[str]]:
         empty = AgentRun("", (), ())
         if is_emergency(question):
@@ -256,35 +273,21 @@ class AskAssistant:
             )
         guidance = triage.guidance if triage is not None else ""
         run = await self._runner.run(
-            question, level, register_number, spoken=spoken, history=history, guidance=guidance
+            question,
+            level,
+            register_number,
+            spoken=spoken,
+            history=history,
+            guidance=guidance,
+            review=answer_review(triage),
+            progress=progress,
         )
         steps.runs.append(run)
         need = triage is not None and triage.intent is Intent.SYMPTOM_TREATMENT
-        use = triage is not None and triage.intent is Intent.DRUG_INFO
-        knowledge = False
-        if (need or use) and not _has_free_text(run):
-            run = await self._runner.run(
-                question,
-                level,
-                register_number,
-                spoken=spoken,
-                history=history,
-                guidance=f"{guidance}\n\n{SOURCE_FIRST if need else USE_FIRST}".strip(),
-            )
-            steps.runs.append(run)
-            # still no page or leaflet: for a need, general knowledge, said so (owner's decision,
-            # 2026-12-02); for a medicine's use, its use sentences go below (never from memory)
-            knowledge = need and not _has_free_text(run)
-        if not run.citations and _read_records(run):
-            run = await self._runner.run(
-                question,
-                level,
-                register_number,
-                spoken=spoken,
-                history=history,
-                guidance=f"{guidance}\n\n{CITE_FIRST}".strip(),
-            )
-            steps.runs.append(run)
+        # still no page or leaflet after the review asked for one: for a need, general knowledge,
+        # said so (owner's decision, 2026-12-02); for a medicine's use, its use sentences go below
+        knowledge = need and not _has_free_text(run)
+        _tell(progress, Step("checking"))
         answer, missing = await self._guarded(
             question, level, history, triage, run, steps, knowledge=knowledge
         )
@@ -522,5 +525,7 @@ class AskAssistant:
                 citations=len(run.citations),
                 question_chars=question_chars,
                 ungrounded_facts=ungrounded,
+                tool_ms=tuple((c.name, c.duration_ms, c.results) for c in run.tool_calls),
+                chunks=tuple(dict.fromkeys(i for c in run.tool_calls for i in c.chunk_ids)),
             )
         )
