@@ -3,7 +3,12 @@
 import pytest
 
 from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
-from pharmavique.bootstrap.ai import CHECK_BACKUP_TIMEOUT, build_chat_model
+from pharmavique.bootstrap.ai import (
+    ANSWER_MAX_TOKENS,
+    CHECK_BACKUP_TIMEOUT,
+    build_chat_model,
+    chat_models,
+)
 from pharmavique.bootstrap.settings import Settings
 
 
@@ -223,3 +228,60 @@ def test_the_claim_check_gives_up_on_a_slow_backup_sooner(monkeypatch: pytest.Mo
     assert check.timeouts[1:-1] == [CHECK_BACKUP_TIMEOUT] * 2  # Groq's second model, Nemotron
     assert CHECK_BACKUP_TIMEOUT <= 12
     assert all(t is not None and t > 12 for t in answer.timeouts[1:-1])
+
+
+GROQ_AND_CLOUDFLARE = {
+    "GROQ_API_KEY": "g",
+    "CLOUDFLARE_API_TOKEN": "t",
+    "CLOUDFLARE_ACCOUNT_ID": "a",
+}
+
+
+def test_groq_s_models_reason_little_and_cap_the_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    # assistant speed plan D15; Groq documents low, medium and high for gpt-oss (default medium)
+    # and `max_completion_tokens`, which LangChain sends for `max_tokens` (checked 2026-12-12)
+    groq = [
+        m
+        for m in chat_models(settings(monkeypatch, GROQ_AND_CLOUDFLARE))
+        if "gpt-oss" in m.model_name
+    ]
+
+    assert [m.model_name for m in groq] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    assert all(m.reasoning_effort == "low" for m in groq)
+    assert all(m.max_tokens == ANSWER_MAX_TOKENS for m in groq)
+
+
+def test_models_on_other_providers_get_no_groq_only_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    others = chat_models(settings(monkeypatch, {"OPENROUTER_API_KEY": "o", **GROQ_AND_CLOUDFLARE}))
+
+    assert all(m.reasoning_effort is None for m in others if "gpt-oss" not in m.model_name)
+
+
+def test_small_work_runs_on_models_with_their_own_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # D17: the title, the spoken name and the claim check never spend the big model's minute
+    small = build_chat_model(settings(monkeypatch, GROQ_AND_CLOUDFLARE), profile="small")
+
+    assert isinstance(small, FallbackChatModel)
+    assert small.model_names == ["@cf/google/gemma-4-26b-a4b-it", "openai/gpt-oss-20b"]
+
+
+def test_small_work_on_groq_alone_uses_its_second_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    small = build_chat_model(settings(monkeypatch, {"GROQ_API_KEY": "g"}), profile="small")
+
+    assert small is not None
+    assert not isinstance(small, FallbackChatModel)
+    assert small.model_name == "openai/gpt-oss-20b"
+
+
+def test_small_work_without_a_small_model_uses_the_answer_chain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = {"OPENROUTER_API_KEY": "o"}
+    small = build_chat_model(settings(monkeypatch, env), profile="small")
+    answer = build_chat_model(settings(monkeypatch, env))
+
+    assert isinstance(small, FallbackChatModel)
+    assert isinstance(answer, FallbackChatModel)
+    assert small.model_names == answer.model_names

@@ -9,7 +9,7 @@ at startup, so a search or a drug page on a fresh instance does not wait for the
 """
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -132,14 +132,24 @@ def has_chat_model(settings: Settings) -> bool:
 # Cloudflare, last in the chain, judged in 3 to 8 s.
 CHECK_BACKUP_TIMEOUT = 12.0
 
+# Assistant speed plan D15 (2026-12-12). Groq documents `reasoning_effort` low, medium (the default)
+# and high for gpt-oss, and `max_completion_tokens` for the output cap; it does not say whether the
+# hidden reasoning counts toward that cap (Q-46), so the cap is wide: an answer is a few hundred.
+GROQ_REASONING = "low"
+ANSWER_MAX_TOKENS = 2048
 
-def build_chat_model(settings: Settings, backup_timeout: float | None = None) -> Any | None:
+Profile = Literal["answer", "small"]
+
+
+def build_chat_model(
+    settings: Settings, backup_timeout: float | None = None, profile: Profile = "answer"
+) -> Any | None:
     """The chain of `chat_models` as one model: a plain model when there is only one, else a
     `FallbackChatModel`; None without any key. `backup_timeout` shortens the wait on each backup
-    but the last (the claim check)."""
+    but the last (the claim check). `profile` "small" is for short jobs (D17)."""
     from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
 
-    models = chat_models(settings)
+    models = chat_models(settings, profile)
     if not models:
         return None
     if len(models) == 1:
@@ -151,7 +161,7 @@ def build_chat_model(settings: Settings, backup_timeout: float | None = None) ->
     return FallbackChatModel(*models, backup_timeout=backup_timeout)
 
 
-def chat_models(settings: Settings) -> list[Any]:
+def chat_models(settings: Settings, profile: Profile = "answer") -> list[Any]:
     """Every chat model that has a key, in the order they are asked: LangChain chat models with
     tool calling, over OpenAI-compatible endpoints.
 
@@ -159,6 +169,10 @@ def chat_models(settings: Settings) -> list[Any]:
     then the free OpenRouter models of `llm_backup_models`, then Gemma on Cloudflare as the last
     resort (its 4B active parameters invented names in the AI audit, 2026-12-02). Groq's free plan
     allows 8,000 tokens a minute, about one answer, so the backups carry the rest.
+
+    `profile` "small": the title, the spoken drug name and the claim check run on the models that
+    have their own limit, Gemma on Cloudflare then Groq's second model, so they never spend the
+    first model's minute (D17). Without either, the answer chain.
     """
     from langchain_openai import ChatOpenAI  # imported here: only the API process needs it
 
@@ -178,20 +192,21 @@ def chat_models(settings: Settings) -> list[Any]:
                 temperature=0,
                 timeout=60,
                 max_retries=0,  # hand over to the backup at once
+                **_groq_settings(settings, settings.llm_model),
             )
         )
         backup = settings.groq_backup_model
         if settings.llm_provider == "groq" and backup and backup != settings.llm_model:
-            models.append(
-                ChatOpenAI(
-                    model=backup,
-                    base_url=base_url,
-                    api_key=key,
-                    temperature=0,
-                    timeout=60,
-                    max_retries=0,
-                )
+            second = ChatOpenAI(
+                model=backup,
+                base_url=base_url,
+                api_key=key,
+                temperature=0,
+                timeout=60,
+                max_retries=0,
+                **_groq_settings(settings, backup),
             )
+            models.append(second)
     if settings.openrouter_api_key is not None:
         models.extend(
             ChatOpenAI(
@@ -220,7 +235,20 @@ def chat_models(settings: Settings) -> list[Any]:
                 },
             )
         )
+    if profile == "small":
+        small = [m for m in models if m.model_name == settings.cloudflare_llm_model]
+        if settings.llm_provider == "groq":
+            small += [m for m in models if m.model_name == settings.groq_backup_model]
+        if small:
+            return small
     return models
+
+
+def _groq_settings(settings: Settings, model: str) -> dict[str, Any]:
+    """Low reasoning and the answer cap, only where Groq documents them: its gpt-oss models."""
+    if settings.llm_provider != "groq" or not model.startswith("openai/gpt-oss"):
+        return {}
+    return {"reasoning_effort": GROQ_REASONING, "max_tokens": ANSWER_MAX_TOKENS}
 
 
 class _LazyNameExtractor:
@@ -234,7 +262,7 @@ class _LazyNameExtractor:
         if self._inner is None:
             from pharmavique.voice.infrastructure.llm_name import LlmDrugNameExtractor
 
-            self._inner = LlmDrugNameExtractor(build_chat_model(self._settings))
+            self._inner = LlmDrugNameExtractor(build_chat_model(self._settings, profile="small"))
         return await self._inner.extract(text)
 
 
@@ -249,7 +277,7 @@ class _LazyTitleWriter:
         if self._inner is None:
             from pharmavique.assistant.infrastructure.title_writer import ModelTitleWriter
 
-            self._inner = ModelTitleWriter(build_chat_model(self._settings))
+            self._inner = ModelTitleWriter(build_chat_model(self._settings, profile="small"))
         result: str | None = await self._inner.title(question, answer)
         return result
 
@@ -266,7 +294,9 @@ class _LazyClaimChecker:
             from pharmavique.assistant.infrastructure.claim_checker import ModelClaimChecker
 
             self._inner = ModelClaimChecker(
-                build_chat_model(self._settings, backup_timeout=CHECK_BACKUP_TIMEOUT)
+                build_chat_model(
+                    self._settings, backup_timeout=CHECK_BACKUP_TIMEOUT, profile="small"
+                )
             )
         result: list[str] = await self._inner.unsupported(answer, sources)
         return result

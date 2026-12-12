@@ -9,7 +9,7 @@ import openai
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
-from pharmavique.assistant.infrastructure.fallback_model import FallbackChatModel
+from pharmavique.assistant.infrastructure.fallback_model import FIRST_TIMEOUT, FallbackChatModel
 
 
 class Model:
@@ -302,3 +302,11 @@ async def test_when_every_reply_is_rejected_the_rejection_is_raised() -> None:
 
     with pytest.raises(ValueError, match="broken reply"):
         await FallbackChatModel(first, backup).ainvoke([HumanMessage("q")], accept=broken)
+
+
+def test_the_first_model_gets_eight_seconds_before_the_backup() -> None:
+    # assistant speed plan D16: a 4k-token prompt not answered in 8 s is not the fast path, and
+    # the backups measured 1 to 8 s a call; it was 25 s
+    assert FIRST_TIMEOUT == 8.0
+    chain = FallbackChatModel(object(), object())
+    assert chain.timeouts[0] == 8.0

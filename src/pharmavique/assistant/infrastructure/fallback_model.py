@@ -21,7 +21,7 @@ from typing import Any
 import openai
 from langchain_core.messages import AIMessage, BaseMessage
 
-FIRST_TIMEOUT = 25.0  # seconds before the first model's backup is tried
+FIRST_TIMEOUT = 8.0  # seconds before the first model's backup is tried (25 s until 2026-12-12, D16)
 BACKUP_TIMEOUT = 25.0  # for the backups that are not the last one (Gemma without thinking: 1-6 s)
 RATE_LIMIT_PAUSE = 60.0  # seconds a rate-limited model is skipped when its provider gives no time
 MAX_WAIT = 10.0  # seconds worth waiting, once, when every model is busy
