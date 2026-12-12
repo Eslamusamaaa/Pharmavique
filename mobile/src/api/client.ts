@@ -2,6 +2,8 @@
 // The address comes from EXPO_PUBLIC_API_URL. On a phone it must be the computer's LAN address
 // (for example http://192.168.1.10:8000), not 127.0.0.1.
 
+import { fetch as streamingFetch } from 'expo/fetch';
+
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8000').replace(/\/$/, '');
 
 export type Product = {
@@ -427,6 +429,70 @@ export function askAssistant(
   signal?: AbortSignal,
 ): Promise<AssistantAnswer> {
   return postJson<AssistantAnswer>('/v1/assistant/ask', body, signal);
+}
+
+/** The same question as `askAssistant`, with each step the server takes reported while it works
+ * ("looking up Panadol", "reading the leaflets", "checking the answer"). The answer itself arrives
+ * once, after every check. Where the platform cannot read a streamed body, it asks the plain way. */
+export async function askAssistantStream(
+  body: Parameters<typeof askAssistant>[0],
+  onStep: (label: string) => void,
+  signal?: AbortSignal,
+): Promise<AssistantAnswer> {
+  let response: Awaited<ReturnType<typeof streamingFetch>>;
+  try {
+    response = await streamingFetch(`${API_URL}/v1/assistant/ask/stream`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...(await authHeader()) },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') throw error;
+    throw new ApiError('network', null, reason(error));
+  }
+  if (response.status === 404) return askAssistant(body, signal); // an older server
+  if (!response.ok) {
+    throw new ApiError(`http ${response.status}`, response.status, '', response.headers.get('X-Conversation-Id'));
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return askAssistant(body, signal);
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buffer += decoder.decode(value, { stream: true });
+    let end = buffer.indexOf('\n\n');
+    while (end >= 0) {
+      const event = readEvent(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+      end = buffer.indexOf('\n\n');
+      if (!event) continue;
+      if (event.name === 'step') onStep(String((event.data as { label?: unknown }).label ?? ''));
+      if (event.name === 'answer') return event.data as AssistantAnswer;
+      if (event.name === 'error') {
+        const failure = event.data as { status?: number; conversation_id?: string };
+        throw new ApiError(`http ${failure.status ?? 500}`, failure.status ?? 500, '', failure.conversation_id ?? null);
+      }
+    }
+    if (done) throw new ApiError('network', null, 'the answer stream ended early');
+  }
+}
+
+/** One server-sent event: `event:` and `data:` lines; lines starting with ':' only keep it alive. */
+function readEvent(block: string): { name: string; data: unknown } | null {
+  let name = 'message';
+  const data: string[] = [];
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event:')) name = line.slice(6).trim();
+    else if (line.startsWith('data:')) data.push(line.slice(5).trim());
+  }
+  if (!data.length) return null;
+  try {
+    return { name, data: JSON.parse(data.join('\n')) };
+  } catch {
+    return null;
+  }
 }
 
 export function transcribeAudio(uri: string): Promise<{ text: string }> {

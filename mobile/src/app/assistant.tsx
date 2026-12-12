@@ -30,7 +30,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
   ApiError,
-  askAssistant,
+  askAssistantStream,
   friendlyError,
   scanImage,
   type AssistantAnswer,
@@ -51,7 +51,8 @@ import { plainAnswer } from '@/lib/answer-text';
 type Turn =
   | { id: string; role: 'user'; text: string; sent?: string; photo?: string }
   | { id: string; role: 'assistant'; answer: AssistantAnswer; savedAt?: string }
-  | { id: string; role: 'pending' }
+  // `step`: what the server is doing now ("reading the leaflets"), shown while it works
+  | { id: string; role: 'pending'; step?: string }
   // `retry`: the question to send again ("try again"); a saved one replaces its failed copy
   | { id: string; role: 'error'; text: string; retry?: string };
 
@@ -152,21 +153,25 @@ function AssistantScreen() {
             ? [{ role: 'assistant', text: t.answer.answer }]
             : [],
       )
-      .slice(-6);
+      .slice(-4); // the server reads the last 4 turns (assistant speed plan D11)
     setText('');
     setSpokenDraft(false);
     Keyboard.dismiss(); // the answer is what matters now, not the keyboard
     setTurns((all) => [...all, { id: nextId(), role: 'user', text: shown ?? q, sent: q, photo: photoUri }, { id: pendingId, role: 'pending' }]);
     try {
-      const answer = await askAssistant({
-        question: q,
-        level,
-        register_number: params.register ?? null,
-        spoken,
-        history,
-        conversation_id: conversationId,
-        use_history: !!(useMine && account && params.register),
-      });
+      const answer = await askAssistantStream(
+        {
+          question: q,
+          level,
+          register_number: params.register ?? null,
+          spoken,
+          history,
+          conversation_id: conversationId,
+          use_history: !!(useMine && account && params.register),
+        },
+        (step) =>
+          setTurns((all) => all.map((t) => (t.id === pendingId && t.role === 'pending' ? { ...t, step } : t))),
+      );
       setTurns((all) => all.map((t) => (t.id === pendingId ? { id: pendingId, role: 'assistant', answer } : t)));
       if (answer.conversation_id) {
         setConversationId(answer.conversation_id);
@@ -378,6 +383,11 @@ function AssistantScreen() {
               return (
                 <Row key={turn.id} gap={8} style={[styles.pending, { backgroundColor: c.sf }]}>
                   <ActivityIndicator size="small" color={c.ink2} accessibilityLabel="جارٍ تجهيز الإجابة" />
+                  {turn.step ? (
+                    <T size={13} color={c.ink2}>
+                      {turn.step}
+                    </T>
+                  ) : null}
                 </Row>
               );
             if (turn.role === 'error')
