@@ -5,11 +5,11 @@ The agent framework (LangGraph) lives only in `infrastructure`. Tools read other
 `DrugFacts`, which the composition root implements over their published contracts.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from pharmavique.assistant.domain.answers import Citation, Level
+from pharmavique.assistant.domain.answers import Answer, Citation, Level
 from pharmavique.assistant.domain.conversation import Turn
 
 
@@ -141,6 +141,21 @@ class DrugFacts(Protocol):
         ...
 
 
+class AnswerCache(Protocol):
+    """Finished answers to repeated questions (assistant speed plan D12), shared by every API
+    instance. The key never holds a user id; the cache forgets everything when the data changes."""
+
+    async def fetch(
+        self,
+        key: Sequence[str],
+        compute: Callable[[], Awaitable[Answer]],
+        keep: Callable[[Answer], bool],
+    ) -> tuple[Answer, bool]:
+        """The cached answer for `key`, else `compute()`'s, stored only when `keep` says so; and
+        whether it came from the cache. A cache that fails computes the answer."""
+        ...
+
+
 class QueryTranslator(Protocol):
     """Turns a document search written in Arabic into short English medical search words (the
     documents are English, RAG 5). None when it cannot; never anything but search words."""
@@ -189,6 +204,7 @@ class AssistantEvent:
     # (tool, milliseconds, records) per call, and the document chunk ids returned (RAG 8)
     tool_ms: tuple[tuple[str, int, int], ...] = ()
     chunks: tuple[str, ...] = ()
+    cached: bool = False  # served from the answer cache (speed plan D12)
 
 
 class AssistantObserver(Protocol):

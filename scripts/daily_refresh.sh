@@ -272,6 +272,8 @@ if has_step lists; then
           step knowledge-ocr 0,8 sfda-list-ocr --list-run-id "$into" --lists "$kcsv"
           step knowledge-build 0 knowledge-build --run-id "$into" --lists "$kcsv" --additive
           step knowledge-embed 0 knowledge-embed
+          # cached assistant answers may cite the passages that just changed (speed plan D12)
+          step cache-invalidate-knowledge 0,4 cache-invalidate
         fi
       fi
     else

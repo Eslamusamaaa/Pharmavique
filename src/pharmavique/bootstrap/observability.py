@@ -106,6 +106,7 @@ class LoggingAssistantObserver:
             # returned (opaque hashes, never text: RAG 8)
             "tool_ms": [list(call) for call in event.tool_ms],
             "chunks": list(event.chunks),
+            "cached": event.cached,
         }
         self._log.info(json.dumps(payload, ensure_ascii=False))
         m = self._metrics
@@ -121,6 +122,8 @@ class LoggingAssistantObserver:
         m.observe("assistant_latency_seconds", event.latency_ms / 1000)
         for tool, milliseconds, _ in event.tool_ms:
             m.observe("assistant_tool_seconds", milliseconds / 1000, {"tool": tool})
+        if event.cached:
+            m.inc("assistant_cached_answers_total")
 
 
 class LoggingRetrievalObserver:

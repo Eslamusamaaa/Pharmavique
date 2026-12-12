@@ -32,6 +32,7 @@ from dataclasses import replace
 from pharmavique.assistant.application.ports import (
     AgentRun,
     AgentRunner,
+    AnswerCache,
     AnswerTrace,
     AnswerTracer,
     AssistantBusy,
@@ -83,6 +84,7 @@ from pharmavique.assistant.domain.triage import (
     classify,
     finish,
 )
+from pharmavique.shared_kernel.text import normalize_text
 
 MAX_QUESTION = 1000
 # Citation kinds whose text the model paraphrases freely (pages and documents, not registry rows).
@@ -144,6 +146,21 @@ def _tell(progress: Progress | None, step: Step) -> None:
         progress(step)
 
 
+def answer_key(
+    question: str, level: Level, register_number: str | None, spoken: bool
+) -> tuple[str, ...]:
+    """What a cached answer is found by (speed plan D12): the question as normalized for
+    matching (case, Arabic letter forms, digits, spaces), the level, the product and whether it
+    is read aloud. Never who asked."""
+    return (
+        "answer-v1",
+        " ".join(normalize_text(question).split()),
+        level.value,
+        register_number or "",
+        "spoken" if spoken else "written",
+    )
+
+
 class AskAssistant:
     def __init__(
         self,
@@ -155,12 +172,16 @@ class AskAssistant:
         checker: ClaimChecker | None = None,
         tracer: AnswerTracer | None = None,
         budget: float | None = None,
+        cache: AnswerCache | None = None,
     ) -> None:
         """`triage`: the PHARMAVIQUE_FEATURE_TRIAGE switch (ADR-024). `checker`: compares an
         answer built on free text with what the tools returned (none: no such check). `tracer`:
         receives the trace of every answer (the evaluation only; production passes none).
         `budget`: seconds for one whole answer, every model call and the claim check included;
-        past it the answer is a busy answer (assistant speed plan D18)."""
+        past it the answer is a busy answer (assistant speed plan D18). `cache`: finished answers
+        to repeated questions (D12), only for a question with no earlier turns and nothing
+        personal."""
+        self._cache = cache
         self._budget = budget
         self._runner = runner
         self._tracer = tracer
@@ -178,15 +199,42 @@ class AskAssistant:
         spoken: bool = False,
         history: Sequence[Turn] = (),
         progress: Progress | None = None,
+        personal: bool = False,
     ) -> Answer:
         """`spoken`: the answer will be read aloud, so it is written in Saudi dialect.
         `history`: the earlier turns of this conversation, as the app kept them. `progress`: told
         each step while the answer is made (the app shows them, speed plan D9); the answer itself
-        is only returned after every check."""
+        is only returned after every check. `personal`: the request carries something about the
+        person (their saved medicines), so its answer is never cached."""
         question = question.strip()
         if not question or len(question) > MAX_QUESTION:
             raise ValueError(f"a question must be 1 to {MAX_QUESTION} characters")
-        return await self._ask(question, level, register_number, spoken, history, progress)
+        if self._cache is None or history or personal:
+            return await self._ask(question, level, register_number, spoken, history, progress)
+        started = time.perf_counter()
+        complete: dict[str, bool] = {}
+
+        async def compute() -> Answer:
+            answer, every_check_ran = await self._ask_and_say(
+                question, level, register_number, spoken, history, progress
+            )
+            complete["ok"] = every_check_ran
+            return answer
+
+        def keep(answer: Answer) -> bool:
+            # only a whole answer: none that a check could not vet, no refusal, no urgent reply
+            return (
+                complete.get("ok", False)
+                and answer.outcome in ANSWERED
+                and not answer.refused
+                and not answer.urgent
+            )
+
+        key = answer_key(question, level, register_number, spoken)
+        answer, cached = await self._cache.fetch(key, compute, keep)
+        if cached:
+            self._record_cached(answer, level, spoken, started, len(question))
+        return answer
 
     async def _ask(
         self,
@@ -498,6 +546,28 @@ class AskAssistant:
             return await self._detector.is_injection(question)
         except Exception:
             return False
+
+    def _record_cached(
+        self, answer: Answer, level: Level, spoken: bool, started: float, question_chars: int
+    ) -> None:
+        if self._observer is None:
+            return
+        self._observer.record(
+            AssistantEvent(
+                outcome=answer.outcome,
+                level=level.value,
+                spoken=spoken,
+                tool_calls=(),
+                tool_errors=0,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                model=None,
+                input_tokens=0,
+                output_tokens=0,
+                citations=len(answer.citations),
+                question_chars=question_chars,
+                cached=True,
+            )
+        )
 
     def _record(
         self,

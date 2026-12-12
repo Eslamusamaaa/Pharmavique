@@ -44,6 +44,9 @@ class Settings(BaseSettings):
 
     # Shared read cache (needs PHARMAVIQUE_REDIS_URL). Entries also expire on their own.
     cache_ttl_seconds: int = 600
+    # Finished assistant answers to repeated questions (speed plan D12): also cleared by every
+    # data refresh. 0 turns the answer cache off.
+    answer_cache_seconds: int = 21600
     # Database connections per API process; with many instances put PgBouncer in front.
     db_pool_size: int = 10
     db_max_overflow: int = 20

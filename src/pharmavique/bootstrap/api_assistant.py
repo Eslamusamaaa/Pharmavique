@@ -210,6 +210,8 @@ class _Answering:
                 spoken=body.spoken,
                 history=turns,
                 progress=progress,
+                # my medicines are compared on the server: such an answer is never cached (D12)
+                personal=body.use_history,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

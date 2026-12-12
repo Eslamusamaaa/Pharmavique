@@ -17,6 +17,7 @@ from pharmavique.assistant.application.ask import AskAssistant
 from pharmavique.assistant.application.ports import (
     AgentRun,
     AgentRunner,
+    AnswerCache,
     AnswerTracer,
     AssistantObserver,
     Progress,
@@ -544,8 +545,10 @@ def build_assistant(
     observer: AssistantObserver | None = None,
     tracer: AnswerTracer | None = None,
     metrics: Metrics | None = None,
+    answer_cache: AnswerCache | None = None,
 ) -> AskAssistant | None:
-    """`tracer`: the evaluation's (ADR-027); the API passes none."""
+    """`tracer`: the evaluation's (ADR-027); the API passes none. `answer_cache`: the API's,
+    over the shared store (speed plan D12); none elsewhere (the evaluation must ask the model)."""
     if not has_chat_model(settings):
         return None
     facts = build_drug_facts(
@@ -591,6 +594,7 @@ def build_assistant(
         checker=_LazyClaimChecker(settings) if features.claim_check else None,
         tracer=tracer,
         budget=answer_budget(settings),
+        cache=answer_cache,
     )
 
 

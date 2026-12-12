@@ -19,6 +19,7 @@ from pharmavique.analytics.infrastructure.postgres import PostgresAnalyticsStore
 from pharmavique.analytics.infrastructure.refresh_files import FileRefreshHistory
 from pharmavique.assistant.application.ask import AskAssistant
 from pharmavique.assistant.application.history import ConversationService, TitleWriter
+from pharmavique.assistant.infrastructure.answer_cache import ReadCacheAnswers
 from pharmavique.assistant.infrastructure.postgres_history import PostgresConversationStore
 from pharmavique.bootstrap import (
     api_assistant,
@@ -60,7 +61,7 @@ from pharmavique.bootstrap.label_sections import KnowledgeLabelSections
 from pharmavique.bootstrap.monitoring import init_monitoring
 from pharmavique.bootstrap.rate_limit import RateLimitMiddleware
 from pharmavique.bootstrap.security_headers import SecurityHeadersMiddleware
-from pharmavique.bootstrap.settings import check_signing_secret, get_settings
+from pharmavique.bootstrap.settings import Settings, check_signing_secret, get_settings
 from pharmavique.bootstrap.sources_status import SourceStatusReader, SqlAlchemySourceStatusReader
 from pharmavique.bootstrap.web_app import mount_web_app
 from pharmavique.catalog.application.queries import ReadProductCardsHandler
@@ -133,6 +134,24 @@ def use_shared_store(app: FastAPI, store: KeyValueStore, cache_ttl_seconds: int)
     app.state.audio_cache = SharedAudioStore(store)
 
 
+def answer_cache(app: FastAPI, settings: Settings) -> ReadCacheAnswers | None:
+    """Finished answers to repeated questions, over the shared store (speed plan D12): none
+    without a store (one instance's memory would serve stale answers after a refresh)."""
+    store: KeyValueStore | None = app.state.kv
+    if store is None or settings.answer_cache_seconds <= 0:
+        return None
+    metrics: observability.Metrics = app.state.metrics
+    return ReadCacheAnswers(
+        ReadCache(
+            store,
+            ttl_seconds=settings.answer_cache_seconds,
+            observer=lambda namespace, result: metrics.inc(
+                "pharmavique_cache_total", {"namespace": namespace, "result": result}
+            ),
+        )
+    )
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = None
@@ -182,6 +201,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 equivalence=app.state.equivalence,
                 observer=observability.LoggingAssistantObserver(app.state.metrics),
                 metrics=app.state.metrics,
+                answer_cache=answer_cache(app, settings),
             )
             app.state.scanner = build_scanner(settings, search=app.state.search, catalog=catalog)
             app.state.smart_search = build_smart_search(
