@@ -71,6 +71,7 @@ class CitationOut(BaseModel):
     published: str | None
     trust_grade: TrustGrade
     trust_label_ar: str
+    fetched_at: str | None = None  # a document: when its text was read from the source (RAG 18)
 
 
 class AnswerOut(BaseModel):
@@ -375,6 +376,7 @@ def answer_out(answer: Answer) -> AnswerOut:
                 published=c.published,
                 trust_grade=grade_of_citation(c.kind, c.source_id, c.url),
                 trust_label_ar=GRADE_LABEL_AR[grade_of_citation(c.kind, c.source_id, c.url)],
+                fetched_at=c.fetched_at,
             )
             for n, c in numbered
         ],

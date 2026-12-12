@@ -42,5 +42,7 @@ async def test_the_strength_and_form_words_are_left_out_of_the_name_looked_up() 
             "text": "AZILECT (rasagiline tablets) is indicated for Parkinson's disease.",
             "source_ref": "https://dailymed.nlm.nih.gov/x",
             "published": None,
+            "trust": "official",
+            "fetched_at": None,
         }
     ]

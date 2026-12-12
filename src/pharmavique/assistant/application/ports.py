@@ -108,10 +108,16 @@ class DrugFacts(Protocol):
     async def same_ingredient(self, register_number: str, limit: int) -> list[dict[str, Any]]: ...
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+        self,
+        query: str,
+        register_numbers: Sequence[str],
+        limit: int,
+        question: str = "",
+        source: str = "",
     ) -> list[dict[str, Any]]:
         """Passages for `query` (English search words: the documents are English) and for
-        `question`, the user's own words in any language."""
+        `question`, the user's own words in any language. `source`: "sfda" (SFDA's lists only),
+        "us_labels" (US labels only) or "" (all). Each record carries `trust` and `fetched_at`."""
         ...
 
     async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
@@ -133,6 +139,13 @@ class DrugFacts(Protocol):
         """Recorded interactions and duplicated ingredients among these products, each with its
         source, then one `coverage` record naming the ingredients the source cannot judge."""
         ...
+
+
+class QueryTranslator(Protocol):
+    """Turns a document search written in Arabic into short English medical search words (the
+    documents are English, RAG 5). None when it cannot; never anything but search words."""
+
+    async def english(self, text: str) -> str | None: ...
 
 
 class WebSearch(Protocol):

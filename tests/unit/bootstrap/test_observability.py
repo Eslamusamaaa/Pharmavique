@@ -9,7 +9,11 @@ import pytest
 
 from pharmavique.assistant.application.ports import AssistantEvent
 from pharmavique.bootstrap.api import create_app
-from pharmavique.bootstrap.observability import LoggingAssistantObserver, Metrics
+from pharmavique.bootstrap.observability import (
+    LoggingAssistantObserver,
+    LoggingRetrievalObserver,
+    Metrics,
+)
 
 
 def event(**overrides: object) -> AssistantEvent:
@@ -76,6 +80,20 @@ def test_each_tool_time_and_the_returned_chunk_ids_are_logged_never_text(
     assert record["tool_ms"] == [["search_documents", 420, 4]]
     assert record["chunks"] == ["a1b2", "c3d4"]
     assert 'assistant_tool_seconds_count{tool="search_documents"} 1' in metrics.render()
+
+
+def test_a_failed_retrieval_stage_is_logged_and_counted(caplog: pytest.LogCaptureFixture) -> None:
+    metrics = Metrics()
+
+    with caplog.at_level(logging.WARNING, logger="pharmavique.retrieval"):
+        LoggingRetrievalObserver(metrics).stage_failed("rerank", "TimeoutError")
+
+    assert json.loads(caplog.records[-1].getMessage()) == {
+        "event": "retrieval_stage_failed",
+        "stage": "rerank",
+        "error": "TimeoutError",
+    }
+    assert 'retrieval_stage_failed_total{stage="rerank"} 1' in metrics.render()
 
 
 async def test_metrics_endpoint_and_request_ids() -> None:

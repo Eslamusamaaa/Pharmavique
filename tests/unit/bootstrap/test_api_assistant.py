@@ -67,6 +67,7 @@ async def test_an_answer_comes_with_its_citations_and_level() -> None:
             "published": None,
             "trust_grade": "official_sa",
             "trust_label_ar": "رسمي سعودي",
+            "fetched_at": None,
         }
     ]
     assert body["grounded"] is True

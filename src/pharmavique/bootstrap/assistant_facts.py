@@ -24,6 +24,7 @@ from pharmavique.interactions.contracts.queries import (
     ProductIngredients,
 )
 from pharmavique.knowledge.application.retrieve import RetrievePassages
+from pharmavique.knowledge.domain.sources import SOURCES
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import core_name
@@ -162,6 +163,7 @@ class ContractDrugFacts:
         self._details = details
         self._equivalence = equivalence
         self._passages = passages
+        self._retriever: Any = None  # the LangChain retriever, built on the first search
         self._market = market
         self._interactions = interactions
         self._contraindications = contraindication_checks
@@ -285,22 +287,31 @@ class ContractDrugFacts:
         return rows
 
     async def documents(
-        self, query: str, register_numbers: Sequence[str], limit: int, question: str = ""
+        self,
+        query: str,
+        register_numbers: Sequence[str],
+        limit: int,
+        question: str = "",
+        source: str = "",
     ) -> list[dict[str, Any]]:
-        passages = await self._passages.search(query, register_numbers, limit, question=question)
-        return [
-            {
-                "chunk_id": p.chunk_id,
-                "list": p.list_name,
-                "title": p.title,
-                "text": p.text,
-                "source_ref": p.source_ref,
-                "published": p.published,
-                "register_numbers": list(p.register_numbers),
-                "read_by_ocr": p.ocr,
-            }
-            for p in passages
-        ]
+        """Through the LangChain retriever over the hybrid search (speed plan D7). `source`:
+        "sfda", "us_labels" or "" for every list."""
+        if source and source not in SOURCES:
+            raise ValueError(f"source must be one of {sorted(SOURCES)}, or empty for all")
+        if self._retriever is None:
+            # imported here: the API must start without the model libraries (cold starts)
+            from pharmavique.knowledge.infrastructure.langchain_retriever import PassageRetriever
+
+            self._retriever = PassageRetriever(passages=self._passages)
+        from pharmavique.knowledge.infrastructure.langchain_retriever import document_record
+
+        retriever = self._retriever.with_options(
+            question=question,
+            register_numbers=register_numbers,
+            lists=SOURCES.get(source, ()),
+            limit=limit,
+        )
+        return [document_record(found) for found in await retriever.ainvoke(query)]
 
     async def documents_naming(self, name: str, limit: int) -> list[dict[str, Any]]:
         passages = await self._passages.named(core_name(name), limit)
@@ -312,6 +323,8 @@ class ContractDrugFacts:
                 "text": p.text,
                 "source_ref": p.source_ref,
                 "published": p.published,
+                "trust": p.trust,
+                "fetched_at": p.fetched_at,
             }
             for p in passages
         ]

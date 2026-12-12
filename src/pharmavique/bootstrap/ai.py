@@ -30,6 +30,7 @@ from pharmavique.assistant.infrastructure.web_search import TavilyWebSearch
 from pharmavique.bootstrap.assistant_facts import ContractDrugFacts
 from pharmavique.bootstrap.features import get_features
 from pharmavique.bootstrap.label_sections import KnowledgeLabelSections
+from pharmavique.bootstrap.observability import LoggingRetrievalObserver, Metrics
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.bootstrap.settings import Settings
 from pharmavique.bootstrap.smart_search import CatalogProductFacts, HealthSiteLookup
@@ -47,6 +48,7 @@ from pharmavique.knowledge.infrastructure.cloudflare_reranker import CloudflareR
 from pharmavique.knowledge.infrastructure.openai_embedder import (
     FallbackEmbedder,
     OpenAICompatibleEmbedder,
+    RememberingEmbedder,
 )
 from pharmavique.knowledge.infrastructure.postgres import (
     PostgresLabelSections,
@@ -284,6 +286,24 @@ class _LazyTitleWriter:
         return result
 
 
+class _LazyQueryTranslator:
+    """Implements `QueryTranslator` on the small model (D17), built on first use (RAG 5)."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._inner: Any | None = None
+
+    async def english(self, text: str) -> str | None:
+        if self._inner is None:
+            from pharmavique.assistant.infrastructure.query_translator import (
+                ModelQueryTranslator,
+            )
+
+            self._inner = ModelQueryTranslator(build_chat_model(self._settings, profile="small"))
+        result: str | None = await self._inner.english(text)
+        return result
+
+
 class _LazyClaimChecker:
     """Implements `ClaimChecker`: the chat model is built (and LangChain imported) on first use."""
 
@@ -478,13 +498,17 @@ def build_drug_facts(
     search: ProductSearch,
     catalog: ReadProductCardsHandler,
     equivalence: EquivalenceQueries,
+    metrics: Metrics | None = None,
 ) -> ContractDrugFacts:
     """What the assistant's tools read: registry, documents, interactions, contraindications and
-    the SFDA shortage lists (also used by the structured-data evaluation, ADR-027)."""
+    the SFDA shortage lists (also used by the structured-data evaluation, ADR-027). `metrics`:
+    where a failed retrieval stage is counted (the API's)."""
+    embedder = build_embedder(settings)
     passages = RetrievePassages(
         PostgresPassageSearch(session_factory),
-        build_embedder(settings),
-        build_reranker(settings),
+        RememberingEmbedder(embedder) if embedder is not None else None,
+        build_reranker(settings) if settings.rerank else None,
+        LoggingRetrievalObserver(metrics),
     )
     return ContractDrugFacts(
         search,
@@ -519,12 +543,18 @@ def build_assistant(
     equivalence: EquivalenceQueries,
     observer: AssistantObserver | None = None,
     tracer: AnswerTracer | None = None,
+    metrics: Metrics | None = None,
 ) -> AskAssistant | None:
     """`tracer`: the evaluation's (ADR-027); the API passes none."""
     if not has_chat_model(settings):
         return None
     facts = build_drug_facts(
-        settings, session_factory, search=search, catalog=catalog, equivalence=equivalence
+        settings,
+        session_factory,
+        search=search,
+        catalog=catalog,
+        equivalence=equivalence,
+        metrics=metrics,
     )
     detector = None
     if settings.groq_api_key is not None and settings.prompt_guard_model:
@@ -544,7 +574,13 @@ def build_assistant(
         from pharmavique.assistant.infrastructure.sfda_site import SfdaSiteSearch
 
         site: SfdaSiteLookup | None = SfdaSiteSearch() if settings.sfda_site_check else None
-        return LangGraphAgentRunner(build_chat_model(settings), facts, web=web, site=site)
+        return LangGraphAgentRunner(
+            build_chat_model(settings),
+            facts,
+            web=web,
+            site=site,
+            translator=_LazyQueryTranslator(settings),
+        )
 
     features = get_features()
     return AskAssistant(

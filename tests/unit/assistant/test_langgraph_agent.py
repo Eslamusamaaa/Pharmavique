@@ -639,7 +639,7 @@ async def test_each_tool_call_keeps_the_arguments_the_model_passed() -> None:
     run = await LangGraphAgentRunner(model, FakeFacts()).run("سؤال", Level.PATIENT, None)
 
     assert [json.loads(c.arguments) for c in run.tool_calls] == [
-        {"query": "liver warning", "register_number": "1-1"},
+        {"query": "liver warning", "register_number": "1-1", "source": ""},
         {"register_number": "no-such"},
     ]
 

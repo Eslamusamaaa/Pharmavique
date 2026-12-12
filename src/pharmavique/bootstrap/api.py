@@ -181,6 +181,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 catalog=catalog,
                 equivalence=app.state.equivalence,
                 observer=observability.LoggingAssistantObserver(app.state.metrics),
+                metrics=app.state.metrics,
             )
             app.state.scanner = build_scanner(settings, search=app.state.search, catalog=catalog)
             app.state.smart_search = build_smart_search(

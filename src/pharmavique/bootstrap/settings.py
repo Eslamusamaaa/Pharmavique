@@ -129,6 +129,9 @@ class Settings(BaseSettings):
     # backup model and others. Both values are needed; without them nothing changes.
     cloudflare_api_token: SecretStr | None = None
     cloudflare_account_id: str | None = None
+    # PHARMAVIQUE_RERANK: the document search's reranker (on Cloudflare). Off only during an
+    # incident: it lifts the right passage into what the assistant reads from 89% to 95% (RAG 6).
+    rerank: bool = True
     # The assistant's language model (needs tool calling).
     llm_provider: Literal["groq", "openrouter"] = "groq"
     llm_model: str = "openai/gpt-oss-120b"

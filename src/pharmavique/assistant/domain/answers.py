@@ -69,6 +69,10 @@ class Citation:
     # live from sfda.gov.sa) or "web" (unverified)
     kind: str
     published: str | None
+    # for a document: "official" (SFDA) or "unofficial_unverified" (a US label), and when its
+    # text was read (RAG 10, 18)
+    trust: str | None = None
+    fetched_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

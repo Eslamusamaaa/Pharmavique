@@ -123,6 +123,24 @@ class LoggingAssistantObserver:
             m.observe("assistant_tool_seconds", milliseconds / 1000, {"tool": tool})
 
 
+class LoggingRetrievalObserver:
+    """Implements the knowledge `RetrievalObserver`: a search that lost its reranker or its search
+    by meaning is logged and counted, so a weaker search is never silent (RAG 6, 7)."""
+
+    def __init__(
+        self, metrics: Metrics | None = None, logger: logging.Logger | None = None
+    ) -> None:
+        self._metrics = metrics
+        self._log = logger or logging.getLogger("pharmavique.retrieval")
+
+    def stage_failed(self, stage: str, error: str) -> None:
+        self._log.warning(
+            json.dumps({"event": "retrieval_stage_failed", "stage": stage, "error": error})
+        )
+        if self._metrics is not None:
+            self._metrics.inc("retrieval_stage_failed_total", {"stage": stage})
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Gives every request an id (kept from X-Request-ID when safe) and records HTTP metrics."""
 
