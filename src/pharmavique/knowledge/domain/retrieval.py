@@ -27,6 +27,20 @@ class Passage:
     position: int = 0  # its order in that section
 
 
+def distinct(passages: Sequence[Passage]) -> list[Passage]:
+    """`passages` with a text met before (case and spaces ignored) kept once, at its first place:
+    one letter linked from several rows, or repeated boilerplate, takes one place (RAG 4)."""
+    seen: set[str] = set()
+    kept: list[Passage] = []
+    for passage in passages:
+        key = " ".join(passage.text.casefold().split())
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(passage)
+    return kept
+
+
 def fuse(*rankings: Sequence[Passage], limit: int, weights: Sequence[float] = ()) -> list[Passage]:
     """Order passages by the sum of weight / (k + rank) over the rankings they appear in; every
     ranking weighs 1 unless `weights` says otherwise."""
@@ -122,8 +136,19 @@ def excerpt(text: str, query: str, size: int) -> str:
     return _window(text, best, size)
 
 
+# A window cut short ends at its last sentence end when that keeps at least this share of it, so
+# the model is not given half a sentence (RAG 12).
+_KEEP_TO_SENTENCE = 0.6
+_SENTENCE_END = re.compile(r"[.!?؟](?=\s)|\n")
+
+
 def _window(text: str, start: int, size: int) -> str:
     window = text[start : start + size]
-    if start + size < len(text) and " " in window:
+    if start + size >= len(text):
+        return window
+    ends = [m.end() for m in _SENTENCE_END.finditer(window + " ")]
+    if ends and ends[-1] >= size * _KEEP_TO_SENTENCE:
+        return window[: ends[-1]].rstrip()
+    if " " in window:
         window = window.rsplit(" ", 1)[0]
     return window

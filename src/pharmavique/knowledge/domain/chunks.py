@@ -138,6 +138,14 @@ def chunk_document(
     text = tidy(document.text)
     if not text:
         return ()
+    # A piece identical to an earlier one of the same document (a repeated footer) would get the
+    # same id and overwrite it in the store: it is kept once, at its first place (RAG 19).
+    seen: set[str] = set()
+    pieces: list[tuple[int, str]] = []
+    for position, piece in enumerate(_pieces(text, size, overlap)):
+        if piece not in seen:
+            seen.add(piece)
+            pieces.append((position, piece))
     return tuple(
         Chunk(
             chunk_id=_chunk_id(document, piece),
@@ -154,5 +162,5 @@ def chunk_document(
             published=document.published,
             register_numbers=document.register_numbers,
         )
-        for position, piece in enumerate(_pieces(text, size, overlap))
+        for position, piece in pieces
     )

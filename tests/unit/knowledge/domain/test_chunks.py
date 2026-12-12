@@ -80,3 +80,14 @@ def test_ocr_text_is_marked_on_every_chunk() -> None:
     chunks = chunk_document(doc(text, ocr=True), size=400, overlap=50)
     assert chunks
     assert all(c.ocr for c in chunks)
+
+
+def test_a_piece_repeated_in_one_document_is_kept_once_and_ids_stay_unique() -> None:
+    footer = paragraph("footer", 150)  # longer than half a chunk: it becomes a piece of its own
+    text = f"{paragraph('alpha', 150)}\n\n{footer}\n\n{paragraph('beta', 150)}\n\n{footer}"
+
+    chunks = chunk_document(doc(text), size=1200, overlap=0)
+
+    ids = [chunk.chunk_id for chunk in chunks]
+    assert len(ids) == len(set(ids))
+    assert sum(1 for chunk in chunks if chunk.text == footer) <= 1

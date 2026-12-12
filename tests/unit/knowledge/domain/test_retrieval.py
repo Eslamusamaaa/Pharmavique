@@ -5,7 +5,7 @@ free model plan), but the passages are 1,200 characters and were cut from the st
 answers were never shown to it; and the 4 places often went to neighbouring pieces of one section.
 """
 
-from pharmavique.knowledge.domain.retrieval import Passage, excerpt, gather
+from pharmavique.knowledge.domain.retrieval import Passage, distinct, excerpt, gather
 
 
 def piece(chunk_id: str, row_key: str, position: int, text: str) -> Passage:
@@ -67,4 +67,19 @@ def test_the_excerpt_is_the_part_holding_most_of_the_query_words() -> None:
 def test_without_any_query_word_in_it_the_excerpt_is_the_start() -> None:
     text = "First sentence here. " * 60
 
-    assert excerpt(text, "unrelated words", 100) == text[:100].rsplit(" ", 1)[0]
+    # it ends at the last sentence end in the window, not in the middle of a sentence (RAG 12)
+    assert excerpt(text, "unrelated words", 100) == ("First sentence here. " * 4).strip()
+
+
+def test_a_window_without_a_late_sentence_end_ends_at_a_whole_word() -> None:
+    text = "Short. " + "word " * 100
+
+    assert excerpt(text, "unrelated", 60) == text[:60].rsplit(" ", 1)[0]
+
+
+def test_passages_with_the_same_text_take_one_place() -> None:
+    first = Passage("a", "dhpc", "T", "Same  text.", "u", None, (), False)
+    copy = Passage("b", "rmm", "T", "same text.", "u", None, (), False)
+    other = Passage("c", "dhpc", "T", "Other.", "u", None, (), False)
+
+    assert distinct([first, copy, other]) == [first, other]
