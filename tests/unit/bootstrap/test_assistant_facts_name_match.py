@@ -1,7 +1,9 @@
 """The assistant's search facts: a typed strength matches the registered strength, and a longer
 name of the same brand (PLUS, AMLO) is never taken for the product asked about."""
 
+import asyncio
 import dataclasses
+import time
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -110,3 +112,23 @@ async def test_an_arabic_article_or_preposition_before_the_name_still_matches_it
         matches = {r["register_number"]: r["name_match"] for r in rows}
         assert matches["five"] == "exact", typed
         assert matches["plus"] == "longer_name", typed
+
+
+class SlowDetails(Details):
+    async def get_details(self, market: Market, register_number: str) -> ProductDetails:
+        await asyncio.sleep(0.2)
+        return await super().get_details(market, register_number)
+
+
+async def test_the_strengths_of_the_found_products_are_read_together() -> None:
+    # assistant speed plan D18: three products read one after another took three round trips
+    nothing = cast(Any, None)
+    facts = ContractDrugFacts(
+        Search(), cast(Any, Catalog()), cast(Any, SlowDetails()), nothing, nothing
+    )
+
+    started = time.perf_counter()
+    rows = await facts.search_drugs("كونكور 5", 8)
+
+    assert time.perf_counter() - started < 0.5  # one round, not three (0.6 s)
+    assert [r["register_number"] for r in rows] == ["plus", "five", "ten"]

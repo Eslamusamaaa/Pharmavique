@@ -4,6 +4,7 @@ Lives in the composition root because it reads four contexts at once (search, ca
 substitution, knowledge). Values are plain JSON-ready dicts; every record keeps its source.
 """
 
+import asyncio
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -172,17 +173,22 @@ class ContractDrugFacts:
             self._market, [m.register_number for m in result.matches]
         )
         by_number = {c.register_number: c for c in cards}
-        rows = []
-        for m in result.matches:
-            c = by_number.get(m.register_number)
-            if c is None:
-                continue
-            # The registered strengths: the name often has none ("CONCOR" is 5 mg)
-            details = (
-                await self._details.get_details(self._market, c.register_number)
-                if self._details is not None
-                else None
+        found = [
+            (m, by_number[m.register_number])
+            for m in result.matches
+            if m.register_number in by_number
+        ]
+        # The registered strengths: the name often has none ("CONCOR" is 5 mg). Read together,
+        # one round trip instead of one per product (assistant speed plan D18).
+        all_details = (
+            await asyncio.gather(
+                *(self._details.get_details(self._market, c.register_number) for _, c in found)
             )
+            if self._details is not None
+            else [None] * len(found)
+        )
+        rows = []
+        for (m, c), details in zip(found, all_details, strict=True):
             lines = details.ingredients if details else ()
             strengths = frozenset(
                 n for line in lines if line.strength and (n := _number(line.strength))

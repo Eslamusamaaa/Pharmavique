@@ -1,5 +1,7 @@
 """Embedding stored chunks and retrieving cited passages (hybrid: vectors + text), with fakes."""
 
+import asyncio
+import time
 from collections.abc import Sequence
 
 from pharmavique.knowledge.application.embed_chunks import EmbedChunks
@@ -245,3 +247,29 @@ async def test_without_the_reranker_the_passages_keep_the_search_order() -> None
     found = await RetrievePassages(search, FakeEmbedder(), FakeReranker()).search("q", limit=2)
 
     assert [p.chunk_id for p in found] == ["near", "answer"]
+
+
+class SlowSearch(FakeSearch):
+    async def by_vector(
+        self, model: str, vector: list[float], register_numbers: Sequence[str], limit: int
+    ) -> list[Passage]:
+        await asyncio.sleep(0.2)
+        return await super().by_vector(model, vector, register_numbers, limit)
+
+    async def by_text(
+        self, query: str, register_numbers: Sequence[str], limit: int
+    ) -> list[Passage]:
+        await asyncio.sleep(0.2)
+        return await super().by_text(query, register_numbers, limit)
+
+
+async def test_the_three_searches_run_together() -> None:
+    # assistant speed plan D18: the query's and the question's searches by meaning and the word
+    # search were one after another (three round trips)
+    search = SlowSearch([], [])
+    retrieve = RetrievePassages(search, FakeEmbedder())
+
+    started = time.perf_counter()
+    await retrieve.search("warfarin bleeding", question="هل الوارفارين يسبب نزيف؟")
+
+    assert time.perf_counter() - started < 0.45  # one round (0.2 s), not three (0.6 s)

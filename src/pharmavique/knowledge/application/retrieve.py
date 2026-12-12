@@ -11,6 +11,7 @@ failing). Nothing is generated here; passages are returned as they are stored, e
 official source.
 """
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import replace
 
@@ -77,23 +78,35 @@ class RetrievePassages:
         texts = [query]
         if question.strip() and question.strip() != query.strip():
             texts.append(question.strip())
-        rankings: list[list[Passage]] = []
-        if self._embedder is not None:
-            try:
-                vectors = await self._embedder.embed(texts)
-                for vector in vectors:
-                    rankings.append(
-                        await self._search.by_vector(
-                            self._embedder.model, vector, register_numbers, CANDIDATES
-                        )
-                    )
-            except Exception:
-                rankings = []
+        # The word search and the searches by meaning run together (assistant speed plan D18).
+        words, rankings = await asyncio.gather(
+            self._search.by_text(query, register_numbers, CANDIDATES),
+            self._by_meaning(texts, register_numbers),
+        )
         weights = [1.0] * len(rankings) + [TEXT_WEIGHT]
-        rankings.append(await self._search.by_text(query, register_numbers, CANDIDATES))
+        rankings.append(words)
         candidates = fuse(*rankings, limit=CANDIDATES, weights=weights)
         ranked = await rerank(self._reranker, query, candidates)
         return assemble(ranked, " ".join(texts), limit)
+
+    async def _by_meaning(
+        self, texts: list[str], register_numbers: Sequence[str]
+    ) -> list[list[Passage]]:
+        """One ranking per text, searched together; none when embedding or a search fails."""
+        embedder = self._embedder
+        if embedder is None:
+            return []
+        try:
+            vectors = await embedder.embed(texts)
+            found = await asyncio.gather(
+                *(
+                    self._search.by_vector(embedder.model, vector, register_numbers, CANDIDATES)
+                    for vector in vectors
+                )
+            )
+        except Exception:
+            return []
+        return list(found)
 
     async def named(self, name: str, limit: int = 6) -> list[Passage]:
         """Passages that name `name` as written: a brand not registered here is named in the
