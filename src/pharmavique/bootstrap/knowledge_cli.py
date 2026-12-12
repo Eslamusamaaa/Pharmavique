@@ -19,18 +19,20 @@ from pharmavique.catalog.contracts.queries import CatalogListRowProducts
 from pharmavique.catalog.infrastructure.persistence.list_items import SqlAlchemyListItemReader
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
-from pharmavique.knowledge.application.build_chunks import BuildChunks
+from pharmavique.knowledge.application.build_chunks import BuildChunks, ChunkReport, ShrinkRefused
 from pharmavique.knowledge.application.embed_chunks import EmbedChunks
 from pharmavique.knowledge.application.new_rows import new_rows
+from pharmavique.knowledge.domain.sources import SFDA_LISTS
 from pharmavique.knowledge.infrastructure.list_documents import StoredListDocuments
 from pharmavique.knowledge.infrastructure.postgres import PostgresChunkStore, PostgresChunkVectors
 from pharmavique.shared_kernel.market import Market
 
 EXIT_OK = 0
 EXIT_NO_DATABASE = 4
+EXIT_SHRINK_REFUSED = 5  # a full rebuild would remove most of a list (RAG 15)
 
 # Lists whose text the assistant may quote (owner's phase 2 scope, 2026-11-18).
-KNOWLEDGE_LISTS = ("dhpc", "safety-alert", "drugs-circulars", "rmm", "safety-labeling")
+KNOWLEDGE_LISTS = SFDA_LISTS
 
 
 def add_arguments(commands: Any) -> None:
@@ -45,6 +47,16 @@ def add_arguments(commands: Any) -> None:
         "--additive",
         action="store_true",
         help="add the run's chunks and keep every other chunk (the run holds only new rows)",
+    )
+    build.add_argument(
+        "--force",
+        action="store_true",
+        help="a full rebuild that keeps less than 60%% of a list's chunks (refused without it)",
+    )
+    build.add_argument(
+        "--empty-report",
+        default="data/refresh/knowledge-empty-rows.md",
+        help="where the rows whose document gave no text are listed",
     )
 
     rows = commands.add_parser(
@@ -92,15 +104,46 @@ async def build(args: argparse.Namespace) -> int:
             PostgresChunkStore(factory),
             CatalogRowProducts(SqlAlchemyListItemReader(factory)),
         )
+        reports: list[ChunkReport] = []
         for name in names:
-            report = await (use_case.run_additive(name) if args.additive else use_case.run(name))
+            try:
+                report = await (
+                    use_case.run_additive(name)
+                    if args.additive
+                    else use_case.run(name, force=args.force)
+                )
+            except ShrinkRefused as error:
+                print(f"refused: {error}; check --run-id, or pass --force", file=sys.stderr)
+                return EXIT_SHRINK_REFUSED
+            reports.append(report)
             print(
                 f"{name}: {report.documents} documents, {report.chunks} chunks "
                 f"({report.ocr_chunks} from OCR), {report.empty} without text"
             )
+        write_empty_report(Path(args.empty_report), args.run_id, reports)
     finally:
         await engine.dispose()
     return EXIT_OK
+
+
+def write_empty_report(path: Path, run_id: str, reports: Sequence[ChunkReport]) -> None:
+    """The rows whose document gave no text: `knowledge-new-rows` never offers them again, so
+    they are listed where the refresh summary is read (RAG 14)."""
+    rows = [(r.list_name, key, title) for r in reports for key, title in r.empty_rows]
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f"# Rows without text in knowledge run {run_id}",
+        "",
+        "Their document gave no text (download, extraction or OCR failed), so the assistant",
+        "cannot cite them, and they are not offered again. Fix by hand and rebuild that list.",
+        "",
+        "| list | row key | title |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {name} | {key} | {title.replace('|', '/')} |" for name, key, title in rows]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 async def embed(args: argparse.Namespace) -> int:

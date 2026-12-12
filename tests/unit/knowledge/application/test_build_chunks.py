@@ -2,7 +2,9 @@
 
 from collections.abc import Sequence
 
-from pharmavique.knowledge.application.build_chunks import BuildChunks, ChunkReport
+import pytest
+
+from pharmavique.knowledge.application.build_chunks import BuildChunks, ChunkReport, ShrinkRefused
 from pharmavique.knowledge.domain.chunks import Chunk, SourceDocument
 
 
@@ -41,6 +43,9 @@ class Store:
 
     async def row_keys(self, list_name: str) -> set[str]:
         return {c.row_key for c in self.saved.get(list_name, []) + self.added.get(list_name, [])}
+
+    async def count(self, list_name: str) -> int:
+        return len(self.saved.get(list_name, [])) + len(self.added.get(list_name, []))
 
 
 async def test_every_document_of_a_list_becomes_chunks_in_the_store() -> None:
@@ -135,3 +140,23 @@ async def test_numbers_a_document_already_carries_are_kept() -> None:
     await BuildChunks(Source([labelled]), store, RowProducts({"a#1": ("1111",)})).run("dhpc")
 
     assert store.saved["dhpc"][0].register_numbers == ("1111", "3333")
+
+
+async def test_a_rebuild_that_would_empty_a_list_is_refused_unless_forced() -> None:
+    store = Store()
+    await BuildChunks(Source([doc(f"r#{i}", f"Letter {i}.") for i in range(10)]), store).run("dhpc")
+
+    with pytest.raises(ShrinkRefused):
+        await BuildChunks(Source([]), store).run("dhpc")  # a wrong run id reads nothing
+    assert len(store.saved["dhpc"]) == 10
+
+    await BuildChunks(Source([]), store).run("dhpc", force=True)
+    assert store.saved["dhpc"] == []
+
+
+async def test_rows_whose_document_gave_no_text_are_listed() -> None:
+    report = await BuildChunks(Source([doc("a#1", "Letter."), doc("b#2", "  ")]), Store()).run(
+        "dhpc"
+    )
+
+    assert report.empty_rows == (("b#2", "title b#2"),)

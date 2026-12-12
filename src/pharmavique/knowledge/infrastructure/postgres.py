@@ -56,6 +56,14 @@ class PostgresChunkStore:
             await self._upsert(session, [c for c in chunks if c.list_name == list_name])
             await session.execute(_REFRESH_WORDS)
 
+    async def count(self, list_name: str) -> int:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                text("SELECT count(*) FROM knowledge.chunk WHERE list_name = :list_name"),
+                {"list_name": list_name},
+            )
+            return int(result.scalar_one())
+
     async def row_keys(self, list_name: str) -> set[str]:
         async with self._session_factory() as session:
             result = await session.execute(

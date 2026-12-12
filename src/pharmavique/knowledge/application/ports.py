@@ -27,6 +27,10 @@ class ChunkStore(Protocol):
         """The row keys of `list_name` that have at least one stored chunk."""
         ...
 
+    async def count(self, list_name: str) -> int:
+        """How many chunks of `list_name` are stored."""
+        ...
+
 
 class RowProducts(Protocol):
     """The products each row of an official list concerns (from the catalog, through its
