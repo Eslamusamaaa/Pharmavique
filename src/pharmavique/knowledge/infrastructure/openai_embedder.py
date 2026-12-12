@@ -4,11 +4,14 @@ Base URL, model, key and dimensions come from settings. The key is sent only to 
 never logged. Vectors of the wrong size are refused, because the column holds one size only.
 """
 
+import hashlib
+from collections import OrderedDict
 from collections.abc import Sequence
 
 import httpx
 
 from pharmavique.foundation.http.client import async_client
+from pharmavique.knowledge.application.ports import Embedder
 
 
 class EmbeddingError(RuntimeError):
@@ -100,3 +103,39 @@ class FallbackEmbedder:
             except Exception:  # noqa: S112 - any failure of this provider: the next one is asked
                 continue
         return await self._embedders[-1].embed(texts)
+
+
+class RememberingEmbedder:
+    """Implements `Embedder` for searches: keeps the vectors of the last `size` texts in this
+    process, so a repeated question or a retried search does not ask the provider again (RAG 3).
+    Keyed by the model and a hash of the text; the text itself is not kept. Not for the chunk
+    embedding job, whose texts never repeat."""
+
+    def __init__(self, inner: Embedder, size: int = 256) -> None:
+        self._inner = inner
+        self._size = size
+        self._vectors: OrderedDict[str, list[float]] = OrderedDict()
+
+    @property
+    def model(self) -> str:
+        return self._inner.model
+
+    def _key(self, text: str) -> str:
+        return hashlib.sha256(f"{self._inner.model}\x1f{text}".encode()).hexdigest()
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        keys = [self._key(text) for text in texts]
+        missing = [
+            (key, text) for key, text in zip(keys, texts, strict=True) if key not in self._vectors
+        ]
+        if missing:
+            fresh = await self._inner.embed([text for _, text in missing])
+            for (key, _), vector in zip(missing, fresh, strict=True):
+                self._vectors[key] = vector
+        found = []
+        for key in keys:
+            self._vectors.move_to_end(key)
+            found.append(self._vectors[key])
+        while len(self._vectors) > self._size:
+            self._vectors.popitem(last=False)
+        return found
