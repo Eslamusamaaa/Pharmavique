@@ -53,6 +53,18 @@ NUDGE = (
 _CITED = re.compile(r"[\[【](\d+)(?:†[^\]】]*)?[\]】]")
 
 
+def _cited_evidence(
+    returned: list[tuple[str, list[dict[str, Any]]]], renumber: dict[int, int]
+) -> tuple[str, ...]:
+    """Each tool result cut down to the records the answer cites, renumbered as it reads."""
+    kept: list[str] = []
+    for note, records in returned:
+        cited = [{**r, "cite": renumber[r["cite"]]} for r in records if r.get("cite") in renumber]
+        if cited:
+            kept.append(_compact({"note": note, "records": cited}))
+    return tuple(kept)
+
+
 class _Citations:
     """Numbers each retrieved record once, in the order the tools returned them."""
 
@@ -212,6 +224,7 @@ class ToolBox:
         self.used: list[str] = []
         self.calls: list[ToolCall] = []
         self.evidence: list[str] = []
+        self.returned: list[tuple[str, list[dict[str, Any]]]] = []  # (note, records)
 
     def _cite(self, records: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
         makers = {
@@ -245,6 +258,7 @@ class ToolBox:
         self.calls.append(ToolCall(name, True, _ms(started), len(records), arguments=passed))
         output = _compact({"note": note, "records": records})
         self.evidence.append(output)
+        self.returned.append((note, records))
         return output
 
     def tools(self) -> list[BaseTool]:
@@ -600,11 +614,13 @@ class LangGraphAgentRunner:
             text,
         )
         chosen = tuple(citations.items[old - 1] for old in cited)
+        cited_evidence = _cited_evidence(box.returned, renumber)
         return AgentRun(
             text,
             chosen,
             tuple(dict.fromkeys(box.used)),
             evidence=tuple(box.evidence),
+            cited_evidence=cited_evidence,
             tool_calls=tuple(box.calls),
             model=getattr(self._model, "model_name", None),
             input_tokens=inputs,

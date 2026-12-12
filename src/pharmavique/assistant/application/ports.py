@@ -34,6 +34,9 @@ class AgentRun:
     citations: tuple[Citation, ...]  # the records the answer cites
     tools_used: tuple[str, ...]
     evidence: tuple[str, ...] = ()  # everything the tools returned in this run, as text
+    # only the records the answer cites, numbered as the answer reads; the claim check reads these
+    # (assistant speed plan D5), or all the evidence when the answer cites nothing
+    cited_evidence: tuple[str, ...] = ()
     tool_calls: tuple[ToolCall, ...] = ()
     model: str | None = None
     input_tokens: int = 0

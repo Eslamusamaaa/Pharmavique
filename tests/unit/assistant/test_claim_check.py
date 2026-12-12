@@ -254,3 +254,35 @@ def test_a_clause_flagged_with_the_comma_before_it_is_cut_and_the_rest_stays() -
     assert kept is not None
     assert "الاسم العلمي لدواء Spikevax XBB هو أندوسوميران (Andusomeran) [1]." in kept
     assert "كوفيد" not in kept
+
+
+class CitedRunner(Runner):
+    def __init__(self, cited: tuple[str, ...]) -> None:
+        self._run = AgentRun(
+            SUPPORTED,
+            (DOC,),
+            ("search_documents",),
+            evidence=("eye drops lower pressure", "eight other registry rows"),
+            cited_evidence=cited,
+        )
+
+
+async def test_the_claim_check_reads_only_the_sources_the_answer_cites() -> None:
+    # assistant speed plan D5: smaller and faster than every record the tools returned
+    checker = Checker([])
+    assistant = AskAssistant(
+        CitedRunner(("eye drops lower pressure",)), checker=checker, triage=False
+    )
+
+    await assistant.ask("q", Level.PATIENT, None)
+
+    assert checker.calls == [(SUPPORTED, ("eye drops lower pressure",))]
+
+
+async def test_without_cited_sources_the_claim_check_reads_everything() -> None:
+    checker = Checker([])
+    assistant = AskAssistant(CitedRunner(()), checker=checker, triage=False)
+
+    await assistant.ask("q", Level.PATIENT, None)
+
+    assert checker.calls[0][1] == ("eye drops lower pressure", "eight other registry rows")
