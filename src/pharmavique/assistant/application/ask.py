@@ -22,6 +22,7 @@
 Each question is recorded for observability, without its text.
 """
 
+import asyncio
 import time
 from collections.abc import Sequence
 from dataclasses import replace
@@ -31,6 +32,7 @@ from pharmavique.assistant.application.ports import (
     AgentRunner,
     AnswerTrace,
     AnswerTracer,
+    AssistantBusy,
     AssistantEvent,
     AssistantObserver,
     ClaimChecker,
@@ -128,10 +130,16 @@ def _has_free_text(run: AgentRun) -> bool:
     return any(citation.kind in FREE_TEXT for citation in run.citations)
 
 
+# The claim check is only started with at least this long left of the answer's budget: one check
+# on a small model measured 3 to 8 s (2026-12-06); a check that cannot run keeps the answer.
+MIN_CHECK_SECONDS = 8.0
+
+
 class _Steps:
     """What happened to one answer after the model, for an `AnswerTracer`."""
 
-    def __init__(self) -> None:
+    def __init__(self, deadline: float | None = None) -> None:
+        self.deadline = deadline  # `time.monotonic()` by which the answer must be done
         self.runs: list[AgentRun] = []
         self.removals: list[Removal] = []
         self.skipped: list[str] = []
@@ -145,6 +153,9 @@ class _Steps:
     def trace(self) -> AnswerTrace:
         return AnswerTrace(tuple(self.runs), tuple(self.removals), tuple(self.skipped))
 
+    def remaining(self) -> float | None:
+        return None if self.deadline is None else self.deadline - time.monotonic()
+
 
 class AskAssistant:
     def __init__(
@@ -156,10 +167,14 @@ class AskAssistant:
         triage: bool = True,
         checker: ClaimChecker | None = None,
         tracer: AnswerTracer | None = None,
+        budget: float | None = None,
     ) -> None:
         """`triage`: the PHARMAVIQUE_FEATURE_TRIAGE switch (ADR-024). `checker`: compares an
         answer built on free text with what the tools returned (none: no such check). `tracer`:
-        receives the trace of every answer (the evaluation only; production passes none)."""
+        receives the trace of every answer (the evaluation only; production passes none).
+        `budget`: seconds for one whole answer, every model call and the claim check included;
+        past it the answer is a busy answer (assistant speed plan D18)."""
+        self._budget = budget
         self._runner = runner
         self._tracer = tracer
         self._checker = checker
@@ -184,7 +199,7 @@ class AskAssistant:
         started = time.perf_counter()
         run = AgentRun("", (), ())
         missing: list[str] = []
-        steps = _Steps()
+        steps = _Steps(None if self._budget is None else time.monotonic() + self._budget)
         try:
             turns = prepare_history(history)
             triage = (
@@ -192,9 +207,13 @@ class AskAssistant:
                 if self._triage
                 else None
             )
-            answer, run, missing = await self._answer(
-                question, level, register_number, spoken, turns, triage, steps
-            )
+            try:
+                async with asyncio.timeout(self._budget):
+                    answer, run, missing = await self._answer(
+                        question, level, register_number, spoken, turns, triage, steps
+                    )
+            except TimeoutError as error:
+                raise AssistantBusy("the answer took too long") from error
             if triage is not None and answer.outcome in ANSWERED:
                 answer = replace(answer, text=finish(triage, answer.text))
         except Exception:
@@ -404,7 +423,7 @@ class AskAssistant:
             # what a medicine is for, how it works, whether it suits someone or what it interacts
             # with is not in a registry row: from the registry alone, such a sentence is memory
             # and goes
-            checked = await self._supported_only(text, run.evidence, steps)
+            checked = await self._supported_only(text, run.cited_evidence or run.evidence, steps)
             steps.changed("claim_check", text, checked)
             if checked is None:
                 return (
@@ -457,8 +476,13 @@ class AskAssistant:
         cannot run keeps the answer: the other guardrails still apply."""
         if self._checker is None or not evidence:
             return text
+        left = steps.remaining()
+        if left is not None and left < MIN_CHECK_SECONDS:
+            steps.skipped.append("claim_check")
+            return text
         try:
-            flagged = await self._checker.unsupported(text, evidence)
+            async with asyncio.timeout(None if left is None else left - 1.0):
+                flagged = await self._checker.unsupported(text, evidence)
         except Exception:
             steps.skipped.append("claim_check")
             return text

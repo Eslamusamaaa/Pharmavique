@@ -502,6 +502,12 @@ def build_drug_facts(
     )
 
 
+def answer_budget(settings: Settings) -> float:
+    """Seconds for one whole answer: 10 s below the background job's limit, so a job is never
+    stopped while its answer is still allowed to run (assistant speed plan D18)."""
+    return float(settings.job_timeout_seconds - 10)
+
+
 def build_assistant(
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
@@ -546,6 +552,7 @@ def build_assistant(
         triage=features.triage,
         checker=_LazyClaimChecker(settings) if features.claim_check else None,
         tracer=tracer,
+        budget=answer_budget(settings),
     )
 
 
