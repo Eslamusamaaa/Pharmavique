@@ -88,7 +88,7 @@ class LlmMedicineIdentifier:
         self, text: str, kind: ScanKind, search: CandidateFinder
     ) -> list[IdentifiedMedicine]:
         # imported here: the API must start without the model libraries (cold starts)
-        from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+        from langchain_core.messages import HumanMessage, SystemMessage
         from langchain_core.tools import tool
 
         @tool
@@ -109,22 +109,16 @@ class LlmMedicineIdentifier:
                 ]
             return json.dumps(answer, ensure_ascii=False)
 
-        model = self._model.bind_tools([search_registry])
-        messages: list[Any] = [
-            SystemMessage(_PROMPT.format(what=_WHAT[kind])),
-            HumanMessage(f"TEXT READ FROM THE PHOTO:\n{text}"),
-        ]
-        for _ in range(MAX_ROUNDS):
-            reply = await model.ainvoke(messages)
-            messages.append(reply)
-            calls = getattr(reply, "tool_calls", None) or []
-            if not calls:
-                content = reply.content if isinstance(reply.content, str) else ""
-                return parse_medicines(content)
-            for call in calls:
-                output = await search_registry.ainvoke(call["args"])
-                messages.append(ToolMessage(str(output), tool_call_id=call["id"]))
-        messages.append(HumanMessage("Answer now with the JSON only."))
-        # without tools: a model still searching could otherwise call one more instead of answering
-        final = await self._model.ainvoke(messages)
-        return parse_medicines(final.content if isinstance(final.content, str) else "")
+        # the shared tool loop (assistant speed plan D1): same rounds and last word as before
+        from pharmavique.foundation.agent_loop import final_text, run_tool_loop
+
+        messages = await run_tool_loop(
+            self._model,
+            [search_registry],
+            [HumanMessage(f"TEXT READ FROM THE PHOTO:\n{text}")],
+            prompt=(SystemMessage(_PROMPT.format(what=_WHAT[kind])),),
+            max_rounds=MAX_ROUNDS,
+            last_word="Answer now with the JSON only.",
+            recursion_limit=4 * MAX_ROUNDS + 4,
+        )
+        return parse_medicines(final_text(messages))

@@ -99,7 +99,7 @@ class LlmProductResolver:
 
     async def _run(self, query: str, tools: SmartTools) -> Resolution:
         # imported here: the API must start without the model libraries (cold starts)
-        from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+        from langchain_core.messages import HumanMessage, SystemMessage
         from langchain_core.tools import tool
 
         @tool
@@ -144,27 +144,16 @@ class LlmProductResolver:
                 ensure_ascii=False,
             )
 
-        available = {t.name: t for t in (search_names, products_with_ingredient, web_lookup)}
-        model = self._model.bind_tools(list(available.values()))
-        messages: list[Any] = [
-            SystemMessage(_PROMPT),
-            HumanMessage(f"TYPED IN THE SEARCH BOX:\n{query}"),
-        ]
-        for _ in range(MAX_ROUNDS):
-            reply = await model.ainvoke(messages)
-            messages.append(reply)
-            calls = getattr(reply, "tool_calls", None) or []
-            if not calls:
-                return parse_resolution(reply.content if isinstance(reply.content, str) else "")
-            for call in calls:
-                chosen = available.get(call["name"])
-                output = (
-                    await chosen.ainvoke(call["args"])
-                    if chosen is not None
-                    else f"unknown tool {call['name']}"
-                )
-                messages.append(ToolMessage(str(output), tool_call_id=call["id"]))
-        messages.append(HumanMessage("Answer now with the JSON only."))
-        # without tools: a model still searching could otherwise call one more instead of answering
-        final = await self._model.ainvoke(messages)
-        return parse_resolution(final.content if isinstance(final.content, str) else "")
+        # the shared tool loop (assistant speed plan D1): same rounds and last word as before
+        from pharmavique.foundation.agent_loop import final_text, run_tool_loop
+
+        messages = await run_tool_loop(
+            self._model,
+            [search_names, products_with_ingredient, web_lookup],
+            [HumanMessage(f"TYPED IN THE SEARCH BOX:\n{query}")],
+            prompt=(SystemMessage(_PROMPT),),
+            max_rounds=MAX_ROUNDS,
+            last_word="Answer now with the JSON only.",
+            recursion_limit=4 * MAX_ROUNDS + 4,
+        )
+        return parse_resolution(final_text(messages))
