@@ -2,14 +2,17 @@
 
 `replace` makes a list's chunks exactly the given ones in one transaction. A chunk whose id (a hash
 of its list, row and text) is unchanged keeps its vector, so a rebuild never forces a re-embed of
-text that did not change.
+text that did not change. The word-frequency view is refreshed after the write, concurrently, so a
+document search running at the same time is never blocked by it (RAG 16).
 """
 
+import logging
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.knowledge.domain.chunks import Chunk
@@ -37,6 +40,9 @@ def _when(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
+_log = logging.getLogger(__name__)
+
+
 class PostgresChunkStore:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -48,13 +54,13 @@ class PostgresChunkStore:
                 _DELETE_GONE,
                 {"list_name": list_name, "ids": [chunk.chunk_id for chunk in chunks]},
             )
-            await session.execute(_REFRESH_WORDS)
+        await self._refresh_words()
 
     async def add(self, list_name: str, chunks: Sequence[Chunk]) -> None:
         """Upsert only: every other chunk of the list stays, and so does its vector."""
         async with self._session_factory() as session, session.begin():
             await self._upsert(session, [c for c in chunks if c.list_name == list_name])
-            await session.execute(_REFRESH_WORDS)
+        await self._refresh_words()
 
     async def count(self, list_name: str) -> int:
         async with self._session_factory() as session:
@@ -63,6 +69,19 @@ class PostgresChunkStore:
                 {"list_name": list_name},
             )
             return int(result.scalar_one())
+
+    async def _refresh_words(self) -> None:
+        """`CONCURRENTLY` cannot run in a transaction, and fails on a view never filled: then the
+        plain refresh, which blocks searches only for that one time."""
+        async with self._session_factory() as session:
+            connection = await session.connection(
+                execution_options={"isolation_level": "AUTOCOMMIT"}
+            )
+            try:
+                await connection.execute(_REFRESH_WORDS_CONCURRENTLY)
+            except DBAPIError:
+                _log.warning("word frequencies refreshed without CONCURRENTLY")
+                await connection.execute(_REFRESH_WORDS)
 
     async def row_keys(self, list_name: str) -> set[str]:
         async with self._session_factory() as session:
@@ -169,6 +188,9 @@ _BY_TEXT = text(
     """
 )
 _REFRESH_WORDS = text("REFRESH MATERIALIZED VIEW knowledge.word_frequency")
+_REFRESH_WORDS_CONCURRENTLY = text(
+    "REFRESH MATERIALIZED VIEW CONCURRENTLY knowledge.word_frequency"
+)
 
 # A name, not a question: its words together and in order, in English or Arabic.
 _BY_NAME = text(
