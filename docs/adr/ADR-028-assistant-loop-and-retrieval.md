@@ -30,3 +30,13 @@ brings it through `langsmith`.
 - LangGraph and LangChain stay dependencies, so the `orjson` exception lives until a fixed release
   (owner: extend by one month if none by 2026-12-25).
 - Every phase is gated by `facts-eval` and `rag-eval` against the 2026-12-07 runs.
+
+## Update 2026-12-12: built
+
+- The one loop is `foundation/agent_loop.py` (model, tools, review, a last answer without tools).
+  The assistant (`langgraph_agent.py`), the scan identifier and the smart-search resolver use it.
+- The review is `assistant/application/review.py`; `ask.py` runs the model once per question.
+- The retriever is `knowledge/infrastructure/langchain_retriever.py` (`PassageRetriever`) over
+  `RetrievePassages`; the import contracts are unchanged (only infrastructure imports LangChain).
+- Steps reach the app through `POST /v1/assistant/ask/stream` (server-sent events).
+- Not yet measured: `facts-eval` and `rag-eval` run once, after all phases (owner, 2026-12-12).

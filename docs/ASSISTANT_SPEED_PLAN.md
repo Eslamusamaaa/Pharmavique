@@ -1,8 +1,9 @@
 # Assistant speed plan
 
 Status: decided by the owner on 2026-12-12, after the review "where the latency comes from"
-(reviewed at commit `bc657b1`) and a question-by-question interview. Not started. Each phase waits
-for the owner's go-ahead (working agreement: plan, then approval, then code).
+(reviewed at commit `bc657b1`) and a question-by-question interview. Phase 1 done; phases 2, 3 and
+4 and the chosen RAG fixes built on 2026-12-12 (see the last section); their evaluation runs are
+still to be done, all at once, at the end (owner, 2026-12-12).
 
 Decision record: `docs/adr/ADR-028-assistant-loop-and-retrieval.md`.
 
@@ -99,3 +100,54 @@ The phase results go to the owner with each provider's current prices, read from
 - The Groq models in use accept a reasoning-effort setting and an output cap (to be confirmed, Q-46).
 - The app clients can read server-sent events (to be confirmed, Q-47).
 - The evaluation runs use the same free plans as on 2026-12-07, so results are comparable.
+
+## Phases 2 to 4 and the RAG fixes: how they are built (owner's go-ahead 2026-12-12)
+
+The owner stopped the phase 1 evaluation runs on 2026-12-12 and asked for phases 2, 3 and 4 and
+the RAG fixes now, with every evaluation run once at the end. From the RAG problem inventory
+(19 problems, reviewed at `3bac08f`) the owner chose the **safe and quick set**: no re-embedding,
+no new table.
+
+### Phase 2
+
+- `foundation/agent_loop.py`: one LangGraph tool loop (model, tools, review, an optional last
+  answer without tools). The assistant, the scan identifier and the smart-search resolver run on it.
+- The review step is the application's `answer_review` (`assistant/application/review.py`): an
+  empty answer, an answer with no lookup, a need or a medicine's use without a leaflet or a page,
+  and an answer that cites none of what it read each get one instruction on the same messages. It
+  replaces the three from-zero runs in `ask.py` and the runner's NUDGE and VERIFY turns.
+- Progress: the runner reports each tool step and `ask` reports "checking the answer"; the new
+  `POST /v1/assistant/ask/stream` sends them as server-sent events (`step`, then one `answer` or
+  `error`). `POST /v1/assistant/ask` is unchanged. Q-47: the app reads the stream with `fetch` and
+  a body reader; where the platform cannot, it falls back to the plain endpoint.
+- Earlier turns: 4 at 300 characters.
+
+### Phase 3 and the chosen RAG fixes
+
+| # | Fix |
+|---|---|
+| D7 | `knowledge/infrastructure/langchain_retriever.py`: a LangChain `BaseRetriever` over `RetrievePassages`; the document tool reads through it |
+| 3 | A small in-process memory of query vectors (model + text hash, 256 entries) |
+| 4 | Candidates with the same text (case and spaces ignored) kept once, before reranking |
+| 5 | A document query the model wrote in Arabic is turned into English search words by the small model first |
+| 6, 7 | `PHARMAVIQUE_RERANK` switch; a failed reranker or embedder is logged and counted (`retrieval_stage_failed_total`) |
+| 8 | The log line carries each tool's time and result count and the chunk ids the document tool returned (ids only, never text) |
+| 9 | Unit tests of the retrieval contract: limit, provenance, filters, a failing reranker or embedder |
+| 10 | `trust` reaches the tool output and the citation; the tool says an `unofficial_unverified` passage is a US label, not an SFDA statement |
+| 11 | `source` filter on the document tool: `sfda` (the five SFDA lists) or `us_labels` |
+| 12 | The passage the model reads ends at a sentence end when one is near |
+| 14 | `knowledge-build` lists the rows that gave no text in `data/refresh/knowledge-empty-rows.md` |
+| 15 | A full `knowledge-build` refuses to shrink a list below 60% of what is stored without `--force` |
+| 16 | The word-frequency view is refreshed `CONCURRENTLY`, after the write transaction |
+| 18 | `fetched_at` reaches the tool output and the citation |
+| 19 | A piece identical to an earlier piece of the same document is not stored twice |
+
+Left for later by the owner: 1, 2, 13, 17 (document versions and re-reading revised rows), the
+section-aware chunker, the nightly quality job in CI.
+
+### Phase 4
+
+`assistant/infrastructure/answer_cache.py` over the shared read cache (ADR-012), under D12: no
+earlier turns, no "compare with my medicines", key = normalized question + level + register number
++ spoken, never a user id; only answers whose every check ran; cleared by `cache-invalidate`, which
+the daily refresh already runs after a load, and by `knowledge-build`.
