@@ -706,3 +706,45 @@ async def test_a_name_the_registry_has_is_not_looked_up_in_the_documents() -> No
     await LangGraphAgentRunner(model, facts).run("وش هو أزيثرو؟", Level.PATIENT, None)
 
     assert facts.named == []
+
+
+async def test_the_records_the_answer_cites_are_kept_apart_for_the_claim_check() -> None:
+    # assistant speed plan D5: the claim check reads what the answer cites, not every record
+    model = ScriptedModel(
+        call("drug_details", {"register_number": "1-1"}, "a"),
+        call("search_documents", {"query": "warning", "register_number": "1-1"}, "b"),
+        AIMessage("There is a safety letter [2]."),
+    )
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run("any warning?", Level.PATIENT, "1-1")
+
+    assert run.text == "There is a safety letter [1]."
+    assert len(run.evidence) == 2
+    assert len(run.cited_evidence) == 1
+    cited = json.loads(run.cited_evidence[0])
+    assert [r["chunk_id"] for r in cited["records"]] == ["c9"]
+    assert cited["records"][0]["cite"] == 1  # numbered as the answer now reads
+    assert "note" in cited
+
+
+async def test_an_answer_citing_nothing_has_no_cited_evidence() -> None:
+    model = ScriptedModel(
+        call("drug_details", {"register_number": "1-1"}, "a"),
+        AIMessage("No citation here."),
+    )
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run("q", Level.PATIENT, "1-1")
+
+    assert run.cited_evidence == ()
+    assert len(run.evidence) == 1
+
+
+def test_the_system_prompt_says_each_rule_once() -> None:
+    # assistant speed plan D18: the prompt rides on every model call; it was 8,090 characters
+    from pharmavique.assistant.infrastructure.prompts import system_prompt
+
+    prompt = system_prompt(Level.PATIENT, None)
+
+    assert len(prompt) < 7_800
+    assert prompt.count("language of the question") == 1
+    assert prompt.count("stop or start a medicine because of it") == 0
