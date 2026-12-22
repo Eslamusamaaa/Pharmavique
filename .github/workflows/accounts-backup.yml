@@ -1,0 +1,52 @@
+# Every night, copy accounts, saved medicines and conversations to a database in a second Neon
+# account (scripts/accounts_backup.sh). They never go into an artifact: this repository is public.
+# Until the owner sets the secret PHARMAVIQUE_BACKUP_DATABASE_URL, a run only says it is missing.
+name: Accounts backup
+
+on:
+  schedule:
+    - cron: "43 23 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: accounts-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_URL: ${{ secrets.PHARMAVIQUE_BACKUP_DATABASE_URL }}
+    steps:
+      - name: Not set up yet
+        if: env.TARGET_URL == ''
+        run: |
+          echo "::warning::accounts are NOT backed up: set the secret PHARMAVIQUE_BACKUP_DATABASE_URL"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Copy people's data to the backup database
+        if: env.TARGET_URL != ''
+        env:
+          SOURCE_URL: ${{ secrets.NEON_DIRECT_URL }}
+        run: bash scripts/accounts_backup.sh
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: failure()
+
+      - name: Tell the owner
+        if: failure()
+        env:
+          WORKFLOW_NAME: Accounts backup
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PHARMAVIQUE_ALERT_EMAIL: ${{ secrets.PHARMAVIQUE_ALERT_EMAIL }}
+          PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
+          PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT }}
+          PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
+          PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
+        run: uv run --no-project python scripts/send_failure_alert.py
