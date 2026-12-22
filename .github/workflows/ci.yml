@@ -45,6 +45,78 @@ jobs:
       - name: Tests
         run: uv run pytest -m "not integration" --cov --cov-report=term-missing
 
+  # The same code against a real Postgres, Redis and mail server: SQL, row-level security and every
+  # migration up and down. A skipped test fails the job, so a service that did not start cannot hide.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # 100 tests, under a minute on a laptop
+    services:
+      db:
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env:
+          POSTGRES_USER: pharmavique
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: pharmavique
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=en_US.UTF-8
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U pharmavique" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["6379:6379"]
+      mailpit:
+        image: axllent/mailpit:v1.21.8
+        ports: ["1025:1025", "8025:8025"]
+    env:
+      PHARMAVIQUE_DATABASE_URL: postgresql+asyncpg://pharmavique:ci-only@127.0.0.1:5432/pharmavique
+      PHARMAVIQUE_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Install dependencies and Chromium
+        run: |
+          uv sync --frozen --all-extras
+          uv run playwright install --with-deps chromium
+
+      - name: Integration tests
+        run: |
+          uv run pytest -m integration tests/integration | tee integration.txt
+          if grep -Eq "[0-9]+ skipped" integration.txt; then
+            echo "::error::an integration test was skipped: a service it needs did not answer"
+            exit 1
+          fi
+
+  # The app: Vercel builds it on every deploy, so a type error or a broken export must fail here
+  # first.
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build the website
+        run: npm run build:web
+
+      - name: Known vulnerabilities (high and above)
+        run: npm audit --audit-level=high
+
   # Security gates (owner's decision, 2026-11-25): any finding stops the build. Fix it, or write the
   # exception down with its reason (`[tool.bandit]` in pyproject.toml, `.gitleaksignore`).
   security:
@@ -69,17 +141,21 @@ jobs:
       # which this step fails again until the exception is renewed or removed:
       #   orjson 3.13.0, PYSEC-2026-4403..4406 (published 2026-12-10): no fixed release exists yet.
       #   orjson is not ours: langsmith (tracing is off) and langgraph's checkpoint serializer (no
-      #   checkpointer is used) load it; user text does not pass through it. Ends 2026-12-25.
+      #   checkpointer is used) load it; user text does not pass through it. First ended 2026-12-25,
+      #   renewed for one month as the owner decided on 2026-12-12.
+      #   pillow 13.0.0, GHSA-rr9w-vmjp-9cg9 (published 2026-12-22): no fixed release exists yet. The
+      #   crash is in ImageMath's divide and modulo; nothing here uses ImageMath.
       - name: Known vulnerabilities in the locked dependencies (pip-audit)
         run: |
-          if [ "$(date -u +%Y%m%d)" -gt 20261225 ]; then
-            echo "::error::the orjson exception ended on 2026-12-25: update orjson or renew it in ci.yml and docs/OPEN_QUESTIONS.md"
+          if [ "$(date -u +%Y%m%d)" -gt 20270125 ]; then
+            echo "::error::the orjson and pillow exceptions ended on 2027-01-25: update them or renew in ci.yml and docs/OPEN_QUESTIONS.md"
             exit 1
           fi
           uv export --frozen --no-hashes --all-extras --no-emit-project -o requirements-audit.txt
           uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip \
             --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
-            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       # Flags `${{ }}` expressions pasted into shell lines (the db-check injection of 2026-12-11).
       # It does not prove an injection is gone; the dispatch test in the docs does.
