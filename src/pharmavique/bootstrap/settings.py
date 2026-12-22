@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["dev", "test", "prod"] = "dev"
-    log_level: str = "INFO"
+    # What the API and the crawl commands write to their logs: DEBUG, INFO, WARNING or ERROR.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # SecretStr keeps them out of repr and logs.
     database_url: SecretStr | None = None

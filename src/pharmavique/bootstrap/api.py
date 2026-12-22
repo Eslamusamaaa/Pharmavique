@@ -325,6 +325,7 @@ def create_app(
     if store is not None:
         use_shared_store(app, store, get_settings().cache_ttl_seconds)
     settings = get_settings()
+    observability.configure_logging(settings.log_level)
     check_signing_secret(settings)
     init_monitoring(settings)
     app.state.shelf_scan_enabled = (

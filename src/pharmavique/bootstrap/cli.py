@@ -299,7 +299,7 @@ def _write_latest(root: Path, run_id: str, finished_at: str) -> None:
 def _configure_logging(run_dir: Path) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
-        level=logging.INFO,
+        level=get_settings().log_level,
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[logging.StreamHandler(sys.stderr), logging.FileHandler(run_dir / "crawl.log")],
         force=True,

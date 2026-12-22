@@ -80,6 +80,18 @@ def _number(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else f"{value:.6g}"
 
 
+def configure_logging(level: str) -> None:
+    """Send this package's log lines to stderr at `level`. Without it Python drops everything under
+    WARNING, so the assistant's event lines were written nowhere. A server that has its own logging
+    set up keeps it."""
+    log = logging.getLogger("pharmavique")
+    log.setLevel(level)
+    if not log.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        log.addHandler(handler)
+
+
 class LoggingAssistantObserver:
     """Implements `AssistantObserver`: one JSON log line and metric updates per question."""
 

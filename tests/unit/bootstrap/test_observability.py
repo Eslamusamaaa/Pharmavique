@@ -13,6 +13,7 @@ from pharmavique.bootstrap.observability import (
     LoggingAssistantObserver,
     LoggingRetrievalObserver,
     Metrics,
+    configure_logging,
 )
 
 
@@ -108,3 +109,22 @@ async def test_metrics_endpoint_and_request_ids() -> None:
     assert len(fresh.headers["x-request-id"]) == 32
     assert metrics.status_code == 200
     assert 'http_requests_total{route="/health",status="200"} 2' in metrics.text
+
+
+def test_the_log_level_decides_whether_assistant_events_are_written(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # uvicorn sets up no logging for us: without this, the event lines went nowhere
+    package = logging.getLogger("pharmavique")
+    monkeypatch.setattr(package, "handlers", [])
+    monkeypatch.setattr(package, "level", logging.NOTSET)
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
+
+    configure_logging("INFO")
+    LoggingAssistantObserver(Metrics()).record(event())
+    assert "assistant_answer" in capsys.readouterr().err
+
+    configure_logging("WARNING")
+    LoggingAssistantObserver(Metrics()).record(event())
+    assert "assistant_answer" not in capsys.readouterr().err
+    assert len(package.handlers) == 1
