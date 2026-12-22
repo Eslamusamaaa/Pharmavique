@@ -432,3 +432,13 @@ def test_the_workflow_limits_the_refresh_and_leaves_time_to_report_a_stop() -> N
     assert step is not None
     assert int(step[1]) <= 240
     assert int(job[1]) >= int(step[1]) + 20
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "sfda-probe.yml", "weekly-refresh.yml"])
+def test_a_browser_download_that_hangs_is_stopped_and_tried_again(workflow: str) -> None:
+    # 2026-12-22: it hung for 14 minutes on GitHub until the whole job was cancelled
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    limited = "timeout --kill-after=30 300 uv run playwright install --with-deps chromium"
+
+    assert text.count("playwright install") == 2
+    assert f"{limited} ||\n            {limited}\n" in text

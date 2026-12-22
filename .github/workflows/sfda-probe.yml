@@ -32,7 +32,9 @@ jobs:
       - name: Install dependencies and Chromium
         run: |
           uv sync --frozen --extra scraper
-          uv run playwright install --with-deps chromium
+          # the download can hang (2026-12-22): five minutes, then once more
+          timeout --kill-after=30 300 uv run playwright install --with-deps chromium ||
+            timeout --kill-after=30 300 uv run playwright install --with-deps chromium
 
       - name: Read the first pages with our own crawler (4 minutes at most)
         run: |

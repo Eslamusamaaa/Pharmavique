@@ -100,7 +100,9 @@ jobs:
       - name: Install dependencies and Chromium
         run: |
           uv sync --frozen --extra scraper
-          uv run playwright install --with-deps chromium
+          # the download can hang (2026-12-22): five minutes, then once more
+          timeout --kill-after=30 300 uv run playwright install --with-deps chromium ||
+            timeout --kill-after=30 300 uv run playwright install --with-deps chromium
 
       # What the last runs read: this run compares with the latest complete one (a drug missing from
       # two complete runs in a row is withdrawn). An artifact and not the Actions cache: the cache
