@@ -16,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from pharmavique.catalog.domain.picture_page import page_names_another_product
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.mapping import map_records
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.stored_records import StoredRecords
@@ -26,6 +27,7 @@ from pharmavique.media.domain.placeholders import (
     placeholder_svg,
 )
 from pharmavique.media.domain.product import ProductRef
+from pharmavique.media.domain.same_medicine import Registered, Relation, brand_key, relation
 from pharmavique.shared_kernel.currency import Currency
 from pharmavique.shared_kernel.market import Market
 
@@ -220,14 +222,20 @@ _CHECK_RANK = {
     "unchecked": 2,
     "not_confirmed": 3,
     "strength_conflict": 4,
-    "wrong_product": 5,  # set by a person who looked at the picture: never chosen over another
+    "page_conflict": 5,
+    "same_brand": 6,
 }
+_WRONG_PRODUCT = "wrong_product"  # set by a person who looked at the picture: never used
+_CLOSE_RANK = _CHECK_RANK["strength_conflict"]  # from here on: another strength or variant
+_SURE = ("confirmed", "likely")  # good enough to stand for another registration
 _STATUS_RANK = {"confirmed": 0, "matched": 1, "needs_review": 2, "rejected": 3}
 
 
 def build_mapping(products: Path, media: Path) -> dict[str, int]:
     """One row per drug: its names, ingredients and the best picture found, with how it was
-    checked. Drugs with no picture are in the file too (`picture_check` is `no_picture`)."""
+    checked. In this order: its own picture, the one of another registration of the same product,
+    then a box of the brand in another strength (its own, or another registration's). Drugs with
+    no picture are in the file too (`picture_check` is `no_picture`)."""
     refs = [r for r in load_product_refs(products) if r.trade_name_en or r.trade_name_ar]
     forms = {row["register_number"]: row.get("dosage_form_en") for row in _jsonl(products)}
     placeholders = media / "placeholders"
@@ -242,10 +250,47 @@ def build_mapping(products: Path, media: Path) -> dict[str, int]:
     checks = {row["storage_key"]: row["verdict"] for row in _jsonl(media / "verification.jsonl")}
     by_drug: dict[str, list[dict[str, Any]]] = {}
     for image in _jsonl(media / "images.jsonl"):
-        by_drug.setdefault(image["register_number"], []).append(image)
+        # only a picture whose file is here can be served: a missing one is a broken image
+        if (media / "images" / image["storage_key"]).is_file():
+            by_drug.setdefault(image["register_number"], []).append(image)
+    registered = [Registered(ref, forms.get(ref.register_number)) for ref in refs]
+    brands: dict[object, list[Registered]] = {}
+    for item in registered:
+        if (key := brand_key(item)) is not None:
+            brands.setdefault(key, []).append(item)
 
-    def rank(image: dict[str, Any]) -> tuple[int, int, float]:
-        check = checks.get(image["storage_key"], "unchecked")
+    def check_for(ref: ProductRef, image: dict[str, Any]) -> str:
+        """The stored check of the box, and whether the page it came from is about this drug."""
+        check: str = checks.get(image["storage_key"], "unchecked")
+        if check in (_WRONG_PRODUCT, "strength_conflict"):
+            return check
+        amounts = [strength.split(" ")[0] for strength in ref.strengths]
+        names = (ref.trade_name_en, ref.trade_name_ar)
+        if page_names_another_product(image["page_url"], names, amounts):
+            return "page_conflict"
+        return check
+
+    def candidates(item: Registered) -> list[tuple[str, dict[str, Any]]]:
+        ref = item.ref
+        own = by_drug.get(ref.register_number, [])
+        found = [(check_for(ref, image), image) for image in own]
+        found = [(check, image) for check, image in found if check != _WRONG_PRODUCT]
+        if any(_CHECK_RANK[check] < _CLOSE_RANK for check, _ in found):
+            return found
+        for other in brands.get(brand_key(item), []):
+            if other.ref.register_number == ref.register_number:
+                continue
+            link = relation(item, other)
+            for image in by_drug.get(other.ref.register_number, []) if link else []:
+                sure = check_for(other.ref, image) in _SURE
+                if link is Relation.SAME and sure and check_for(ref, image) in _SURE:
+                    found.append((check_for(ref, image), image))
+                elif checks.get(image["storage_key"]) != _WRONG_PRODUCT:
+                    found.append(("same_brand", image))
+        return found
+
+    def rank(candidate: tuple[str, dict[str, Any]]) -> tuple[int, int, float]:
+        check, image = candidate
         return (_CHECK_RANK[check], _STATUS_RANK.get(image["status"], 9), -image["score"])
 
     summary = {
@@ -258,15 +303,9 @@ def build_mapping(products: Path, media: Path) -> dict[str, int]:
     }
     all_rows: list[dict[str, Any]] = []
     with (media / "mapping.jsonl").open("w", encoding="utf-8") as handle:
-        for ref in refs:
-            # only a picture whose file is here can be served: a missing one is a broken image
-            candidates = [
-                image
-                for image in by_drug.get(ref.register_number, [])
-                if (media / "images" / image["storage_key"]).is_file()
-            ]
-            best = min(candidates, key=rank) if candidates else None
-            check = "no_picture" if best is None else checks.get(best["storage_key"], "unchecked")
+        for item in registered:
+            ref = item.ref
+            check, best = min(candidates(item), key=rank, default=("no_picture", None))
             group = form_group(forms.get(ref.register_number))
             row = {
                 "market": ref.market.value,

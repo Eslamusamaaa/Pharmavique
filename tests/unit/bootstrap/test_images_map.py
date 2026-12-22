@@ -149,3 +149,81 @@ def test_the_mapping_is_also_written_as_a_csv_that_excel_opens_with_arabic_intac
     assert first["scientific_names"] == "PARACETAMOL"
     assert first["picture_kind"] == "real"
     assert next(r for r in rows if r["register_number"] == "3")["picture_kind"] == "generated"
+
+
+def product(number: str, name: str, strength: str, company: str = "SPIMACO") -> dict[str, object]:
+    return {"market": "SA", "register_number": number, "trade_name_en": name,
+            "trade_name_ar": None,
+            "ingredients": [{"name": "ATENOLOL", "strength": strength, "unit": "mg"}],
+            "dosage_form_en": "Tablet", "company": company}  # fmt: skip
+
+
+def map_of(
+    tmp_path: Path, products: list[dict[str, object]], pictures: list[tuple[str, str, str]]
+) -> dict[str, dict[str, object]]:
+    """Build the mapping from (register number, last part of the page address, verdict) rows."""
+    media = tmp_path / "media"
+    rows = [image_row(number, page) for number, page, _ in pictures]
+    for row in rows:
+        file = media / "images" / str(row["storage_key"])
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"\xff\xd8\xff")
+    (media / "images.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    write_checks(media, {f"products/SA/{n}/{page}.jpg": v for n, page, v in pictures})
+    (tmp_path / "p.jsonl").write_text("\n".join(json.dumps(p) for p in products), encoding="utf-8")
+
+    build_mapping(tmp_path / "p.jsonl", media)
+
+    lines = (media / "mapping.jsonl").read_text("utf-8").splitlines()
+    return {row["register_number"]: row for row in map(json.loads, lines)}
+
+
+def test_a_picture_whose_page_names_the_right_strength_wins(tmp_path: Path) -> None:
+    mapping = map_of(
+        tmp_path,
+        [product("1", "BETATEN 100MG", "100")],
+        [("1", "betaten-50-mg", "confirmed"), ("1", "betaten-100-mg", "not_confirmed")],
+    )
+
+    assert str(mapping["1"]["picture"]).endswith("betaten-100-mg.jpg")
+    assert mapping["1"]["picture_check"] == "not_confirmed"
+
+
+def test_a_drug_borrows_the_picture_of_its_other_registration(tmp_path: Path) -> None:
+    mapping = map_of(
+        tmp_path,
+        [product("1", "BETATEN 100MG", "100"), product("2", "Betaten", "100")],
+        [("1", "betaten-100-mg", "confirmed"), ("2", "betaten-50-mg", "confirmed")],
+    )
+
+    # its own picture is another strength, the other registration has the right box
+    assert mapping["2"]["picture"] == mapping["1"]["picture"]
+    assert mapping["2"]["picture_check"] == "confirmed"
+
+
+def test_the_box_of_another_strength_is_used_when_nothing_better_is_stored(tmp_path: Path) -> None:
+    mapping = map_of(
+        tmp_path,
+        [
+            product("1", "BETATEN 100MG", "100"),
+            product("2", "BETATEN 50MG", "50"),
+            product("3", "BETATEN 100MG", "100", company="Other"),
+        ],
+        [("1", "betaten-100-mg", "confirmed")],
+    )
+
+    assert mapping["2"]["picture"] == mapping["1"]["picture"]
+    assert mapping["2"]["picture_check"] == "same_brand"
+    assert mapping["3"]["picture_kind"] == "generated"
+
+
+def test_a_picture_of_another_product_is_never_used(tmp_path: Path) -> None:
+    # PROF had a pack of nappies, ROSA a perfume: worse than no picture
+    mapping = map_of(
+        tmp_path,
+        [product("1", "BETATEN 100MG", "100"), product("2", "Betaten", "100")],
+        [("1", "betaten-100-mg", "wrong_product")],
+    )
+
+    assert mapping["1"]["picture_kind"] == "generated"
+    assert mapping["2"]["picture_kind"] == "generated"
