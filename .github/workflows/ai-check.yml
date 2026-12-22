@@ -1,0 +1,47 @@
+# Once a week, ask every AI model the app may use one small question. Free models are removed or
+# renamed without notice, and a dead backup is noticed only on the day the model before it fails.
+# Fails (and emails the owner) when a model is dead; a busy one (HTTP 429) does not count.
+# A model whose key is not a secret here is not asked. OpenRouter is left out on purpose: the owner
+# does not rely on it any more (2026-12-22).
+name: AI check
+
+on:
+  schedule:
+    - cron: "23 6 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Ask each model
+        env:
+          PHARMAVIQUE_GROQ_API_KEY: ${{ secrets.PHARMAVIQUE_GROQ_API_KEY }}
+          PHARMAVIQUE_ELEVENLABS_API_KEY: ${{ secrets.PHARMAVIQUE_ELEVENLABS_API_KEY }}
+          PHARMAVIQUE_CLOUDFLARE_API_TOKEN: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_API_TOKEN }}
+          PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$PHARMAVIQUE_GROQ_API_KEY" ] || echo "::warning::the main chat model is not checked: set the secret PHARMAVIQUE_GROQ_API_KEY"
+          uv run pharmavique ai-check
+
+      - name: Tell the owner
+        if: failure()
+        env:
+          WORKFLOW_NAME: AI check
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PHARMAVIQUE_ALERT_EMAIL: ${{ secrets.PHARMAVIQUE_ALERT_EMAIL }}
+          PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM }}
+          PHARMAVIQUE_SMTP_HOST: ${{ secrets.PHARMAVIQUE_SMTP_HOST }}
+          PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT }}
+          PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
+          PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
+        run: uv run --no-sync python scripts/send_failure_alert.py
