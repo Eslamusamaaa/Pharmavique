@@ -150,6 +150,8 @@ jobs:
           PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
           PHARMAVIQUE_JWT_SECRET: ${{ secrets.PHARMAVIQUE_JWT_SECRET }}
           PHARMAVIQUE_OPENROUTER_API_KEY: ${{ secrets.PHARMAVIQUE_OPENROUTER_API_KEY }}
+          # empty until the owner has a shared store: the cache steps then answer "not configured"
+          PHARMAVIQUE_REDIS_URL: ${{ secrets.PHARMAVIQUE_REDIS_URL }}
           PHARMAVIQUE_CLOUDFLARE_API_TOKEN: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_API_TOKEN }}
           PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID }}
           PHARMAVIQUE_EMAIL_BACKEND: ${{ secrets.PHARMAVIQUE_EMAIL_BACKEND || 'console' }}
