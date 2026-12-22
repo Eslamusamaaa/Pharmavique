@@ -22,7 +22,7 @@ dependencies = [
     "pyjwt>=2.8",
     "pillow>=13.0.0",
     "defusedxml>=0.7.1",
-    "sentry-sdk[fastapi]>=2.20,<3",
+    "sentry-sdk[fastapi]>=2.20,<4",
     "pypdfium2>=4.30",
 ]
 
