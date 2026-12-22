@@ -1,4 +1,4 @@
-"""The picture commands that need no network: reading products, writing the search phrases."""
+"""The picture commands: reading products, exporting new ones, reporting coverage."""
 
 import json
 from datetime import UTC, datetime
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pharmavique.bootstrap.cli import build_parser, main
+from pharmavique.bootstrap.cli import main
 from pharmavique.bootstrap.images import export_new_products, load_product_refs
 from pharmavique.ingestion.application.ports import FetchedPage
 from pharmavique.ingestion.infrastructure.connectors.sfda_web.store import SnapshotStore
@@ -55,72 +55,13 @@ def test_products_become_references_with_registry_strengths(tmp_path: Path) -> N
     assert first.marketing_company == "GlaxoSmithKline"
 
 
-def test_the_queries_command_writes_phrases_only_for_products_that_have_a_name(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    products = tmp_path / "products.jsonl"
-    write_products(products)
-    out = tmp_path / "queries.json"
-
-    code = main(
-        ["sfda-images-queries", "--products", str(products), "--out", str(out), "--limit", "10"]
-    )
-
-    written = json.loads(out.read_text(encoding="utf-8"))
-    assert code == 0
-    assert set(written) == {"1-1"}
-    assert "PANADOL Extra PARACETAMOL Saudi Arabia" in written["1-1"]
-    assert "1 products" in capsys.readouterr().out
-
-
-def test_limit_and_offset_pick_a_slice_of_the_products(tmp_path: Path) -> None:
-    products = tmp_path / "products.jsonl"
-    rows: list[dict[str, object]] = [
-        {
-            "market": "SA",
-            "register_number": f"1-{n}",
-            "trade_name_en": f"DRUG{n}",
-            "trade_name_ar": None,
-            "ingredients": [],
-            "dosage_form_en": None,
-            "company": None,
-        }
-        for n in range(5)
-    ]
-    products.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
-    out = tmp_path / "queries.json"
-
-    main(
-        [
-            "sfda-images-queries",
-            "--products",
-            str(products),
-            "--out",
-            str(out),
-            "--offset",
-            "2",
-            "--limit",
-            "2",
-        ]
-    )
-
-    assert set(json.loads(out.read_text(encoding="utf-8"))) == {"1-2", "1-3"}
-
-
 def test_a_missing_products_file_is_explained_not_a_traceback(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = main(["sfda-images-queries", "--products", str(tmp_path / "nope.jsonl")])
+    code = main(["sfda-images-report", "--products", str(tmp_path / "nope.jsonl")])
 
     assert code == 4
     assert "sfda-images-export" in capsys.readouterr().err
-
-
-def test_the_fetch_command_is_polite_by_default() -> None:
-    args = build_parser().parse_args(["sfda-images", "--results", "r.json"])
-
-    assert args.delay >= 1.0
-    assert args.out == "data/media"
 
 
 def _image_row(number: str, status: str) -> dict[str, object]:
@@ -178,16 +119,6 @@ def test_the_report_counts_coverage_and_lists_products_without_a_picture(
     assert [m["register_number"] for m in missing] == ["3", "4"]
 
 
-def test_fetching_needs_exactly_one_source_of_pages() -> None:
-    parser = build_parser()
-
-    with pytest.raises(SystemExit):
-        parser.parse_args(["sfda-images"])
-    with pytest.raises(SystemExit):
-        parser.parse_args(["sfda-images", "--results", "r.json", "--sitemaps", "dir"])
-    assert parser.parse_args(["sfda-images", "--sitemaps", "dir"]).concurrency >= 1
-
-
 def _details_html(key: str, name: str) -> str:
     fields = {
         "Register Number": key,
@@ -226,11 +157,3 @@ def test_new_drugs_are_appended_and_known_ones_are_not_read_again(tmp_path: Path
     names = [json.loads(line)["trade_name_en"] for line in out.read_text("utf-8").splitlines()]
     assert (first, second, third) == (2, 1, 0)
     assert names == ["ALPHA", "BETA", "GAMMA"]
-
-
-def test_the_sync_command_waits_between_cycles_and_needs_a_crawl_run() -> None:
-    args = build_parser().parse_args(["sfda-images-sync", "--run-id", "full-1", "--sitemaps", "d"])
-
-    assert args.interval >= 60
-    assert args.run_id == "full-1"
-    assert args.max_images >= 1

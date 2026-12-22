@@ -1,9 +1,9 @@
-"""Verifying stored pictures with OCR, and the final drug-to-picture mapping. OCR is faked here."""
+"""The final drug-to-picture mapping, from the stored pictures and their stored checks."""
 
 import json
 from pathlib import Path
 
-from pharmavique.bootstrap.images import build_mapping, verify_pictures
+from pharmavique.bootstrap.images import build_mapping
 
 
 def write_products(path: Path) -> None:
@@ -61,67 +61,22 @@ def setup_media(tmp_path: Path) -> tuple[Path, Path]:
     return products, media
 
 
-class FakeOcr:
-    def __init__(self, texts: dict[str, str | None]) -> None:
-        self.texts = texts
-        self.calls: list[list[str]] = []
-
-    def __call__(self, paths: list[Path]) -> dict[Path, str | None]:
-        self.calls.append([p.name for p in paths])
-        return {p: self.texts.get(p.name) for p in paths}
-
-
-def test_each_stored_picture_is_read_and_judged_against_its_own_drug(tmp_path: Path) -> None:
-    products, media = setup_media(tmp_path)
-    ocr = FakeOcr(
-        {
-            "aa.jpg": "Panadol Extra 24 tablets",
-            "bb.jpg": "BRUFEN 400 400 mg Ibuprofen",
-            "cc.jpg": "Nurofen Express 200 mg",  # a different product's box
-        }
-    )
-
-    counts = verify_pictures(products, media, ocr, batch_size=2)
-
-    rows = [
-        json.loads(line) for line in (media / "verification.jsonl").read_text("utf-8").splitlines()
-    ]
-    verdicts = {r["storage_key"].rsplit("/", 1)[1]: r["verdict"] for r in rows}
-    assert verdicts == {"aa.jpg": "confirmed", "bb.jpg": "confirmed", "cc.jpg": "not_confirmed"}
-    assert counts["confirmed"] == 2
-    assert counts["not_confirmed"] == 1
-    assert [len(call) for call in ocr.calls] == [2, 1]  # batches of two
-
-
-def test_pictures_already_verified_are_not_read_again(tmp_path: Path) -> None:
-    products, media = setup_media(tmp_path)
-    ocr = FakeOcr({"aa.jpg": "Panadol Extra", "bb.jpg": "Brufen 400", "cc.jpg": "x"})
-    verify_pictures(products, media, ocr, batch_size=10)
-    again = FakeOcr({})
-
-    verify_pictures(products, media, again, batch_size=10)
-
-    assert again.calls == []
-
-
-def test_a_picture_the_ocr_could_not_open_is_recorded_not_lost(tmp_path: Path) -> None:
-    products, media = setup_media(tmp_path)
-
-    counts = verify_pictures(products, media, FakeOcr({}), batch_size=10)
-
-    assert counts["not_confirmed"] == 3
-    rows = [
-        json.loads(line) for line in (media / "verification.jsonl").read_text("utf-8").splitlines()
-    ]
-    assert all("ocr_error" in r["signals"] for r in rows)
+def write_checks(media: Path, verdicts: dict[str, str]) -> None:
+    """The stored result of the box-text check, one line per picture."""
+    lines = [json.dumps({"storage_key": key, "verdict": v}) for key, v in verdicts.items()]
+    (media / "verification.jsonl").write_text("\n".join(lines), encoding="utf-8")
 
 
 def test_the_mapping_gives_every_drug_its_best_picture_and_lists_the_rest_as_missing(
     tmp_path: Path,
 ) -> None:
     products, media = setup_media(tmp_path)
-    ocr = FakeOcr({"aa.jpg": "Panadol Extra", "bb.jpg": "Nurofen", "cc.jpg": "Brufen 400 mg"})
-    verify_pictures(products, media, ocr, batch_size=10)
+    checks = {
+        "products/SA/1/aa.jpg": "confirmed",
+        "products/SA/2/bb.jpg": "not_confirmed",
+        "products/SA/2/cc.jpg": "confirmed",
+    }
+    write_checks(media, checks)
 
     summary = build_mapping(products, media)
 
@@ -180,7 +135,7 @@ def test_the_mapping_is_also_written_as_a_csv_that_excel_opens_with_arabic_intac
     import csv
 
     products, media = setup_media(tmp_path)
-    verify_pictures(products, media, FakeOcr({"aa.jpg": "Panadol Extra"}), batch_size=10)
+    write_checks(media, {"products/SA/1/aa.jpg": "confirmed"})
 
     build_mapping(products, media)
 

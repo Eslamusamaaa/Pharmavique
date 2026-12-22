@@ -5,7 +5,7 @@ Commands
     sfda-update   cheap refresh: only new and changed drugs are refetched, then a change report
     sfda-diff     compare two stored runs offline
     sfda-lists    crawl the other official SFDA lists (shortages, pharmacies, companies, ...)
-    sfda-images-export / sfda-images-queries / sfda-images    find and store product pictures
+    sfda-images-export / sfda-images-map / sfda-images-report    one picture row per product
     search-reindex / search    build the search index from the catalog and look names up
     similar-names-rebuild      store every product's look-alike names (weekly refresh)
 """
@@ -774,20 +774,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(search_cli.rebuild_similar_names(args))
     if args.command == "sfda-images-export":
         return images.export_products(args)
-    if args.command == "sfda-images-queries":
-        return images.write_queries(args)
-    if args.command == "sfda-images":
-        return asyncio.run(images.fetch_images(args))
-    if args.command == "sfda-images-sitemaps":
-        return asyncio.run(images.collect_sitemaps(args))
-    if args.command == "sfda-images-sync":
-        return asyncio.run(images.sync_images(args))
-    if args.command == "sfda-images-verify":
-        return images.run_verify(args)
     if args.command == "sfda-images-map":
         return images.run_map(args)
-    if args.command == "sfda-images-restore":
-        return asyncio.run(images.restore_images(args))
     if args.command == "sfda-images-report":
         return images.report_coverage(args)
     if args.command == "sfda-diff":

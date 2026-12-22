@@ -1,4 +1,4 @@
-"""The picture of a product, served from the stored files (see `sfda-images-restore`)."""
+"""The picture of a product, served from the stored files (see `bootstrap/images.py`)."""
 
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Protocol

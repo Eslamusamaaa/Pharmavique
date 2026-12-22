@@ -5,7 +5,7 @@ import json
 import random
 from pathlib import Path
 
-from pharmavique.media.domain.matching import core_name
+from pharmavique.shared_kernel.names import core_name
 from pharmavique.search.domain.documents import ProductKey, ProductToIndex, SearchDocument, build_document
 from pharmavique.search.infrastructure.memory import InMemorySearchIndex
 from pharmavique.shared_kernel.market import Market
