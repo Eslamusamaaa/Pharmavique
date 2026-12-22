@@ -163,3 +163,35 @@ async def test_a_picture_a_person_found_to_be_another_product_is_not_shown(
 
     get_settings.cache_clear()
     assert response.status_code == status
+
+
+@pytest.mark.parametrize(
+    ("kind", "verification", "status"),
+    [
+        ("real", "strength_conflict", 307),
+        ("real", "page_conflict", 307),
+        ("real", "same_brand", 307),
+        ("real", "confirmed", 307),
+        ("real", "wrong_product", 404),
+        ("generated", "no_picture", 404),
+    ],
+)
+async def test_the_box_of_another_strength_is_given_only_to_who_asks_for_it(
+    kind: str, verification: str, status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the app asks for it after the exact picture answered 404, and writes on it that it is close
+    monkeypatch.setenv("PHARMAVIQUE_PICTURE_BASE_URL", "https://bucket.example/pics/")
+    from pharmavique.bootstrap.settings import get_settings
+
+    get_settings.cache_clear()
+    row = StoredPicture(kind, "products/SA/5/a.jpg", "image/jpeg", "matched", verification)
+    app = create_app(pictures=FakePictures({"5": row}))
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        plain = await client.get("/v1/products/5/picture", follow_redirects=False)
+        close = await client.get("/v1/products/5/picture?close=true", follow_redirects=False)
+
+    get_settings.cache_clear()
+    assert plain.status_code == (307 if verification == "confirmed" else 404)
+    assert close.status_code == status

@@ -3,7 +3,7 @@
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Protocol
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from pharmavique.bootstrap.settings import get_settings
@@ -58,9 +58,11 @@ def _no_picture() -> HTTPException:
     return HTTPException(status_code=404, detail="no picture for this product", headers=_KEEP)
 
 
-# the box or its shop page is another strength or variant of the brand, or a person who looked at
-# the picture found it is another product ("wrong_product", set by hand in the verification file)
-_NOT_THIS_PRODUCT = {"strength_conflict", "page_conflict", "wrong_product"}
+# the box, its shop page or the registration it was stored under is another strength or variant of
+# the brand: given only to who asks for a close picture, and says so next to it
+_CLOSE = {"strength_conflict", "page_conflict", "same_brand"}
+# a person who looked at the picture found another product, set by hand in the verification file
+_NOT_THIS_PRODUCT = "wrong_product"
 
 
 @router.get(
@@ -69,12 +71,21 @@ _NOT_THIS_PRODUCT = {"strength_conflict", "page_conflict", "wrong_product"}
     summary="The product's picture (404 when there is none)",
 )
 async def product_picture(
-    register_number: str, pictures: Annotated[PictureLookup, Depends(get_pictures)]
+    register_number: str,
+    pictures: Annotated[PictureLookup, Depends(get_pictures)],
+    close: Annotated[
+        bool,
+        Query(
+            description="Also give the box of another strength or variant of the same brand. "
+            "Say next to it that the picture is approximate."
+        ),
+    ] = False,
 ) -> Response:
     stored = await pictures.find("SA", register_number)
-    # A generated card is not the box: the app draws its own placeholder instead. Neither is a
-    # box that states other strengths than the registry's: it is another product of the brand.
-    if stored is None or stored.kind != "real" or stored.verification in _NOT_THIS_PRODUCT:
+    # A generated card is not the box: the app draws its own placeholder instead.
+    if stored is None or stored.kind != "real" or stored.verification == _NOT_THIS_PRODUCT:
+        raise _no_picture()
+    if stored.verification in _CLOSE and not close:
         raise _no_picture()
     settings = get_settings()
     if settings.picture_base_url:

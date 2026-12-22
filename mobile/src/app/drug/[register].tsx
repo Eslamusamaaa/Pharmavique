@@ -38,7 +38,7 @@ import {
 } from '@/api/client';
 import { arabicMeError, getAllergyCheck, getHistoryCheck, saveMedicine, type AllergyCheck, type HistoryCheck } from '@/api/me';
 import { HistoryCard } from '@/components/history-card';
-import { DrugPicture } from '@/components/DrugPicture';
+import { DrugPicture, type PictureKind } from '@/components/DrugPicture';
 import { Card, DisclaimerBar, H2, Loading, Message, Pill, Row, T, TrustBadge } from '@/components/ui';
 import { useAccount } from '@/state/auth';
 import { cardShadow, radius, useTheme } from '@/theme';
@@ -85,6 +85,7 @@ export default function DrugScreen() {
   const insets = useSafeAreaInsets();
   const { register } = useLocalSearchParams<{ register: string }>();
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [picture, setPicture] = useState<PictureKind>('exact');
   const [same, setSame] = useState<SameIngredient[] | null>(null);
   const [contra, setContra] = useState<Contraindications | null>(null);
   const [shortage, setShortage] = useState<Shortage | null>(null);
@@ -226,7 +227,7 @@ export default function DrugScreen() {
         {/* name, register number, trust badge, fetched date and source, status chips */}
         <View style={{ gap: 6 }}>
           <View style={{ alignItems: 'center', marginBottom: 8 }}>
-            <DrugPicture register={d.register_number} size={168} />
+            <DrugPicture register={d.register_number} size={168} onKind={setPicture} />
           </View>
           <T size={28} weight={700} style={{ lineHeight: 36 }}>
             {displayName(d)}
@@ -344,15 +345,17 @@ export default function DrugScreen() {
           </View>
         ) : null}
 
-        {/* note 3: placeholder, hatched, labelled so it never reads as the product's box */}
-        <View style={[styles.placeholder, { borderColor: c.ink2, backgroundColor: c.prs }]}>
-          <PillIcon size={48} color={c.ink2} />
-          <View style={{ backgroundColor: c.bg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
-            <T size={13} color={c.ink2} align="center">
-              صورة توضيحية للشكل الدوائي، وليست علبة الدواء
-            </T>
+        {/* note 3: only without a picture: a hatched placeholder, labelled so it never reads as the box */}
+        {picture === 'none' ? (
+          <View style={[styles.placeholder, { borderColor: c.ink2, backgroundColor: c.prs }]}>
+            <PillIcon size={48} color={c.ink2} />
+            <View style={{ backgroundColor: c.bg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <T size={13} color={c.ink2} align="center">
+                صورة توضيحية للشكل الدوائي، وليست علبة الدواء
+              </T>
+            </View>
           </View>
-        </View>
+        ) : null}
 
         <View style={{ gap: 10 }}>
           <H2>المادة الفعالة</H2>

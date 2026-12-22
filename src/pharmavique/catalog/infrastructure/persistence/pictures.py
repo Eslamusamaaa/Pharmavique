@@ -28,6 +28,7 @@ class StoredPicture:
     # how the text on the box was checked: "confirmed", "likely", "not_confirmed",
     # "strength_conflict" (the box states strengths and none is the registry's), "no_picture",
     # "page_conflict" (the shop page names another variant or strength of the brand),
+    # "same_brand" (stored under another strength of the brand),
     # "wrong_product" (a person looked at the picture and it is another product)
     verification: str | None = None
 
@@ -46,7 +47,7 @@ class SqlAlchemyPictureStore:
         if row is None:
             return None
         verification = row.verification
-        if row.kind == "real" and product is not None:
+        if row.kind == "real" and verification != "wrong_product" and product is not None:
             data = product.data or {}
             names = (data.get("trade_name") or {}).values()
             strengths = [str(i.get("strength") or "") for i in data.get("ingredients") or []]

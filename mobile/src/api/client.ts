@@ -67,8 +67,10 @@ export type SameIngredient = {
   form_family: string;
 };
 
-/** The picture of a product; the API answers 404 when the drug has none. */
-export const pictureUrl = (register: string) => `${API_URL}/v1/products/${encodeURIComponent(register)}/picture`;
+/** The picture of a product; the API answers 404 when the drug has none. `close` also accepts the box of
+ * another strength or variant of the brand: write next to it that it is approximate. */
+export const pictureUrl = (register: string, close = false) =>
+  `${API_URL}/v1/products/${encodeURIComponent(register)}/picture${close ? '?close=true' : ''}`;
 
 // Where the signed-in account's access token comes from (set by `@/api/auth`, which imports this
 // module, so the dependency is handed in instead of imported). Requests that run a model send it.
