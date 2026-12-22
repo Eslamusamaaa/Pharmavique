@@ -44,10 +44,6 @@ def normalize_text(text: str) -> str:
     return current
 
 
-def tokenize(text: str) -> tuple[str, ...]:
-    return tuple(normalize_text(text).split())
-
-
 def _normalize_once(text: str) -> str:
     folded = unicodedata.normalize("NFKC", text).casefold()
     stripped = "".join(

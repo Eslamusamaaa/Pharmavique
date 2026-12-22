@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from pharmavique.shared_kernel.text import arabic_skeleton, normalize_text, tokenize
+from pharmavique.shared_kernel.text import arabic_skeleton, normalize_text
 
 
 @pytest.mark.parametrize(
@@ -63,9 +63,9 @@ def test_empty_and_blank_text_give_the_empty_string() -> None:
     assert normalize_text("  ، / ") == ""
 
 
-def test_misspelled_arabic_names_still_differ_but_share_tokens_after_normalizing() -> None:
-    assert tokenize("بَنادول اكسترا") == ("بنادول", "اكسترا")
-    assert tokenize("PANADOL  Extra") == ("panadol", "extra")
+def test_vowel_marks_case_and_extra_spaces_are_dropped() -> None:
+    assert normalize_text("بَنادول اكسترا") == "بنادول اكسترا"
+    assert normalize_text("PANADOL  Extra") == "panadol extra"
 
 
 def test_arabic_and_latin_in_one_string_are_both_kept() -> None:
