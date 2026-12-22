@@ -1,49 +1,76 @@
-# The daily refresh of the SFDA data into the production database (Neon).
-# Why it runs here: it needs a browser and about two hours, which Vercel does not give. See
-# docs/SCRAPING_ON_GITHUB.md. A failed run makes the job fail, and GitHub e-mails the owner.
+# The weekly refresh of the SFDA data into the production database (Neon).
+# Why it runs here: it needs a browser and about three hours, which Vercel does not give. See
+# docs/SCRAPING_ON_GITHUB.md. A failed run makes the job fail, and the owner is e-mailed.
 # Third-party actions are pinned to a commit.
-name: Daily refresh
+name: Weekly refresh
 
 on:
   schedule:
-    # 01:17 UTC, 04:17 in Saudi Arabia. Not on the hour: GitHub delays or drops scheduled runs
-    # at the start of an hour when it is busy (the run of 2026-11-23 started 7.5 hours late and
-    # the one of 2026-11-24 had not started 7.5 hours after 01:00).
-    - cron: "17 1 * * *"
-    # 13:17 UTC (16:17 in Saudi Arabia): the shortage lists a second time, quick check first
-    - cron: "17 13 * * *"
+    # Friday 01:17 UTC, 04:17 in Saudi Arabia. Not on the hour: GitHub delays or drops scheduled
+    # runs then. It still starts them 4 to 8 hours late (measured in December 2026).
+    - cron: "17 1 * * 5"
+    # Saturday and Sunday are second and third chances: the `gate` job skips them when this week's
+    # refresh already read everything.
+    - cron: "17 1 * * 6"
+    - cron: "17 1 * * 0"
   workflow_dispatch:
     inputs:
       steps:
-        description: "steps to run: drugs, lists or drugs,lists (add weekly, monthly for the slow lists; names alone stores the look-alike names)"
+        description: "steps to run: drugs, lists or drugs,lists (add monthly for the drug companies; names alone stores the look-alike names)"
         default: "drugs,lists"
       fast_lists:
         description: "lists to crawl (a short trial: drug-shortage)"
         default: "drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals"
-      backup:
-        description: "copy the catalog schemas with pg_dump before a drug load (Fridays do it anyway)"
-        type: boolean
-        default: false
 
 # two runs must never overlap: they would write to the same database and the same state
 concurrency:
-  group: daily-refresh
+  group: data-refresh
   cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read # the artifacts of earlier runs
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Is this week's refresh still missing?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          # Friday's schedule and a manual run always go ahead
+          if [ -z "$SCHEDULE" ] || [ "$SCHEDULE" = "17 1 * * 5" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Only artifacts made by this repository's main branch count: a pull request from a fork
+          # could upload one with the same name.
+          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=refresh-complete&per_page=100" --jq \
+            '[.artifacts[] | select(.workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id) | .created_at] | max // empty')"
+          if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt $(( 60 * 3600 )) ]; then
+            echo "the refresh of $last read everything: nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   refresh:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     # Only what is not secret sits here, so checkout, setup-uv, the installs and the uploads never
     # see a credential. Each secret is given to the steps that use it.
     env:
       PHARMAVIQUE_PUBLIC_URL: https://pharmavique.vercel.app
-      # the noon schedule reads only the shortage lists; the night one reads everything
-      STEPS: ${{ github.event.schedule == '17 13 * * *' && 'lists' || inputs.steps || 'drugs,lists' }}
-      FAST_LISTS: ${{ github.event.schedule == '17 13 * * *' && 'drug-shortage,drug-shortage-resolved' || inputs.fast_lists || 'drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals' }}
+      STEPS: ${{ inputs.steps || 'drugs,lists' }}
+      FAST_LISTS: ${{ inputs.fast_lists || 'drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals' }}
     steps:
       # A missing mail secret would not fail anything later (notify-emails exits 4, which is
       # accepted), so the secrets a drug run needs are checked here, before any work.
@@ -64,10 +91,6 @@ jobs:
             exit 1
           fi
 
-      # 5 is Friday (UTC), the day the script loads every drug and the copy below runs
-      - name: The day of the week
-        run: echo "WEEKDAY=$(date -u +%u)" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -79,29 +102,31 @@ jobs:
           uv sync --frozen --extra scraper
           uv run playwright install --with-deps chromium
 
-      # What the last runs read: the next run compares with the latest complete one (a drug missing
-      # from two complete runs in a row is withdrawn). Without it the run falls back to the committed
-      # baseline.
+      # What the last runs read: this run compares with the latest complete one (a drug missing from
+      # two complete runs in a row is withdrawn). An artifact and not the Actions cache: the cache
+      # drops what nobody read for seven days, which is exactly a weekly job's pause. Without it the
+      # run falls back to the committed baseline. Main branch only, as in the gate.
       - name: Restore what the last runs read
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            data/sfda/update-*
-            data/sfda/latest.json
-            data/sfda/loaded.json
-            data/lists/*/lists-20*
-            data/lists/*/know-20*
-          key: refresh-state-${{ github.run_id }}
-          restore-keys: refresh-state-
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=refresh-state&per_page=100" --jq \
+            '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "no earlier state: the committed baseline is used"
+            exit 0
+          fi
+          gh run download "$run_id" --name refresh-state --dir "$RUNNER_TEMP/state"
+          tar -xzf "$RUNNER_TEMP/state/refresh-state.tgz"
+          cat data/sfda/latest.json || echo "no complete run yet: the committed baseline is used"
 
-      # A copy of what the refresh may change, kept for two days. These schemas hold only public
-      # registry data (the same data is committed under data/db). People's accounts are not in them.
-      # Without `knowledge`: its refresh only adds rows. Every byte a copy reads leaves Neon and
-      # counts against the free plan's 5 GB of monthly transfer, so it runs once a week, on Friday
-      # (the full-load day), and when a manual run asks for it (input `backup`). The other nights
-      # load only the changed drugs and rely on Neon's own restore window.
+      # A copy of what the refresh may change, kept for two weeks, so the copy before the last one
+      # is still there. These schemas hold only public registry data (the same data is committed
+      # under data/db): artifacts of a public repository can be downloaded by anyone, so people's
+      # accounts are never in them (accounts-backup.yml copies those). Without `knowledge`: its
+      # refresh only adds rows, and its size would use up Neon's free transfer.
       - name: Copy the database before the refresh
-        if: contains(env.STEPS, 'drugs') && (inputs.backup || (github.event_name == 'schedule' && env.WEEKDAY == '5'))
+        if: contains(env.STEPS, 'drugs')
         env:
           PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
         run: |
@@ -117,7 +142,7 @@ jobs:
         with:
           name: database-before-refresh
           path: backup
-          retention-days: 2
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Refresh
@@ -133,7 +158,7 @@ jobs:
           PHARMAVIQUE_SMTP_PORT: ${{ secrets.PHARMAVIQUE_SMTP_PORT || '587' }}
           PHARMAVIQUE_SMTP_USERNAME: ${{ secrets.PHARMAVIQUE_SMTP_USERNAME }}
           PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
-        run: bash scripts/daily_refresh.sh
+        run: bash scripts/weekly_refresh.sh
 
       # the free plan holds 1,024 MB: a warning here comes days before a write fails
       - name: Room on the database
@@ -146,7 +171,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Daily refresh"
+            echo "## Weekly refresh"
             cat data/refresh/*/summary.md 2>/dev/null || echo "no summary was written"
             echo
             cat data/refresh/ATTENTION.md 2>/dev/null || true
@@ -161,14 +186,14 @@ jobs:
             data/refresh
             data/sfda/update-*/manifest.json
             data/sfda/update-*/changes.md
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: ignore
 
       # Silent until the owner adds PHARMAVIQUE_ALERT_EMAIL: the red job stays the alert until then.
       - name: Tell the owner the run failed
         if: failure()
         env:
-          WORKFLOW_NAME: Daily refresh
+          WORKFLOW_NAME: Weekly refresh
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PHARMAVIQUE_ALERT_EMAIL: ${{ secrets.PHARMAVIQUE_ALERT_EMAIL }}
           PHARMAVIQUE_EMAIL_FROM: ${{ secrets.PHARMAVIQUE_EMAIL_FROM }}
@@ -178,14 +203,28 @@ jobs:
           PHARMAVIQUE_SMTP_PASSWORD: ${{ secrets.PHARMAVIQUE_SMTP_PASSWORD }}
         run: uv run --no-sync python scripts/send_failure_alert.py
 
+      - name: Pack what was read for the next run
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(data/sfda/update-* data/sfda/latest.json data/lists/*/lists-20* data/lists/*/know-20*)
+          if [ "${#files[@]}" -gt 0 ]; then tar -czf refresh-state.tgz "${files[@]}"; ls -l refresh-state.tgz; fi
+
       - name: Keep what was read for the next run
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: |
-            data/sfda/update-*
-            data/sfda/latest.json
-            data/sfda/loaded.json
-            data/lists/*/lists-20*
-            data/lists/*/know-20*
-          key: refresh-state-${{ github.run_id }}
+          name: refresh-state
+          path: refresh-state.tgz
+          retention-days: 60
+          if-no-files-found: ignore
+
+      # Exists only when every step passed and every drug was read. The gate and the watchdog look
+      # for it, because a run can be green although SFDA did not answer for some pages.
+      - name: Mark a complete refresh
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refresh-complete
+          path: data/refresh/COMPLETE
+          retention-days: 60
+          if-no-files-found: ignore

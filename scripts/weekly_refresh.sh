@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# The daily refresh on Linux (GitHub Actions, or cron): the same steps and safeguards as
-# scripts/daily_refresh.ps1, for the drug registry and the fast SFDA lists. It writes to whatever
-# PHARMAVIQUE_DATABASE_URL points at (Neon in production).
+# The weekly refresh (GitHub Actions, or by hand): the drug registry and the SFDA lists. It writes
+# to whatever PHARMAVIQUE_DATABASE_URL points at (Neon in production).
 #
-#   bash scripts/daily_refresh.sh                       # drugs and lists
-#   STEPS=lists FAST_LISTS=drug-shortage bash scripts/daily_refresh.sh   # a short trial
-#   STEPS=lists,weekly,monthly bash scripts/daily_refresh.sh   # also the slow lists, today
-#   STEPS=names bash scripts/daily_refresh.sh           # only store the look-alike names again
+#   bash scripts/weekly_refresh.sh                       # drugs and lists
+#   STEPS=lists FAST_LISTS=drug-shortage bash scripts/weekly_refresh.sh   # a short trial
+#   STEPS=lists,monthly bash scripts/weekly_refresh.sh   # also the drug companies, today
+#   STEPS=names bash scripts/weekly_refresh.sh           # only store the look-alike names again
 #
-# How often each list is read (owner's decision 2026-11-24):
-#   every day   the drugs and the fast lists below; the shortage lists also a second time at noon
-#               (the workflow's second schedule)
-#   Fridays     the licensed pharmacies (WEEKLY_LISTS)
-#   1st of month the drug companies, 616 pages (MONTHLY_LISTS)
-# Every list is read with --quick: the first and last page are read, and when the total and those
-# rows are what the last complete run had, that run's rows are reused without the full crawl. A
-# full crawl still runs when the last one is a week old, and whenever the check is not sure.
+# Once a week (owner's decision 2026-12-22; it was daily before): the drugs and the lists below. The
+# drug companies (616 pages, MONTHLY_LISTS) join in the first week of a month. Lists are read with
+# --quick: a list whose total and first and last page did not change in the last week is not
+# crawled again.
+#
+# SFDA's site answers HTTP 500, or a page without its table, for minutes at a time. That is why
+# daily runs failed, so a crawl that stopped on it waits and resumes the same run, three times. A
+# block (401, 403, 429) or a robots.txt refusal is never retried.
 #
 # Every step is polite (one request at a time per site, robots.txt, stops on a block) and safe to
 # repeat. A failing step is logged and the next step still runs; the exit code is 1 if any step
 # failed. Logs and a summary: data/refresh/<date>/. What could not be checked is in
-# data/refresh/ATTENTION.md. Not part of this script: the pictures (they need a place to be kept).
+# data/refresh/ATTENTION.md. data/refresh/COMPLETE exists only after a run that read everything: the
+# workflow's retry days and its watchdog look for it, so a green but partial run cannot hide.
 # Scanned PDFs of new knowledge rows are read with the Cloudflare OCR (`sfda-list-ocr`).
 set -uo pipefail
 cd "$(dirname "$0")/.." || { echo "cannot enter the repository root" >&2; exit 1; }
@@ -30,28 +30,35 @@ STEPS="${STEPS-drugs,lists}"   # unset means both; set but empty is refused belo
 unknown=""
 for want in ${STEPS//,/ }; do
   case "$want" in
-    drugs|lists|names|weekly|monthly) ;;
+    drugs|lists|names|monthly) ;;
     *) unknown="$unknown $want" ;;
   esac
 done
 if [ -z "${STEPS//,/}" ] || [ -n "$unknown" ]; then
-  echo "unknown step(s):${unknown:- (none given)} (allowed: drugs, lists, names, weekly, monthly)" >&2
-  echo "::error title=daily refresh: STEPS::unknown step(s):${unknown:- (none given)}"
+  echo "unknown step(s):${unknown:- (none given)} (allowed: drugs, lists, names, monthly)" >&2
+  echo "::error title=weekly refresh: STEPS::unknown step(s):${unknown:- (none given)}"
   exit 2
 fi
-RECHECK="${RECHECK:-300}"
+# Drugs whose details are read again although the list shows no change, oldest first: the whole
+# registry (about 9,200) in six or seven weeks. 580 drugs took 36 minutes on 2026-12-22.
+RECHECK="${RECHECK:-1500}"
 BASELINE="${BASELINE:-full-20261116}"
 FAST_LISTS="${FAST_LISTS:-drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals}"
-WEEKLY_LISTS="${WEEKLY_LISTS:-pharmacies}"
 MONTHLY_LISTS="${MONTHLY_LISTS:-drug-companies}"
+# Drugs withdrawn at once. The refresh could not withdraw anything from 2026-11-16 to 2026-12-22, so
+# 122 were waiting; the owner allowed them in one go (2026-12-22). The room for them ends by itself.
+if [ -z "${MAX_WITHDRAWALS:-}" ]; then
+  if [ "$(date -u +%Y%m%d)" -le 20270115 ]; then MAX_WITHDRAWALS=200; else MAX_WITHDRAWALS=60; fi
+fi
 KNOWLEDGE_LISTS="dhpc safety-alert drugs-circulars rmm safety-labeling"
 stamp="$(date -u +%Y%m%d)"
 logs="data/refresh/$stamp"
 mkdir -p "$logs" "data/sfda"
 summary="$logs/summary.md"
-printf '# Daily refresh %s\n\n| step | result | time |\n|---|---|---|\n' "$stamp" > "$summary"
+printf '# Weekly refresh %s\n\n| step | result | time |\n|---|---|---|\n' "$stamp" > "$summary"
 events="$logs/events.jsonl"
 : > "$events"
+rm -f data/refresh/COMPLETE
 failed=0
 LAST_CODE=0
 
@@ -96,7 +103,7 @@ step() {
   local bad=false
   case ",$ok," in *",$code,"*) ;; *)
     failed=$((failed + 1)); bad=true; FAILED_STEPS="$FAILED_STEPS $name(exit $code)"
-    echo "::error title=daily refresh: $name::$name exited $code after $minutes min"
+    echo "::error title=weekly refresh: $name::$name exited $code after $minutes min"
     diagnose "$name"
     ;;
   esac
@@ -112,32 +119,39 @@ if has_step drugs; then
   update=(sfda-update --recheck "$RECHECK" --run-id "$run")
   baseline_id=""
   if [ -f data/sfda/latest.json ]; then
-    baseline_id="$(python3 -c "import json; print(json.load(open('data/sfda/latest.json'))['run_id'])")"
-  else
-    # a clean checkout has no earlier run: the committed full crawl is the baseline
-    baseline_id="$BASELINE"
-    update+=(--baseline "$baseline_id")
+    baseline_id="$(sed -n 's/.*"run_id": *"\([^"]*\)".*/\1/p' data/sfda/latest.json)"
   fi
+  # a clean checkout, or a last run whose files are gone: the committed full crawl is the baseline
+  if [ -z "$baseline_id" ] || [ ! -f "data/sfda/$baseline_id/records.jsonl" ]; then
+    baseline_id="$BASELINE"
+  fi
+  update+=(--baseline "$baseline_id")
   # 2: a partial crawl, the changes that were read are loaded and the gap is in ATTENTION.md
   step drugs-update 0,2 "${update[@]}"
   code=$LAST_CODE
-  # Exit 3 after a lost connection is not a block by the site: wait and resume the same run. The
-  # same for a list page that SFDA served without its table (an error page, after HTTP 500s on
-  # other pages): the run of 2026-12-11 stopped on page 430 of 460 that way. And for robots.txt
-  # that timed out through all its retries (2026-12-04). A resumed run keeps the pages it read. A block (401, 403, 429) or a robots.txt refusal is never retried.
+  # Exit 3 after a lost connection, a server error of the site (HTTP 5xx: 2026-12-17, page 316), a
+  # list page without its table (2026-12-11, page 430 of 460) or a robots.txt that timed out
+  # (2026-12-04) is not a block: wait and resume the same run, which keeps the pages it read.
   attempt=0
   while [ "$code" -eq 3 ] && [ "$attempt" -lt 3 ]; do
     last_log="$logs/drugs-update.log"
     [ "$attempt" -gt 0 ] && last_log="$logs/drugs-update-retry$attempt.log"
-    grep -Eq "ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_CONNECTION_(RESET|REFUSED|TIMED_OUT)|ERR_TIMED_OUT|crawl stopped: (robots.txt could not be reached|.*no table with the expected drug list columns)" "$last_log" || break
+    grep -Eq "ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_CONNECTION_(RESET|REFUSED|TIMED_OUT)|ERR_TIMED_OUT|crawl stopped: (.*HTTP 5[0-9][0-9]|robots.txt could not be reached|.*no table with the expected drug list columns)" "$last_log" || break
     attempt=$((attempt + 1))
-    sleep "${RESUME_WAIT:-600}"
-    step "drugs-update-retry$attempt" 0 "${update[@]}"
+    sleep "$(( ${RESUME_WAIT:-600} * attempt ))"
+    step "drugs-update-retry$attempt" 0,2 "${update[@]}"
     code=$LAST_CODE
   done
-  if [ "$code" -eq 0 ] && [ "$attempt" -gt 0 ]; then  # recovered: the earlier tries are not failures
+  if { [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; } && [ "$attempt" -gt 0 ]; then  # recovered: the earlier tries are not failures
     failed=$((failed - attempt)); FAILED_STEPS=""
   fi
+  # A partial run misses a few details pages: the same run again reads only those.
+  if [ "$code" -eq 2 ]; then
+    sleep "${RESUME_WAIT:-600}"
+    step drugs-update-missing-pages 0,2,3 "${update[@]}"
+    [ "$LAST_CODE" -eq 0 ] && code=0
+  fi
+  drugs_code=$code
 
   {
     echo "# Needs attention $stamp"; echo
@@ -155,39 +169,27 @@ PY
     fi
     case "$code" in
       0) echo "Everything was read; nothing is outstanding." ;;
-      2) echo "PARTIAL: the changes that were read were loaded; the drugs listed above were not checked today." ;;
-      *) echo "NOTHING was loaded today: the database still holds the previous data. Resume with --run-id $run." ;;
+      2) echo "PARTIAL: the changes that were read were loaded; the drugs listed above were not checked." ;;
+      *) echo "NOTHING was loaded in this run: the database still holds the previous data. Resume with --run-id $run." ;;
     esac
   } > "$logs/attention.md"
   cp "$logs/attention.md" data/refresh/ATTENTION.md || failed=$((failed + 1))
 
   if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then
-    # Only the drugs that changed since the run last loaded: a full load reads every stored drug back
-    # from Neon (about 9,200) and Neon bills that transfer. Fridays load everything, which repairs any
-    # drift (a load that failed half way, a database restored from an older copy).
-    load=(sfda-load --run-id "$run" --from-records)
-    loaded_id=""
-    if [ -f data/sfda/loaded.json ]; then
-      loaded_id="$(sed -n 's/.*"run_id": *"\([^"]*\)".*/\1/p' data/sfda/loaded.json)"
-    fi
-    if [ -n "$loaded_id" ] && [ "$loaded_id" != "$run" ] && [ -f "data/sfda/$loaded_id/records.jsonl" ]        && [ "${FULL_LOAD:-$(date -u +%u)}" != "5" ]; then
-      load+=(--changed-since "$loaded_id")
-    fi
-    step drugs-load 0 "${load[@]}"
+    # every drug, not only the changed ones: it repairs any drift, and once a week it fits in
+    # Neon's free transfer
+    step drugs-load 0 sfda-load --run-id "$run" --from-records
     load_code=$LAST_CODE
-    if [ "$load_code" -eq 0 ]; then
-      printf '{"run_id": "%s"}
-' "$run" > data/sfda/loaded.json
-    fi
     # a drug missing from two complete runs in a row is withdrawn (never after a partial run, never
-    # more than 50 at once; exit 2 means a safeguard held and nothing was withdrawn)
+    # more than MAX_WITHDRAWALS at once; exit 2 means a safeguard held and nothing was withdrawn)
     if [ "$baseline_id" != "$run" ]; then
-      step drugs-withdraw 0,2 sfda-withdraw-absent --run-id "$run" --baseline "$baseline_id"
+      step drugs-withdraw 0,2 sfda-withdraw-absent --run-id "$run" --baseline "$baseline_id" \
+        --max-withdrawals "$MAX_WITHDRAWALS"
     fi
     step search-reindex 0 search-reindex
     # every product's look-alike names, so the API reads one row (about two minutes)
     step similar-names 0 similar-names-rebuild
-    # The load commits in batches, so a failure can leave part of today's drugs in the catalog, and
+    # The load commits in batches, so a failure can leave part of the drugs in the catalog, and
     # a notification sent from a half-loaded catalog cannot be recalled: notify only after a whole
     # load (2026-11-29 sent them after a refused load).
     if [ "$load_code" -eq 0 ]; then
@@ -212,12 +214,20 @@ fi
 # ---------------------------------------------------------------------------- the fast lists
 if has_step lists; then
   run="lists-$stamp"
-  # the slow lists join on their day (or when asked with the steps "weekly" and "monthly")
+  # the long list joins in the first week of a month (or when asked with the step "monthly")
   wanted_lists="$FAST_LISTS"
-  if [ "$(date -u +%u)" = "5" ] || has_step weekly; then wanted_lists="$wanted_lists,$WEEKLY_LISTS"; fi
-  if [ "$(date -u +%d)" = "01" ] || has_step monthly; then wanted_lists="$wanted_lists,$MONTHLY_LISTS"; fi
+  if [ "$(date -u +%d)" -le 7 ] || has_step monthly; then wanted_lists="$wanted_lists,$MONTHLY_LISTS"; fi
   FAST_LISTS="$wanted_lists"
   step lists-crawl 0,2 sfda-lists --quick --lists "$FAST_LISTS" --run-id "$run"
+  # A list the site failed on ("<list> stopped: ...") is crawled again after a wait; the lists that
+  # are complete are skipped. A list that only has a gap stays as it is: its pages were all read.
+  crawl_log="$logs/lists-crawl.log"
+  for attempt in 1 2 3; do
+    { [ "$LAST_CODE" -eq 2 ] && grep -Eq "ERROR .* stopped: " "$crawl_log"; } || break
+    sleep "$(( ${RESUME_WAIT:-600} * attempt ))"
+    step "lists-crawl-retry$attempt" 0,2 sfda-lists --quick --lists "$FAST_LISTS" --run-id "$run"
+    crawl_log="$logs/lists-crawl-retry$attempt.log"
+  done
   if [ "$LAST_CODE" -eq 0 ] || [ "$LAST_CODE" -eq 2 ]; then
     # load only the lists whose new crawl has at least 85% of the baseline's rows, so a half-read
     # list can never shrink what the database holds
@@ -230,6 +240,7 @@ if has_step lists; then
         loadable+=("$name")
       else
         echo "| lists-load $name | skipped: $new_rows rows, baseline $base_rows | |" >> "$summary"
+        echo "::warning title=weekly refresh: $name::kept the stored list: only $new_rows of about $base_rows rows were read"
       fi
     done
     if [ "${#loadable[@]}" -gt 0 ]; then
@@ -279,15 +290,21 @@ if has_step lists; then
     else
       echo "| lists-load | nothing loadable: every list was empty or under 85% of the baseline | |" >> "$summary"
       failed=$((failed + 1)); FAILED_STEPS="$FAILED_STEPS lists-load(nothing loadable)"
-      echo "::error title=daily refresh: lists-load::nothing loadable: every list was empty or under 85% of the baseline"
+      echo "::error title=weekly refresh: lists-load::nothing loadable: every list was empty or under 85% of the baseline"
     fi
   fi
 fi
 
-# keep only the last few runs: the next day compares with the latest complete one
-find data/sfda -maxdepth 1 -type d -name 'update-*' -mtime +4 -exec rm -rf {} + 2>/dev/null
-find data/lists -maxdepth 2 -type d -name 'lists-20*' -mtime +4 -exec rm -rf {} + 2>/dev/null
-find data/lists -maxdepth 2 -type d -name 'know-20*' -mtime +4 -exec rm -rf {} + 2>/dev/null
+# Keep about a month of runs, and always the run the next one compares with.
+keep=""
+[ -f data/sfda/latest.json ] && keep="$(sed -n 's/.*"run_id": *"\([^"]*\)".*/\1/p' data/sfda/latest.json)"
+find data/sfda -maxdepth 1 -type d -name 'update-*' ! -name "${keep:-none}" -mtime +30 -exec rm -rf {} + 2>/dev/null
+find data/lists -maxdepth 2 -type d -name 'lists-20*' -mtime +30 -exec rm -rf {} + 2>/dev/null
+find data/lists -maxdepth 2 -type d -name 'know-20*' -mtime +30 -exec rm -rf {} + 2>/dev/null
+
+if [ "$failed" -eq 0 ] && [ "${drugs_code:-9}" -eq 0 ] && has_step drugs && has_step lists; then
+  now > data/refresh/COMPLETE
+fi
 
 event "{\"event\":\"run\",\"time\":\"$(now)\",\"steps\":\"${STEPS//\"/}\",\"failed_steps\":$failed}"
 

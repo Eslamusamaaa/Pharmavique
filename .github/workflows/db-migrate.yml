@@ -1,6 +1,6 @@
 # Apply the database migrations to the production database (Neon), started by hand.
 # A copy of the catalog schema is kept for two days first. It never runs at the same time as the
-# daily refresh: they share one concurrency group, so it may wait for a refresh to end. A migration
+# weekly refresh: they share one concurrency group, so it may wait for a refresh to end. A migration
 # that needs much room checks it before it writes (foundation/db/room.py); each one commits alone.
 name: Database migrate
 
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: daily-refresh
+  group: data-refresh
   cancel-in-progress: false
 
 permissions:

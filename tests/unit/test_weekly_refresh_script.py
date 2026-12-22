@@ -1,4 +1,4 @@
-"""The daily refresh script must not call a partial drug crawl a failure.
+"""The weekly refresh script must not call a partial drug crawl a failure.
 
 A partial crawl (exit code 2) is loaded and reported in ATTENTION.md; the withdrawal safeguard
 holds.
@@ -10,6 +10,7 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,17 @@ case "$command" in
     code="$(echo "$codes" | cut -d, -f"$calls")"
     [ -n "${FAKE_UPDATE_MESSAGE:-}" ] && echo "$FAKE_UPDATE_MESSAGE"
     exit "${code:-${codes##*,}}" ;;
+  sfda-lists)
+    calls=$(( $(cat .lists-calls 2>/dev/null || echo 0) + 1 ))
+    echo "$calls" > .lists-calls
+    code="$(echo "${FAKE_LISTS_CODES:-0}" | cut -d, -f"$calls")"
+    [ "$calls" -eq 1 ] && [ -n "${FAKE_LISTS_MESSAGE:-}" ] && echo "$FAKE_LISTS_MESSAGE"
+    if [ "${code:-0}" -eq 0 ] && [ -z "${FAKE_LISTS_EMPTY:-}" ]; then
+      run="${!#}"
+      mkdir -p "data/lists/drug-shortage/$run"
+      echo '{}' > "data/lists/drug-shortage/$run/records.jsonl"
+    fi
+    exit "${code:-0}" ;;
   cache-invalidate|notify-emails) exit 4 ;;
   sfda-withdraw-absent) exit 2 ;;
   *) exit "${FAKE_OTHER_CODE:-0}" ;;
@@ -43,8 +55,10 @@ def run_script(
     tmp_path: Path, update_code: int, other_code: int = 0, extra_env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     (tmp_path / "scripts").mkdir()
-    script = tmp_path / "scripts" / "daily_refresh.sh"
-    script.write_bytes((ROOT / "scripts" / "daily_refresh.sh").read_bytes().replace(b"\r\n", b"\n"))
+    script = tmp_path / "scripts" / "weekly_refresh.sh"
+    script.write_bytes(
+        (ROOT / "scripts" / "weekly_refresh.sh").read_bytes().replace(b"\r\n", b"\n")
+    )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     uv = bin_dir / "uv"
@@ -56,13 +70,14 @@ def run_script(
         "STEPS": "drugs",
         "FAKE_UPDATE_CODE": str(update_code),
         "FAKE_OTHER_CODE": str(other_code),
+        "RESUME_WAIT": "0",
         # in CI the real job summary must not collect the fake runs
         "GITHUB_STEP_SUMMARY": "",
         **(extra_env or {}),
     }
     assert BASH is not None
     return subprocess.run(  # noqa: S603
-        [BASH, "scripts/daily_refresh.sh"],
+        [BASH, "scripts/weekly_refresh.sh"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -102,7 +117,11 @@ def test_every_step_writes_one_json_event(tmp_path: Path) -> None:
     run_script(tmp_path, update_code=2)
 
     steps = [e for e in events(tmp_path) if e["event"] == "step"]
-    assert [e["step"] for e in steps][:2] == ["drugs-update", "drugs-load"]
+    assert [e["step"] for e in steps][:3] == [
+        "drugs-update",
+        "drugs-update-missing-pages",
+        "drugs-load",
+    ]
     update = steps[0]
     assert update["exit_code"] == 2
     assert update["failed"] is False  # a partial crawl is not a failure
@@ -140,57 +159,110 @@ def test_the_events_never_hold_log_text(tmp_path: Path) -> None:
         }
 
 
-def loaded_before(tmp_path: Path, run_id: str = "update-20261101") -> None:
-    sfda = tmp_path / "data" / "sfda"
-    (sfda / run_id).mkdir(parents=True)
-    (sfda / run_id / "records.jsonl").write_text("{}" + chr(10), encoding="utf-8")
-    (sfda / "loaded.json").write_text(json.dumps({"run_id": run_id}), encoding="utf-8")
-
-
 def load_log(tmp_path: Path) -> str:
     (day,) = (tmp_path / "data" / "refresh").glob("20*")
     return (day / "drugs-load.log").read_text(encoding="utf-8")
 
 
-def test_the_load_takes_only_what_changed_since_the_run_last_loaded(tmp_path: Path) -> None:
-    loaded_before(tmp_path)
+def test_the_weekly_load_always_takes_every_drug(tmp_path: Path) -> None:
+    run_script(tmp_path, update_code=0)
 
-    run_script(tmp_path, update_code=0, extra_env={"FULL_LOAD": "1"})
-
-    assert "--changed-since update-20261101" in load_log(tmp_path)
-
-
-def test_fridays_load_everything(tmp_path: Path) -> None:
-    loaded_before(tmp_path)
-
-    run_script(tmp_path, update_code=0, extra_env={"FULL_LOAD": "5"})
-
+    assert "sfda-load" in load_log(tmp_path)
     assert "--changed-since" not in load_log(tmp_path)
 
 
-def test_without_a_loaded_run_on_this_machine_everything_is_loaded(tmp_path: Path) -> None:
-    run_script(tmp_path, update_code=0, extra_env={"FULL_LOAD": "1"})
+def test_a_server_error_of_the_site_is_resumed(tmp_path: Path) -> None:
+    # run 50000062123 (2026-12-17): page 316 answered HTTP 500 three times in 90 seconds
+    result = run_script(
+        tmp_path,
+        update_code=3,
+        extra_env={
+            "FAKE_UPDATE_CODES": "3,3,0",
+            "FAKE_UPDATE_MESSAGE": "ERROR crawl stopped: https://www.sfda.gov.sa/en/drugs-list"
+            "?page=316: HTTP 500 (run update-20261217 can be resumed with --run-id)",
+        },
+    )
+    assert "| drugs-update-retry2 | exit 0 |" in result.stdout
+    assert "| drugs-load | exit 0 |" in result.stdout
+    assert result.returncode == 0, result.stdout
 
-    assert "--changed-since" not in load_log(tmp_path)
+
+def test_a_partial_drug_crawl_is_resumed_once_for_its_missing_pages(tmp_path: Path) -> None:
+    result = run_script(tmp_path, update_code=2, extra_env={"FAKE_UPDATE_CODES": "2,0"})
+
+    assert "| drugs-update-missing-pages | exit 0 |" in result.stdout
+    assert result.returncode == 0, result.stdout
 
 
-def test_a_successful_load_remembers_its_run(tmp_path: Path) -> None:
-    loaded_before(tmp_path)
-
-    run_script(tmp_path, update_code=0, extra_env={"FULL_LOAD": "1"})
-
-    loaded = json.loads((tmp_path / "data" / "sfda" / "loaded.json").read_text(encoding="utf-8"))
-    assert loaded["run_id"].startswith("update-20")
-    assert loaded["run_id"] != "update-20261101"
+LISTS = {"STEPS": "lists", "FAST_LISTS": "drug-shortage", "MONTHLY_LISTS": "drug-shortage"}
 
 
-def test_a_failed_load_keeps_the_earlier_run(tmp_path: Path) -> None:
-    loaded_before(tmp_path)
+def test_a_list_the_site_failed_on_is_crawled_again(tmp_path: Path) -> None:
+    # run 49522649424 (2026-12-15): both shortage lists came back without their table
+    result = run_script(
+        tmp_path,
+        update_code=0,
+        extra_env={
+            **LISTS,
+            "FAKE_LISTS_CODES": "2,0",
+            "FAKE_LISTS_MESSAGE": "ERROR drug-shortage stopped: https://www.sfda.gov.sa/en/x: "
+            "no table with a header row was found (resume with --run-id lists-20261215)",
+        },
+    )
+    assert "| lists-crawl-retry1 | exit 0 |" in result.stdout
+    assert "| lists-load | exit 0 |" in result.stdout
+    assert result.returncode == 0, result.stdout
 
-    run_script(tmp_path, update_code=0, other_code=1, extra_env={"FULL_LOAD": "1"})
 
-    loaded = json.loads((tmp_path / "data" / "sfda" / "loaded.json").read_text(encoding="utf-8"))
-    assert loaded["run_id"] == "update-20261101"
+def test_a_list_with_a_known_gap_is_not_crawled_again(tmp_path: Path) -> None:
+    result = run_script(tmp_path, update_code=0, extra_env={**LISTS, "FAKE_LISTS_CODES": "2,0"})
+
+    assert "lists-crawl-retry" not in result.stdout
+
+
+def complete_marker(tmp_path: Path) -> bool:
+    return (tmp_path / "data" / "refresh" / "COMPLETE").exists()
+
+
+def test_only_a_whole_run_leaves_the_complete_marker(tmp_path: Path) -> None:
+    whole = {**LISTS, "STEPS": "drugs,lists"}
+    for name, code, extra, expected in (
+        ("whole", 0, whole, True),
+        ("partial", 2, whole, False),  # green, but the retry of the next day must run
+        ("failed", 1, whole, False),
+        ("drugs-only", 0, {"STEPS": "drugs"}, False),
+    ):
+        folder = tmp_path / name
+        folder.mkdir()
+        run_script(folder, update_code=code, extra_env=extra)
+        assert complete_marker(folder) is expected, name
+
+
+def test_the_committed_baseline_is_used_when_the_last_complete_run_is_gone(tmp_path: Path) -> None:
+    sfda = tmp_path / "data" / "sfda"
+    sfda.mkdir(parents=True)
+    (sfda / "latest.json").write_text('{"run_id": "update-20261201"}', encoding="utf-8")
+
+    run_script(tmp_path, update_code=0)
+
+    (day,) = (tmp_path / "data" / "refresh").glob("20*")
+    log = (day / "drugs-update.log").read_text(encoding="utf-8")
+    assert "--baseline full-20261116" in log
+
+
+def test_the_run_the_next_one_compares_with_is_never_cleaned_up(tmp_path: Path) -> None:
+    sfda = tmp_path / "data" / "sfda"
+    long_ago = time.time() - 90 * 86400
+    for run_id in ("update-20260901", "update-20260908"):
+        (sfda / run_id).mkdir(parents=True)
+        (sfda / run_id / "records.jsonl").write_text("{}\n", encoding="utf-8")
+        os.utime(sfda / run_id, (long_ago, long_ago))
+    (sfda / "latest.json").write_text('{"run_id": "update-20260908"}', encoding="utf-8")
+
+    run_script(tmp_path, update_code=0)
+
+    assert (sfda / "update-20260908").exists()
+    assert not (sfda / "update-20260901").exists()
 
 
 SFDA_PAGE_WITHOUT_TABLE = (
@@ -268,7 +340,9 @@ def test_the_names_step_alone_still_succeeds(tmp_path: Path) -> None:
 def test_a_lists_run_with_nothing_loadable_is_a_failure(tmp_path: Path) -> None:
     # the fake crawl writes no records, as a crawl that read zero rows would
     result = run_script(
-        tmp_path, update_code=0, extra_env={"STEPS": "lists", "FAST_LISTS": "drug-shortage"}
+        tmp_path,
+        update_code=0,
+        extra_env={"STEPS": "lists", "FAST_LISTS": "drug-shortage", "FAKE_LISTS_EMPTY": "1"},
     )
 
     assert "nothing loadable" in result.stdout
@@ -287,7 +361,7 @@ def step_summary(
 def test_a_failed_step_is_named_in_an_annotation_and_the_job_summary(tmp_path: Path) -> None:
     result, summary = step_summary(tmp_path, update_code=1)
 
-    assert "::error title=daily refresh: drugs-update::drugs-update exited 1" in result.stdout
+    assert "::error title=weekly refresh: drugs-update::drugs-update exited 1" in result.stdout
     assert "### drugs-update exited non-zero" in summary
     assert summary.rstrip().endswith("1 step(s) failed: drugs-update(exit 1)")
     assert "drugs-update(exit 1)" in result.stderr
