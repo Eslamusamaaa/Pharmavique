@@ -1,0 +1,28 @@
+# Grouped update proposals, so a week brings a few pull requests and not thirty. CI runs on each.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+    open-pull-requests-limit: 3
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Expo fixes the versions of its packages for each SDK (`npx expo install --check`): only security
+  # updates are proposed for the app, nothing on a schedule.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
