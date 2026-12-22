@@ -29,7 +29,7 @@ export type SavedMedicines = { count: number; items: SavedMedicine[]; allergy_no
 
 export type AlertItem = {
   id: string;
-  kind: 'price_changed' | 'withdrawn' | 'relisted';
+  kind: 'price_changed' | 'withdrawn' | 'relisted' | 'shortage' | 'shortage_resolved' | 'safety_notice';
   register_number: string;
   product: Product | null;
   occurred_at: string;

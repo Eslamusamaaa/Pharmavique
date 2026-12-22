@@ -1,7 +1,8 @@
 """Saved medicines, allergies and alerts, and the handler that turns catalog events into alerts.
 
-An alert says what changed in the registry (a price, a withdrawal) and nothing about what to do.
-Events arrive at least once, so the handler is idempotent: a person gets one alert per event.
+An alert says what SFDA changed or published (a price, a withdrawal, a shortage) and nothing about
+what to do. Events arrive at least once, so the handler is idempotent: a person gets one alert per
+event.
 """
 
 from collections.abc import Iterable, Mapping
@@ -31,6 +32,21 @@ _KINDS = {
     "catalog.ProductWithdrawn": AlertKind.WITHDRAWN,
     "catalog.ProductRelisted": AlertKind.RELISTED,
 }
+_NOTICE = "catalog.ProductNoticePublished"
+_NOTICE_KINDS = {
+    "drug-shortage": AlertKind.SHORTAGE,
+    "drug-shortage-resolved": AlertKind.SHORTAGE_RESOLVED,
+    "safety-alert": AlertKind.SAFETY_NOTICE,
+    "dhpc": AlertKind.SAFETY_NOTICE,
+    "drugs-circulars": AlertKind.SAFETY_NOTICE,
+    "safety-labeling": AlertKind.SAFETY_NOTICE,
+}
+
+
+def _kind(event: StoredEvent) -> AlertKind | None:
+    if event.event_type == _NOTICE:
+        return _NOTICE_KINDS.get(str(event.payload.get("list_name")))
+    return _KINDS.get(event.event_type)
 
 
 def _price_text(price: Mapping[str, Any] | None) -> str | None:
@@ -40,6 +56,10 @@ def _price_text(price: Mapping[str, Any] | None) -> str | None:
 
 
 def _details(event: StoredEvent) -> dict[str, str | None]:
+    if event.event_type == _NOTICE:
+        return {
+            key: event.payload.get(key) for key in ("list_name", "about", "title", "source_url")
+        }
     if event.event_type != "catalog.PriceChanged":
         return {}
     old, new = event.payload.get("old_price"), event.payload.get("new_price")
@@ -121,7 +141,7 @@ class WatchlistService:
     # ---- events ---------------------------------------------------------------------------
     async def on_event(self, event: StoredEvent) -> None:
         """Make an alert for everyone who saved the product the event is about."""
-        kind = _KINDS.get(event.event_type)
+        kind = _kind(event)
         if kind is None or event.payload.get("market") != _MARKET:
             return
         register_number = str(event.payload["register_number"])

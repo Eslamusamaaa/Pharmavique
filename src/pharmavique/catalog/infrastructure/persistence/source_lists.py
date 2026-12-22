@@ -1,18 +1,20 @@
 """Postgres store for the official SFDA lists and their product links."""
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.catalog.application.list_loading import SourceListRow
-from pharmavique.catalog.domain.list_linking import LinkableProduct, RowLink
+from pharmavique.catalog.domain.list_linking import Confidence, LinkableProduct, RowLink
 from pharmavique.catalog.infrastructure.persistence.models import (
     ProductRow,
     SourceListLinkRow,
     SourceListRowRow,
 )
+from pharmavique.catalog.infrastructure.persistence.outbox import SqlAlchemyOutbox
+from pharmavique.shared_kernel.events import IntegrationEvent
 
 _MARKET = "SA"
 _CHUNK = 1000
@@ -58,11 +60,40 @@ class SqlAlchemySourceListStore:
                 for number, data in result.all()
             ]
 
+    async def stored_links(self, list_name: str) -> list[tuple[str, RowLink]] | None:
+        async with self._session_factory() as session:
+            loaded = await session.execute(
+                select(SourceListRowRow.row_key)
+                .where(SourceListRowRow.list_name == list_name)
+                .limit(1)
+            )
+            if loaded.first() is None:
+                return None
+            links = await session.execute(
+                select(
+                    SourceListRowRow.entity_key,
+                    SourceListLinkRow.register_number,
+                    SourceListLinkRow.confidence,
+                    SourceListLinkRow.reason,
+                )
+                .join(
+                    SourceListLinkRow,
+                    (SourceListLinkRow.list_name == SourceListRowRow.list_name)
+                    & (SourceListLinkRow.row_key == SourceListRowRow.row_key),
+                )
+                .where(SourceListRowRow.list_name == list_name)
+            )
+            return [
+                (entity, RowLink(number, cast(Confidence, confidence), reason))
+                for entity, number, confidence, reason in links
+            ]
+
     async def replace(
         self,
         list_name: str,
         rows: Sequence[SourceListRow],
         links: Mapping[str, Sequence[RowLink]],
+        events: Sequence[IntegrationEvent] = (),
     ) -> None:
         row_values = [
             {
@@ -107,3 +138,5 @@ class SqlAlchemySourceListStore:
                 await session.execute(insert(SourceListRowRow), chunk)
             for chunk in _chunks(link_values):
                 await session.execute(insert(SourceListLinkRow), chunk)
+            if events:
+                await SqlAlchemyOutbox(session).add(events)

@@ -1,4 +1,5 @@
-// Changes the registry made to MY medicines only (a price, a withdrawal, a return to the list).
+// What SFDA changed or published about MY medicines only: a price, a withdrawal, a return to the list,
+// a shortage, a safety notice.
 import { router } from 'expo-router';
 import { BellIcon } from '@/components/icons';
 import { Pressable, View } from 'react-native';
@@ -12,6 +13,9 @@ const KIND_AR: Record<AlertItem['kind'], string> = {
   price_changed: 'تغيّر السعر',
   withdrawn: 'انسحب من السجل',
   relisted: 'رجع للسجل',
+  shortage: 'الهيئة أضافته لقائمة نقص الأدوية',
+  shortage_resolved: 'الهيئة تقول إن نقصه انتهى',
+  safety_notice: 'الهيئة نشرت تنبيه سلامة يذكره',
 };
 
 function detail(a: AlertItem): string {
@@ -19,7 +23,10 @@ function detail(a: AlertItem): string {
     const { old_price: from, new_price: to } = a.details;
     if (from && to) return `${KIND_AR[a.kind]}: من ${from} إلى ${to}`;
   }
-  return KIND_AR[a.kind];
+  let label = KIND_AR[a.kind] ?? 'فيه تحديث من الهيئة';
+  if (a.kind === 'safety_notice' && a.details.about === 'substance') label = 'الهيئة نشرت تنبيه سلامة عن مادة فعالة فيه';
+  if (a.details.list_name === 'drugs-circulars') label = 'الهيئة نشرت تعميم سحب أو تحذير يذكره';
+  return a.details.title ? `${label}: ${a.details.title}` : label;
 }
 
 export function AlertsSection({ alerts, onChanged }: { alerts: Alerts | null; onChanged: () => void }) {
@@ -61,7 +68,7 @@ export function AlertsSection({ alerts, onChanged }: { alerts: Alerts | null; on
         ))
       ) : (
         <T size={14} color={c.ink2}>
-          ما فيه تنبيهات. توصلك هنا فقط إذا تغيّر سعر دواء من أدويتك أو انسحب من السجل.
+          ما فيه تنبيهات. توصلك هنا إذا تغيّر سعر دواء من أدويتك أو انسحب من السجل، أو أعلنت الهيئة عن نقصه أو نشرت تنبيه سلامة عنه.
         </T>
       )}
     </View>

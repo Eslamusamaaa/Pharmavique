@@ -247,6 +247,41 @@ async def test_withdrawn_and_relisted_products_alert_their_holders(
     assert [a.kind for a in store.alert_rows] == [kind]
 
 
+@pytest.mark.parametrize(
+    ("list_name", "kinds"),
+    [
+        ("drug-shortage", [AlertKind.SHORTAGE]),
+        ("drug-shortage-resolved", [AlertKind.SHORTAGE_RESOLVED]),
+        ("safety-alert", [AlertKind.SAFETY_NOTICE]),
+        ("drug-companies", []),
+    ],
+)
+async def test_a_new_notice_alerts_the_holders_of_the_product_it_names(
+    list_name: str, kinds: list[AlertKind]
+) -> None:
+    svc, store = service()
+    await svc.save_medicine(uuid4(), "111")
+    details = {
+        "list_name": list_name,
+        "about": "product",
+        "title": "Risk of X",
+        "source_url": "https://x.test/a",
+    }
+
+    await svc.on_event(
+        StoredEvent(
+            uuid4(),
+            "catalog.ProductNoticePublished",
+            1,
+            NOW,
+            {"market": "SA", "register_number": "111", **details},
+        )
+    )
+
+    assert [a.kind for a in store.alert_rows] == kinds
+    assert all(a.details == details for a in store.alert_rows)
+
+
 async def test_other_events_and_other_markets_are_ignored() -> None:
     svc, store = service()
     await svc.save_medicine(uuid4(), "111")

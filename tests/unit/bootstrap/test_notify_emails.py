@@ -201,6 +201,28 @@ def test_the_digest_says_what_changed_and_never_what_to_do() -> None:
     assert "2 " in message.subject
 
 
+def test_a_notice_links_to_the_official_page_only_and_tells_a_substance_from_a_product() -> None:
+    user = uuid4()
+    page = "https://www.sfda.gov.sa/en/x"
+    message = build_digest(
+        "a@example.com",
+        [
+            alert(user, "1", AlertKind.SHORTAGE, source_url=page),
+            alert(user, "2", AlertKind.SAFETY_NOTICE, about="product", title="Risk of X"),
+            alert(user, "3", AlertKind.SAFETY_NOTICE, about="substance", source_url="http://e.v"),
+            alert(user, "4", AlertKind.SAFETY_NOTICE, list_name="drugs-circulars"),
+        ],
+        {"1": "A", "2": "B", "3": "C", "4": "D"},
+        None,
+    )
+    assert "A was added to SFDA's drug shortage list" in message.text
+    assert page in message.text
+    assert "B is named in a new SFDA safety notice (Risk of X)" in message.text
+    assert "C contains a substance named in a new SFDA safety notice" in message.text
+    assert "D is named in a new SFDA recall or warning circular" in message.text
+    assert "http://e.v" not in message.text
+
+
 def test_a_price_in_an_assumed_currency_is_marked_as_assumed() -> None:
     message = build_digest(
         "a@example.com",

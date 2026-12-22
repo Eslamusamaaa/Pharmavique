@@ -43,3 +43,15 @@ class ProductDetailsChanged(IntegrationEvent):
     market: Market
     register_number: str
     changed_fields: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProductNoticePublished(IntegrationEvent):
+    """An official list (a shortage, a safety notice) has a new row about this product."""
+
+    market: Market
+    register_number: str
+    list_name: str  # as in `source_list_rows`, for example "drug-shortage"
+    about: str  # "product", or "substance" when the row names only an ingredient of it
+    title: str | None  # what the row says, as the source wrote it
+    source_url: str | None

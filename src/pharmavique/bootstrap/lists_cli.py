@@ -18,6 +18,7 @@ from pharmavique.catalog.application.list_loading import (
     SourceListRow,
 )
 from pharmavique.catalog.infrastructure.persistence.source_lists import SqlAlchemySourceListStore
+from pharmavique.foundation.clock import SystemClock
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
 
 EXIT_OK = 0
@@ -104,7 +105,13 @@ def read_rows(path: Path) -> list[SourceListRow]:
 def describe(report: ListLoadReport) -> str:
     return (
         f"{report.list_name}: {report.rows} rows, {report.rows_with_links} linked to drugs "
-        f"(matched links {report.matched_links}, possible links {report.possible_links})"
+        f"(matched links {report.matched_links}, possible links {report.possible_links}), "
+        f"{report.notices} new notices about drugs"
+        + (
+            f" ({report.notices_held} HELD BACK: too many to be news)"
+            if report.notices_held
+            else ""
+        )
     )
 
 
@@ -119,7 +126,9 @@ async def load(args: argparse.Namespace) -> int:
     names = args.lists.split(",") if args.lists else list(PRODUCT_LISTS)
     engine = create_engine(secret.get_secret_value())
     try:
-        loader = LoadSourceList(SqlAlchemySourceListStore(create_session_factory(engine)))
+        loader = LoadSourceList(
+            SqlAlchemySourceListStore(create_session_factory(engine)), SystemClock()
+        )
         for name in names:
             path = Path(args.root) / name / args.run_id / "records.jsonl"
             if not path.exists():

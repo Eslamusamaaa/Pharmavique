@@ -1,8 +1,8 @@
 """The email that tells someone what changed for their saved medicines.
 
-It states what the registry says changed (a price, a withdrawal, a relisting) and nothing about what
-to do. Arabic first, English below. It carries no allergy, no list of medicines beyond the ones the
-alerts are about, and an unsubscribe link.
+It states what SFDA changed or published (a price, a withdrawal, a shortage, a safety notice) and
+nothing about what to do. Arabic first, English below. It carries no allergy, no list of medicines
+beyond the ones the alerts are about, and an unsubscribe link.
 """
 
 from collections.abc import Mapping, Sequence
@@ -15,10 +15,16 @@ MAX_LINES = 20
 _AR = {
     AlertKind.WITHDRAWN: "انسحب من سجل الهيئة",
     AlertKind.RELISTED: "رجع لسجل الهيئة",
+    AlertKind.SHORTAGE: "الهيئة أضافته لقائمة نقص الأدوية",
+    AlertKind.SHORTAGE_RESOLVED: "الهيئة تقول إن نقصه انتهى",
+    AlertKind.SAFETY_NOTICE: "الهيئة نشرت تنبيه سلامة يذكره",
 }
 _EN = {
     AlertKind.WITHDRAWN: "was withdrawn from the SFDA registry",
     AlertKind.RELISTED: "is listed in the SFDA registry again",
+    AlertKind.SHORTAGE: "was added to SFDA's drug shortage list",
+    AlertKind.SHORTAGE_RESOLVED: "is no longer short, according to SFDA",
+    AlertKind.SAFETY_NOTICE: "is named in a new SFDA safety notice",
 }
 
 
@@ -37,7 +43,20 @@ def _line(alert: Alert, name: str) -> tuple[str, str]:
         basis = " (العملة افتراض منّا)" if price and price[1] == "owner_assumption" else ""
         basis_en = " (currency assumed by us)" if price and price[1] == "owner_assumption" else ""
         return (f"{name}: تغيّر السعر {change}{basis}", f"{name}: price changed {change}{basis_en}")
-    return f"{name}: {_AR[alert.kind]}", f"{name} {_EN[alert.kind]}"
+    ar, en = _AR[alert.kind], _EN[alert.kind]
+    if alert.kind is AlertKind.SAFETY_NOTICE and alert.details.get("about") == "substance":
+        ar = "الهيئة نشرت تنبيه سلامة عن مادة فعالة فيه"
+        en = "contains a substance named in a new SFDA safety notice"
+    elif alert.details.get("list_name") == "drugs-circulars":
+        ar = "الهيئة نشرت تعميم سحب أو تحذير يذكره"
+        en = "is named in a new SFDA recall or warning circular"
+    title, url = alert.details.get("title"), alert.details.get("source_url")
+    about = f" ({title})" if title else ""
+    link = f"\n  {url}" if url and url.startswith("https://www.sfda.gov.sa/") else ""
+    return (
+        f"{name}: {ar}{about}{link}",
+        f"{name} {en}{about}{link}",
+    )
 
 
 def build_digest(

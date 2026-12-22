@@ -25,6 +25,9 @@ class AlertKind(StrEnum):
     PRICE_CHANGED = "price_changed"
     WITHDRAWN = "withdrawn"
     RELISTED = "relisted"
+    SHORTAGE = "shortage"  # SFDA lists the medicine as short
+    SHORTAGE_RESOLVED = "shortage_resolved"
+    SAFETY_NOTICE = "safety_notice"  # an SFDA alert, letter, recall or label change names it
 
 
 class MedicineStatus(StrEnum):

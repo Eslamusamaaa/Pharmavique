@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmavique.catalog.application.handlers import ApplyCatalogChangesHandler
+from pharmavique.catalog.application.list_loading import LoadSourceList, SourceListRow
 from pharmavique.catalog.contracts.commands import (
     ApplyCatalogChanges,
     IngredientLineDto,
@@ -17,6 +18,7 @@ from pharmavique.catalog.infrastructure.persistence.price_changes import (
     SqlAlchemyIngredientReader,
     SqlAlchemyPriceChangeReader,
 )
+from pharmavique.catalog.infrastructure.persistence.source_lists import SqlAlchemySourceListStore
 from pharmavique.catalog.infrastructure.persistence.unit_of_work import (
     SqlAlchemyCatalogUnitOfWork,
 )
@@ -150,3 +152,41 @@ async def test_ingredient_names_are_found_by_prefix_and_checked_exactly(rig: Rig
     assert await reader.find_ingredients(Market.SA, "100%", 10) == ()  # a literal, not a wildcard
     assert await reader.is_ingredient(Market.SA, "paracetamol") is True
     assert await reader.is_ingredient(Market.SA, "para") is False
+
+
+def label_change(key: str) -> SourceListRow:
+    return SourceListRow(
+        key=key,
+        entity_key=key,
+        link=None,
+        cells=(("Trade Name", "TRADE-a"), ("Scientific Name", "PARACETAMOL")),
+        list_page=0,
+        source="sfda-list-safety-labeling",
+        source_ref="https://example.test/list",
+        snapshot_id="run",
+        fetched_at=NOW,
+        trust="official",
+    )
+
+
+async def test_a_new_row_that_names_a_product_is_published_once(rig: Rig) -> None:
+    await rig.load("run-1", snapshot("a", "5"))
+    loader = LoadSourceList(SqlAlchemySourceListStore(rig.session_factory), rig.clock)
+    first, second = label_change("k1"), label_change("k2")
+    await loader.run("safety-labeling", [first])  # the first load is not news
+    seen: list[StoredEvent] = []
+
+    async def collect(event: StoredEvent) -> None:
+        seen.append(event)
+
+    relay = OutboxRelay([SqlAlchemyOutboxPublisher(rig.session_factory)], [collect])
+    await relay.run_until_empty()
+    seen.clear()
+
+    await loader.run("safety-labeling", [first, second])
+    await loader.run("safety-labeling", [first, second])  # nothing new the second time
+    await relay.run_until_empty()
+
+    assert [e.event_type for e in seen] == ["catalog.ProductNoticePublished"]
+    assert seen[0].payload["register_number"] == "a"
+    assert seen[0].payload["list_name"] == "safety-labeling"

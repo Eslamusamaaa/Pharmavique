@@ -263,7 +263,26 @@ if has_step lists; then
         scsv="$(IFS=,; echo "${shortage[*]}")"
         step shortage-details 0 sfda-list-details --list-run-id "$run" --lists "$scsv" --reuse-from-run "${earlier:-lists-1}"
       fi
+      # A recall names its product (register number, substances) only on its own page too: without
+      # the pages no recall is linked to a product for certain.
+      case ",$csv," in
+        *",drugs-circulars,"*)
+          earlier=""
+          for dir in $(ls -d data/lists/drugs-circulars/lists-20* 2>/dev/null | sort -r); do
+            if [ "$(basename "$dir")" != "$run" ] && [ -f "$dir/details.jsonl" ]; then
+              earlier="$(basename "$dir")"
+              break
+            fi
+          done
+          step circular-details 0 sfda-list-details --list-run-id "$run" --lists drugs-circulars --reuse-from-run "${earlier:-lists-1}"
+          ;;
+      esac
       step lists-load 0 sfda-lists-load --lists "$csv" --run-id "$run"
+      # new shortages and safety notices reach the people who saved those medicines
+      if [ "$LAST_CODE" -eq 0 ]; then
+        step alerts-relay-lists 0 outbox-relay --once
+        step alerts-email-lists 0,4 notify-emails    # 4: not configured, nothing to send
+      fi
       step cache-invalidate-lists 0,4 cache-invalidate
       # The assistant's cited passages: only rows that have no chunks yet get their documents read,
       # and their chunks are ADDED (a plain build would replace full chunks with thin ones).

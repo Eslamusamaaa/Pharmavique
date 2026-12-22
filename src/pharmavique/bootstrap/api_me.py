@@ -32,6 +32,9 @@ DIGEST_KINDS = {
     AlertKind.PRICE_CHANGED: "تغيير سعر",
     AlertKind.WITHDRAWN: "سحب من السجل",
     AlertKind.RELISTED: "رجوع للسجل",
+    AlertKind.SHORTAGE: "نقص في التوفر",
+    AlertKind.SHORTAGE_RESOLVED: "انتهاء نقص",
+    AlertKind.SAFETY_NOTICE: "تنبيه سلامة",
 }
 
 

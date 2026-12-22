@@ -8,6 +8,7 @@ production. Isolation is checked at the database, not only in the repository's o
 import asyncio
 import secrets
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -243,6 +244,16 @@ async def test_alerts_waiting_for_the_email_digest_are_found_and_marked_once_han
     await store.mark_emailed([x.id for x in waiting], NOW)
     assert await store.pending_email_alerts(10) == []
     assert len(await store.alerts(a, unread_only=False, limit=5)) == 1  # the inbox keeps it
+
+
+@pytest.mark.parametrize("kind", list(AlertKind))
+async def test_every_kind_of_alert_can_be_stored(
+    limited: async_sessionmaker[AsyncSession], kind: AlertKind
+) -> None:
+    store = PostgresWatchlistStore(limited)
+    me = uuid4()
+    await store.add_alert(replace(alert(me), kind=kind))
+    assert [a.kind for a in await store.alerts(me, unread_only=False, limit=5)] == [kind]
 
 
 async def test_an_alert_is_stored_once_per_event_and_can_be_read(

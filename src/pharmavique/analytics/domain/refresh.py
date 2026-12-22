@@ -16,6 +16,7 @@ OK_EXIT_CODES = {
     "drugs-withdraw": {0, 2},  # 2: a safeguard held, nothing was withdrawn
     "lists-crawl": {0, 2},  # 2: a list finished with holes
     "alerts-email": {0, 4},  # 4: no mail backend configured
+    "alerts-email-lists": {0, 4},
     "cache-invalidate": {0, 4},  # 4: no shared cache in this deployment
     "cache-invalidate-lists": {0, 4},
     "knowledge-ocr": {0, 8},  # 8: no Cloudflare account
