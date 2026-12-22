@@ -7,6 +7,7 @@ Only a step that really failed (nothing loaded) turns the run red.
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -24,6 +25,7 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 FAKE_UV = """#!/usr/bin/env bash
 echo "$@"
 command="$8"
+[ "$command" = "${FAKE_HANGS:-}" ] && exec sleep 60
 case "$command" in
   sfda-update)
     # one exit code per call (FAKE_UPDATE_CODES=3,0: stopped, then resumed to the end)
@@ -403,3 +405,30 @@ def test_a_failed_load_sends_no_alerts(tmp_path: Path) -> None:
     assert not (day / "alerts-relay.log").exists()
     attention = (tmp_path / "data" / "refresh" / "ATTENTION.md").read_text(encoding="utf-8")
     assert "alerts were NOT sent" in attention
+
+
+def test_a_step_that_hangs_is_stopped_at_its_limit_and_the_next_steps_still_run(
+    tmp_path: Path,
+) -> None:
+    started = time.monotonic()
+    result = run_script(
+        tmp_path, update_code=0, extra_env={"FAKE_HANGS": "search-reindex", "STEP_LIMIT": "2s"}
+    )
+
+    assert time.monotonic() - started < 50  # the hanging step alone would take 60 seconds
+    assert "search-reindex was stopped at its time limit (2s)" in result.stdout
+    assert "| similar-names | exit 0 |" in result.stdout
+    assert result.returncode == 1
+
+
+def test_the_workflow_limits_the_refresh_and_leaves_time_to_report_a_stop() -> None:
+    # A step that runs out of time fails, so the alert email goes out; a job that runs out of time
+    # is cancelled, and `if: failure()` is then false.
+    text = (ROOT / ".github" / "workflows" / "weekly-refresh.yml").read_text(encoding="utf-8")
+    job = re.search(r"^  refresh:\n(?:.*\n)*?    timeout-minutes: (\d+)", text, re.MULTILINE)
+    step = re.search(r"^      - name: Refresh\n        timeout-minutes: (\d+)", text, re.MULTILINE)
+
+    assert job is not None
+    assert step is not None
+    assert int(step[1]) <= 240
+    assert int(job[1]) >= int(step[1]) + 20

@@ -129,7 +129,8 @@ explained in `ATTENTION.md`).
 | `knowledge-*` | the documents, chunks or embeddings of the new knowledge rows | `steps=lists` with `fast_lists=dhpc,safety-alert,drugs-circulars,rmm,safety-labeling` |
 | `STEPS` | a typo in the steps input | the right steps |
 | the secret guard step | a secret is missing or empty | add the secret, then the same inputs |
-| no annotation, the job stopped at 330 minutes | the run was too slow that night | `steps=lists`, then `steps=drugs` |
+| "stopped at its time limit" on one step | it ran longer than `STEP_LIMIT` (150 minutes) and was stopped; the next steps still ran | the step's own row above |
+| the step `Refresh` timed out | the whole refresh took more than 240 minutes | `steps=lists`, then `steps=drugs` |
 
 Every one is safe to repeat: the run id is `update-<date>` or `lists-<date>` in UTC, so a re-run on
 the same UTC day resumes the same run from the cache, and `sfda-load` takes only what changed since

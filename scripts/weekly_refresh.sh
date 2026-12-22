@@ -42,6 +42,10 @@ fi
 # Drugs whose details are read again although the list shows no change, oldest first: the whole
 # registry (about 9,200) in six or seven weeks. 580 drugs took 36 minutes on 2026-12-22.
 RECHECK="${RECHECK:-1500}"
+# No single step may run longer (the longest, the drug crawl, needs about an hour and a half): one that
+# hangs is stopped, counts as failed, and the next steps still run. The whole run has its own limit
+# in the workflow.
+STEP_LIMIT="${STEP_LIMIT:-150m}"
 BASELINE="${BASELINE:-full-20261116}"
 FAST_LISTS="${FAST_LISTS:-drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals}"
 MONTHLY_LISTS="${MONTHLY_LISTS:-drug-companies}"
@@ -88,7 +92,8 @@ diagnose() {
 }
 
 has_step() { case ",$STEPS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
-cli() { uv run --no-sync python -X utf8 -m pharmavique.bootstrap.cli "$@"; }
+# 124 (137 when it had to be killed): stopped at the limit
+cli() { timeout --kill-after=60 "$STEP_LIMIT" uv run --no-sync python -X utf8 -m pharmavique.bootstrap.cli "$@"; }
 
 # step <name> <exit codes that are not failures, comma separated> <cli arguments...>
 step() {
@@ -104,6 +109,9 @@ step() {
   case ",$ok," in *",$code,"*) ;; *)
     failed=$((failed + 1)); bad=true; FAILED_STEPS="$FAILED_STEPS $name(exit $code)"
     echo "::error title=weekly refresh: $name::$name exited $code after $minutes min"
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+      echo "::error title=weekly refresh: $name::$name was stopped at its time limit ($STEP_LIMIT)"
+    fi
     diagnose "$name"
     ;;
   esac

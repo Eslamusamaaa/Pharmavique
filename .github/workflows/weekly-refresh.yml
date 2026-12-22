@@ -64,7 +64,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 270 # the refresh itself has 240: see its step
     # Only what is not secret sits here, so checkout, setup-uv, the installs and the uploads never
     # see a credential. Each secret is given to the steps that use it.
     env:
@@ -145,7 +145,11 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Four hours, and never more: a normal run needs two to three, and the waits for a failing SFDA
+      # site at most one more. The limit is on the step and not only on the job, because a step that
+      # runs out of time fails and the owner is told, while a job that does is only cancelled.
       - name: Refresh
+        timeout-minutes: 240
         env:
           PHARMAVIQUE_DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
           PHARMAVIQUE_JWT_SECRET: ${{ secrets.PHARMAVIQUE_JWT_SECRET }}
