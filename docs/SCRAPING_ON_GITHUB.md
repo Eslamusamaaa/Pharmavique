@@ -26,7 +26,8 @@ every drug and list was read; a run can be green without it, because SFDA did no
 3. The fast lists (`sfda-lists --quick`): shortages, resolved shortages, safety alerts, labeling updates,
    circulars, DHPC letters, RMM, approvals. The run in the first seven days of a month also reads the drug
    companies. The detail pages of shortages and circulars are read before the load, because only they name
-   the product. A list is loaded only with at least 85% of the baseline's rows.
+   the product. A list is loaded only with at least 85% of the baseline's rows; rows that state
+   nothing but a name are not counted.
 4. New shortages, recalls and safety notices become alerts (`alerts-relay-lists`, `alerts-email-lists`).
 5. New rows of the knowledge lists get their documents read, and their chunks added and embedded.
 

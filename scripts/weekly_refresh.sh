@@ -119,7 +119,14 @@ step() {
   LAST_CODE=$code
 }
 
-rows() { [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
+# The rows of a list that say something. A row with several cells and at most one filled does not
+# count: SFDA took 96 such rows out of safety-labeling in December 2026, and the 149 real ones then
+# looked like a half-read list of 241 at every refresh.
+rows() {
+  [ -f "$1" ] || { echo 0; return; }
+  awk '{ cells = gsub(/"value": /, "&"); empty = gsub(/"value": (""|null)/, "&")
+         if (!(cells > 1 && cells - empty <= 1)) count++ } END { print count + 0 }' "$1"
+}
 
 # ---------------------------------------------------------------------------- the drug registry
 if has_step drugs; then

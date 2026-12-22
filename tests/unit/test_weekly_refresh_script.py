@@ -43,7 +43,8 @@ case "$command" in
     if [ "${code:-0}" -eq 0 ] && [ -z "${FAKE_LISTS_EMPTY:-}" ]; then
       run="${!#}"
       mkdir -p "data/lists/drug-shortage/$run"
-      echo '{}' > "data/lists/drug-shortage/$run/records.jsonl"
+      if [ -f new-rows.jsonl ]; then cp new-rows.jsonl "data/lists/drug-shortage/$run/records.jsonl"
+      else echo '{}' > "data/lists/drug-shortage/$run/records.jsonl"; fi
     fi
     exit "${code:-0}" ;;
   cache-invalidate|notify-emails) exit 4 ;;
@@ -349,6 +350,44 @@ def test_a_lists_run_with_nothing_loadable_is_a_failure(tmp_path: Path) -> None:
 
     assert "nothing loadable" in result.stdout
     assert result.returncode == 1
+
+
+def list_rows(*cells: tuple[str | None, ...]) -> str:
+    return "".join(
+        json.dumps({"list": [{"label": f"c{n}", "value": v} for n, v in enumerate(row)]}) + "\n"
+        for row in cells
+    )
+
+
+@pytest.mark.parametrize(
+    ("read_again", "loaded"),
+    [
+        (6, True),  # only the rows that stated nothing are gone
+        (3, False),  # half of the real rows are missing: the stored list is kept
+    ],
+)
+def test_rows_that_state_nothing_do_not_count_when_a_list_is_compared(
+    tmp_path: Path, read_again: int, loaded: bool
+) -> None:
+    """SFDA took 96 empty rows (a substance name and nothing else) out of the labeling updates in
+    December 2026, so the 149 real rows looked like a half-read list of 241 at every refresh."""
+    real = [(f"drug {n}", "brand", "4.8") for n in range(6)]
+    empty: list[tuple[str | None, ...]] = [(f"drug {n}", "", None) for n in range(6)]
+    baseline = tmp_path / "data" / "lists" / "drug-shortage" / "lists-1"
+    baseline.mkdir(parents=True)
+    (baseline / "records.jsonl").write_text(
+        list_rows(*real, *empty), encoding="utf-8", newline="\n"
+    )
+    (tmp_path / "new-rows.jsonl").write_text(
+        list_rows(*real[:read_again]), encoding="utf-8", newline="\n"
+    )
+
+    result = run_script(
+        tmp_path, update_code=0, extra_env={"STEPS": "lists", "FAST_LISTS": "drug-shortage"}
+    )
+
+    assert ("| lists-load | exit 0 |" in result.stdout) is loaded, result.stdout
+    assert ("lists-load drug-shortage | skipped: 3 rows, baseline 6" in result.stdout) is not loaded
 
 
 def step_summary(
