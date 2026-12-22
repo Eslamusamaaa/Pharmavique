@@ -515,9 +515,7 @@ _COVERAGE = {
           SELECT 1 FROM interactions.contraindication c
           WHERE c.ingredient = lower(p.data->'ingredients'->0->>'name'))
     """,
-    "with a real picture": (
-        "SELECT count(*) FROM catalog.product_pictures WHERE kind = 'real'"
-    ),
+    "with a real picture": ("SELECT count(*) FROM catalog.product_pictures WHERE kind = 'real'"),
     "real pictures whose text confirms the product (OCR)": (
         "SELECT count(*) FROM catalog.product_pictures "
         "WHERE kind = 'real' AND verification = 'confirmed'"
