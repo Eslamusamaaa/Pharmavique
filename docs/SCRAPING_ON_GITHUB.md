@@ -1,47 +1,37 @@
-# Running the daily SFDA refresh on GitHub Actions
+# The weekly SFDA refresh on GitHub Actions
 
-Status 2026-11-22: **built** (`.github/workflows/daily-refresh.yml`, `scripts/daily_refresh.sh`); it runs once the repository secrets below are set. The refresh cannot run on Vercel or Neon (it needs
-Chromium and about two hours; a Vercel function stops after 300 s and Vercel Cron on the Hobby plan
-runs once a day at most). Today it runs only as the Windows task `PharmaviqueDailyRefresh` on the
-owner's laptop and writes to the **local** database, so the Neon database is not refreshed.
+`.github/workflows/weekly-refresh.yml` runs `scripts/weekly_refresh.sh` and writes to the production
+database. It cannot run on Vercel (it needs Chromium and up to three hours). Weekly since 2026-12-22
+([ADR-029](adr/ADR-029-weekly-refresh-and-removals.md)); before that it ran every night.
 
-## What was measured
+## When it runs
 
-- From a GitHub-hosted runner (Ubuntu, United States, Microsoft Azure) the SFDA site answered
-  `robots.txt` and `/en/drugs-list` with HTTP 200 (4 to 6 s per request).
-- Our own crawler (`pharmavique sfda-update --baseline full-20261116`) ran there for 4 minutes and read
-  list pages 0 to 120 of 459 without a block, about 1.8 s a page. The whole list is about 14 minutes.
-  Workflow: `.github/workflows/sfda-probe.yml` (manual, writes nothing anywhere).
-- The laptop's own history: 2026-11-21 the drug update stopped after 21 minutes (exit 3, `aborted`);
-  2026-11-22 it finished `partial` after 80 minutes and the lists crawl took 50 minutes (exit 2).
-  So a full daily refresh is about two hours and the laptop's connection makes it unreliable.
-- The repository is public, so GitHub-hosted minutes are free. A job may run 6 hours.
-
-## How it runs
-
-`.github/workflows/daily-refresh.yml` runs every day at 01:17 UTC (04:17 in Saudi Arabia; off the hour, when GitHub delays or drops fewer scheduled runs) and by hand
-(Actions, Daily refresh, Run workflow; a short trial: steps `lists`, lists `drug-shortage`). It calls
-`scripts/daily_refresh.sh`, the Linux twin of `scripts/daily_refresh.ps1`:
-
-1. `sfda-update` against the last complete run (or the committed baseline `full-20261116`), then
-   `sfda-load`, `sfda-withdraw-absent`, `search-reindex`, `outbox-relay`, `notify-emails`,
-   `analytics-rebuild` and `cache-invalidate`.
-2. The fast lists (`sfda-lists --quick`), loaded only when a list has at least 85% of the baseline's rows;
-   the new rows of the knowledge lists get their documents read and their chunks added and embedded.
-
-**How often each list is read** (owner's decision 2026-11-24):
-
-| When | What |
+| When (UTC) | What |
 |---|---|
-| every day, 01:17 UTC | the drugs and the fast lists: shortage, resolved shortage, safety alerts, labeling updates, circulars, DHPC letters, RMM, approvals |
-| every day, 13:17 UTC (second schedule) | the two shortage lists only |
-| Fridays (with the night run) | the licensed pharmacies (`WEEKLY_LISTS`) |
-| the 1st of each month | the drug companies, 616 pages (`MONTHLY_LISTS`) |
+| Friday 01:17 | the refresh |
+| Saturday and Sunday 01:17 | the same refresh, only when none has been complete since Friday |
+| Monday 12:17 | `refresh-watchdog.yml`: red, with a mail, when no refresh was complete in 120 hours |
 
-By hand: steps `lists,weekly,monthly` reads the slow lists today.
+By hand: Actions, Weekly refresh, Run workflow. A short trial: steps `lists`, lists `drug-shortage`.
+
+"Complete" means the artifact `refresh-complete` exists. It is written only when every step passed and
+every drug and list was read; a run can be green without it, because SFDA did not answer for some pages.
+
+## What it does
+
+1. `sfda-update` against the last run (or the committed baseline `full-20261116`). Drugs whose details
+   page was missing before are asked for first; when a page is still missing the update runs once more.
+2. `sfda-load` (every drug), `sfda-withdraw-absent`, `search-reindex`, look-alike names, then
+   `outbox-relay` and `notify-emails`, `analytics-rebuild` and `cache-invalidate`.
+3. The fast lists (`sfda-lists --quick`): shortages, resolved shortages, safety alerts, labeling updates,
+   circulars, DHPC letters, RMM, approvals. The run in the first seven days of a month also reads the drug
+   companies. The detail pages of shortages and circulars are read before the load, because only they name
+   the product. A list is loaded only with at least 85% of the baseline's rows.
+4. New shortages, recalls and safety notices become alerts (`alerts-relay-lists`, `alerts-email-lists`).
+5. New rows of the knowledge lists get their documents read, and their chunks added and embedded.
 
 **The quick check** (`sfda_web/list_quick_check.py`). A full crawl of a list reads every page several times,
-because the site's order is unstable: about an hour a day, while the eight daily lists gained one row
+because the site's order is unstable: about an hour a day, while the eight fast lists gained one row
 between 17 and 23 November 2026. With `--quick` the crawler first reads two pages, the first and the last.
 When the total they give equals the last complete run's and every row on both pages is already known, the
 list has not changed: that run's rows are written as today's (`mode: quick_check_unchanged`, `reused_from`
@@ -52,61 +42,39 @@ still runs when the last one is a week old (`full_crawl_at` in the manifest), wh
 complete run, and whenever a page looks odd. Tried for real on 2026-11-24: DHPC unchanged after 2 requests,
 105 rows reused, 37 seconds.
 
-**Safeguards.** Two runs never overlap (`concurrency`). On Fridays (the full-load day) and when a
-manual run sets the input `backup`, the `catalog`, `search` and `interactions` schemas are copied with
-`pg_dump` and kept two days as an artifact (`database-before-refresh`); they hold public registry data
-only, never accounts. The other nights load only the drugs that changed, and rely on Neon's own
-restore window (6 hours on the free plan). Before 2026-12-11 the copy ran every night; once a week
-cuts its share of the 5 GB monthly transfer by about six sevenths. The code refuses a list under 85% of the baseline, never withdraws more
-than 50 drugs at once, and never withdraws after a partial run. A step that fails does not stop the next
-one, but the job ends red and GitHub e-mails the owner; `ATTENTION.md` and the job summary say what was not
-checked. The state of the last runs (`data/sfda`, `data/lists`) is kept with `actions/cache`.
+## What happens when SFDA's site misbehaves
 
-**Restoring.** Download the artifact, then load it with `pg_restore --data-only --single-transaction` after
-emptying the tables (the same way `scripts/db_copy_remote.sh` loads), or ask for a branch restore in Neon.
+- Lost connection, HTTP 5xx, a page without its table, an unreachable robots.txt: the same crawl is resumed
+  up to three times, with a longer wait each time. Lists are resumed the same way.
+- A block (401, 403, 429) or a robots.txt refusal stops the crawl. It is never retried or worked around.
+- What was read is kept in the artifact `refresh-state` for 60 days, so the next run goes on from it.
 
-**Secrets stay in the steps that use them.** The job environment holds no secret, so checkout,
-setup-uv, the installs and the uploads never see one. The first step fails a drug run whose database,
-JWT or SMTP secret is empty, because a missing mail secret would otherwise only make `notify-emails`
-exit 4, which is accepted.
+## Safeguards
 
-**Alerts.** A failed run is red and GitHub e-mails the owner. With the optional secret
-`PHARMAVIQUE_ALERT_EMAIL`, the run also mails that address itself through the project's SMTP account
-(`scripts/send_failure_alert.py`: the run address and `ATTENTION.md`, never a log). The workflow
-`refresh-watchdog.yml` runs at 06:17 UTC and fails, and mails the same way, when no daily refresh has
-succeeded in 26 hours: that catches a scheduled run GitHub never started.
+- Refreshes, migrations and the picture load never overlap (concurrency group `data-refresh`).
+- Before the drugs are read, the `catalog`, `search` and `interactions` schemas are copied and kept 14 days
+  (`database-before-refresh`). They hold public registry data only: this repository is public, so accounts
+  never go into an artifact. **Accounts backup** copies those to a second database.
+- Nothing is withdrawn after a partial run, nor more than 60 drugs at once (200 until 2027-01-15, for the
+  drugs that left the list while no run was complete).
+- No alert is sent after a load that did not finish, for a row dated more than 90 days ago, or when one list
+  brings more than 1,000 new notices.
+- A failing step does not stop the next one, but the run ends red. Logs print counts only.
+- Secrets are given only to the steps that use them.
+
+**Restoring.** Download the artifact and load it with `pg_restore --data-only --single-transaction` after
+emptying the tables, or ask for a branch restore in Neon.
 
 **Repository secrets** (Settings, Secrets and variables, Actions): `NEON_DIRECT_URL` (the direct, not the
 pooled, address), `PHARMAVIQUE_JWT_SECRET` (the same value as on Vercel: it signs the unsubscribe links),
-`PHARMAVIQUE_OPENROUTER_API_KEY`, `PHARMAVIQUE_CLOUDFLARE_API_TOKEN`, `PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID`
-(embeddings), and the e-mail settings `PHARMAVIQUE_EMAIL_BACKEND`, `PHARMAVIQUE_EMAIL_FROM`,
-`PHARMAVIQUE_SMTP_HOST`, `PHARMAVIQUE_SMTP_PORT`, `PHARMAVIQUE_SMTP_USERNAME`, `PHARMAVIQUE_SMTP_PASSWORD`;
-optional `PHARMAVIQUE_ALERT_EMAIL` (the owner's own address, for the failure mail).
+`PHARMAVIQUE_OPENROUTER_API_KEY`, `PHARMAVIQUE_CLOUDFLARE_API_TOKEN`, `PHARMAVIQUE_CLOUDFLARE_ACCOUNT_ID`,
+`PHARMAVIQUE_EMAIL_BACKEND`, `PHARMAVIQUE_EMAIL_FROM`, `PHARMAVIQUE_SMTP_HOST`, `PHARMAVIQUE_SMTP_PORT`,
+`PHARMAVIQUE_SMTP_USERNAME`, `PHARMAVIQUE_SMTP_PASSWORD`. Optional: `PHARMAVIQUE_ALERT_EMAIL` (where failures
+are mailed), `PHARMAVIQUE_REDIS_URL` (the shared cache), `PHARMAVIQUE_BACKUP_DATABASE_URL` (accounts backup),
+`PHARMAVIQUE_GROQ_API_KEY` and `PHARMAVIQUE_ELEVENLABS_API_KEY` (AI check).
 
-**The run state cache** (`refresh-state-<run id>`, restored by prefix) was measured on 2026-12-11:
-24 entries, 2,521 MB of the repository's 10 GB, 22 of them refresh state. GitHub drops an entry not
-read for 7 days, so it stays bounded and there is no pruning job; check `gh cache list` if it nears
-the limit.
-
-## Not covered
-
-- **OCR of scanned PDFs** (`sfda-list-ocr`, the `knowledge-ocr` step) reads the new knowledge rows'
-  scanned documents with the Cloudflare OCR, using the Cloudflare secrets the workflow already has; without
-  them it exits 8 and the documents are added without text.
-- **Pictures** of new drugs are not refreshed by this workflow.
-- Neon compute is awake for the whole run: about two hours a day is about 15 of the 100 free CU-hours a month.
-- The Windows task `PharmaviqueDailyRefresh` writes to the local database; once this workflow has run
-  correctly it is switched off so the two never drift apart.
-
-## Structured events (2026-11-25)
-
-Besides `summary.md`, each run writes `data/refresh/<date>/events.jsonl`: one JSON line per step
-(`event`, `time`, `step`, `exit_code`, `minutes`, `failed`) and a last `run` line (`steps`,
-`failed_steps`). It holds numbers, step names and flags only, never log text. It is uploaded with the
-other logs (artifact `refresh-logs`). A failed run still fails the job, so GitHub e-mails the owner:
-that is the only alert, by the owner's choice (Phase 0, item 2). The cause of the exit code 3 of
-2026-11-21 was a lost connection, and the script already waits and resumes the same run up to three
-times for that case (a block or a robots.txt refusal is never retried).
+Each run writes `summary.md`, `ATTENTION.md` (what was not checked) and `events.jsonl` (one line per step)
+under `data/refresh/<date>`, kept in the artifact `refresh-logs`.
 
 ## Neon transfer (2026-11-26)
 
@@ -124,7 +92,7 @@ By 2026-11-26 the project had used 4.2 GB, almost all of it from this workflow:
 The duplicate report of the migrate workflow (2026-11-25) found no extra copies in any table: the
 refresh replaces rows, it does not append them.
 
-## The failed runs (diagnosed 2026-12-11)
+## The failed runs of the daily refresh (diagnosed 2026-12-11)
 
 Read from each run's `refresh-logs` artifact and step log with `gh` (the 2026-11-22 artifact had
 expired, so its summary table was read from the step log). The four do not share a cause; three
@@ -144,7 +112,7 @@ reads the shortage lists again.
 
 ## A failed run
 
-A failed step now names itself: one `::error` annotation per step (`daily refresh: <step>`), the
+A failed step now names itself: one `::error` annotation per step (`weekly refresh: <step>`), the
 cause-shaped lines of its log in the job summary (database addresses masked; `REFRESH_DIAGNOSE=0`
 turns that off), and a `## Failed steps` line at the end. An unknown or empty `STEPS` is refused with
 exit 2 instead of a green run that did nothing, and a lists run where no list was loadable is a

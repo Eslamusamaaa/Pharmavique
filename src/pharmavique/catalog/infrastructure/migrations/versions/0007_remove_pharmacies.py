@@ -1,4 +1,4 @@
-"""Remove the licensed pharmacies: their list rows and the city points (ADR-032).
+"""Remove the licensed pharmacies: their list rows and the city points (ADR-029).
 
 Revision ID: catalog_0007
 Revises: catalog_0006

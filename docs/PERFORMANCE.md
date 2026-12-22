@@ -137,7 +137,6 @@ asked before, no fallback in the logs; the first request after 40 idle minutes t
    failover.
 3. A CDN in front of the API for the cached public answers (the responses already say
    `Cache-Control: public, max-age=60`) and for the product pictures (object storage, not the API's disk).
-4. `pharmavique worker` processes for scans and assistant questions, with
-   `PHARMAVIQUE_JOB_BACKEND=arq`; scale them by queue wait.
+4. A queue for scans and assistant questions (one existed and was removed unused, ADR-029).
 5. Per-account rate limits for signed-in users, and email through a provider queue (Wave I).
 6. A load test from separate machines against that setup, with targets the owner sets.

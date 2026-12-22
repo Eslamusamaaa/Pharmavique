@@ -19,7 +19,7 @@ When something goes wrong (outage, rollback, restore): `docs/RUNBOOK.md`.
 | API and website | Vercel function `app.py` | `PHARMAVIQUE_WEB_DIR=mobile/dist`; the site is built on Vercel by `vercel.json` (`cd mobile && npm ci && npm run build:web`) |
 | Database | Neon | one project, branch `production`; use the pooled address in Vercel |
 | Pictures | placeholders for now | the app draws its own; see "Pictures" |
-| Daily refresh of SFDA data | not on Vercel | needs Chromium and hours; see `docs/SCRAPING_ON_GITHUB.md` |
+| Weekly refresh of SFDA data | not on Vercel | needs Chromium and hours; see `docs/SCRAPING_ON_GITHUB.md` |
 
 ## Environment variables (Vercel, Production)
 
@@ -33,7 +33,7 @@ Set in the Vercel dashboard (Settings, Environment Variables). Secrets are never
   `PHARMAVIQUE_TRUSTED_PROXY_HOPS=1` (without it the rate limit sees one caller: Vercel's address).
 - The provider keys from `.env.example` (Groq, OpenRouter, ElevenLabs, Tavily, Cloudflare), and the
   e-mail settings.
-- No Redis: `PHARMAVIQUE_REDIS_URL` stays unset. The app never calls `/v1/jobs`, and without Redis
+- `PHARMAVIQUE_REDIS_URL` is optional and unset today: without Redis
   the cache and rate limit are per instance, which is acceptable at this size.
 
 ## Moving the data to Neon
@@ -45,11 +45,11 @@ Set in the Vercel dashboard (Settings, Environment Variables). Secrets are never
    about 3 MB, retrying a piece that fails: one long transfer over the internet was dropped
    (`SSL error: unexpected eof`) every time. People's data (identity, watchlist) is not copied.
 4. `PHARMAVIQUE_DATABASE_URL=<direct address> uv run pharmavique analytics-rebuild`
-5. `alembic current` must list the seven heads; `scripts/db_copy_remote.sh` does not touch
+5. `alembic current` must list one head per schema; `scripts/db_copy_remote.sh` does not touch
    `public.alembic_version`.
 
 Do not restore the committed `data/db/*.dump` files with `--clean` after the migrations: they were made
-before `catalog.city_locations` existed and the schema drop fails.
+before several migrations and the schema drop fails.
 
 ## Things that broke on Vercel, and why they are fixed the way they are
 
@@ -94,8 +94,8 @@ What changed:
   `require_room` (`foundation/db/room.py`) first. It reads the limit and the size of every database
   and stops before writing, with the numbers. A unit test fails for such a migration without it.
 - `scripts/db_size_report.py` prints the room used, per schema and per relation, in the migrate and
-  check workflows and after every daily refresh. Past 80% of the limit it prints a GitHub warning.
-- A migrate run waits for a running daily refresh (one concurrency group). The run of 2026-12-06
+  check workflows and after every weekly refresh. Past 80% of the limit it prints a GitHub warning.
+- A migrate run waits for a running weekly refresh (one concurrency group). The run of 2026-12-06
   waited 1 h 25 min and then failed in 22 s.
 
 ## Pictures

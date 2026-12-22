@@ -1,5 +1,8 @@
 # ADR-012: shared state, the read cache and background jobs
 
+> The background jobs were removed on 2026-12-22 ([ADR-029](ADR-029-weekly-refresh-and-removals.md)). The shared
+> cache and rate limit stay.
+
 Status: accepted, 2026-11-21 (owner: "build for a very large number of users", Q-11).
 
 ## Context

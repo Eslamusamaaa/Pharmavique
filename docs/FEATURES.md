@@ -12,7 +12,7 @@ Last updated: 2026-11-17. The three roles (patient, pharmacist, pharma company) 
 | 2026-11-17 | **Leaflet (package insert) RAG is out of scope for now.** RAG is over our own catalog data | The project brief listed leaflet RAG in Phase 4; this changes it. Needs an ADR when we start |
 | 2026-11-17 | **Voice search**: a speech-to-text API turns speech into text, then the normal text search runs | Egyptian and Saudi dialects must be tested |
 | 2026-11-17 | **Prices are in Saudi riyals (SAR)** | Owner's decision. The SFDA pages do not state a currency, so the API marks it as an owner-confirmed assumption, not as a source fact (OPEN_QUESTIONS Q-5) |
-| 2026-11-17 | **Find pharmacies near me**: ask for the location, show nearby pharmacies on a map | Nearest pharmacies only. It never says that a pharmacy has a given drug, because we have no inventory data |
+| 2026-11-17 | (Removed 2026-12-22, ADR-029) **Find pharmacies near me**: ask for the location, show nearby pharmacies on a map | Nearest pharmacies only. It never says that a pharmacy has a given drug, because we have no inventory data |
 | 2026-11-17 | Web search features are wanted | Scope and allowed sources to be decided (OPEN_QUESTIONS Q-22) |
 | 2026-11-17 | Agentic RAG is wanted, as a read-only tool-using assistant over our own contracts | See "AI features" below |
 | 2026-11-17 | **Look-alike sound-alike (LASA) name warnings** are an early feature | Computed from the catalog names (about 9,000) with string and phonetic similarity, in Arabic and English. Informational only: "a similar name exists, double-check". Also lowers OCR confidence for confusable names |
@@ -62,7 +62,7 @@ Shared core first (all three roles need it), then the two safety features, then 
 5. **SFDA safety bulletins linked to the drug page**
 6. Role views and the public API
 7. OCR (box first, then prescription) and voice search
-8. Assistant (agentic RAG), web search enrichment, pharmacy finder
+8. Assistant (agentic RAG), web search enrichment
 
 ## Not now
 

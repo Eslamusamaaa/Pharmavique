@@ -1,5 +1,7 @@
 # ADR-002: Job queue: Arq (behind a port) over Celery
 
+> **Superseded on 2026-12-22 by [ADR-029](ADR-029-weekly-refresh-and-removals.md): the queue was removed.** Kept as a record.
+
 | | |
 |---|---|
 | Status | **Accepted** (2026-11-16; owner said to keep the recommendation, Arq behind a port, knowing it is maintenance-only) |

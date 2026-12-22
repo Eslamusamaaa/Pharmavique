@@ -1,4 +1,4 @@
-# Handoff: where Pharmavique stands (2026-11-25)
+# Handoff: where Pharmavique stands (2026-12-22)
 
 For someone (or a fresh chat) with no memory of this work. Sections 1 and 2 are the owner's standing
 rules; the rest is state, commands and what is next. The README (section 2 and 19) has the feature
@@ -75,8 +75,7 @@ Arabia first, Egypt as a pluggable adapter. Modular monolith, DDD, onion archite
   - set `PYTHONIOENCODING=utf-8` when printing Arabic from scripts; pytest prints harmless
     "WinError 145" temp-folder warnings;
   - the Bash tool refuses removals it judges risky: say so to the owner instead of working around it;
-  - a plain `uv run` / `uv sync` removes the optional `scraper` extra (playwright): use `--all-extras`
-    (`daily_refresh.ps1` syncs it itself);
+  - a plain `uv run` / `uv sync` removes the optional `scraper` extra (playwright): use `--all-extras`;
   - piping a patch to `git apply` from Python with `text=True` turns every newline into CRLF on Windows: pass bytes;
   - when measuring the local API in-process, switch off the rate limit and the shared cache, or the
     numbers are 429s and cache hits.
@@ -90,13 +89,11 @@ uv sync --all-extras                          # playwright (the crawler) is the 
 uv run alembic upgrade heads                  # note: heads (one per context; search is at search_0002)
 uv run uvicorn pharmavique.bootstrap.api:create_app --factory --port 8000
 uv run pharmavique outbox-relay               # delivers catalog events: alerts, radar, cache invalidation
-uv run pharmavique worker                     # only with PHARMAVIQUE_JOB_BACKEND=arq
-.\scripts\daily_refresh.ps1                   # drugs, relay, digest emails, analytics, cache, lists, pictures
-.\scripts\schedule_daily_refresh.ps1 -Time 03:00   # registers it (the owner's action, not done yet)
+bash scripts/weekly_refresh.sh                # what GitHub Actions runs every Friday (docs/SCRAPING_ON_GITHUB.md)
 cd mobile; npx expo start                     # the app; EXPO_PUBLIC_API_URL in mobile/.env.local
 ```
 
-Other commands: `analytics-rebuild`, `notify-emails`, `cache-invalidate`, `geocode-cities`,
+Other commands: `analytics-rebuild`, `notify-emails`, `cache-invalidate`, `ai-check`,
 `create-operator --email E`, `search-reindex`, the `sfda-*` family (README section 13). Measuring:
 `scripts/loadtest.py` (API under load, results in `docs/PERFORMANCE.md`) and `scripts/scan_eval.py`
 (scans, `docs/SCAN_EVALUATION.md`).
@@ -108,64 +105,42 @@ provenance, equivalence, shortage to substitutes, compare, similar-name warnings
 default), the assistant (LangGraph, citations, guardrails) and voice, box / prescription / shelf scans,
 interactions and contraindications, accounts (email, password and emailed code), saved medicines,
 allergies, alerts (in the app and one digest email), the patient's medicine history checked against any
-new drug, company and operator views, nearby pharmacies by city, the shared cache, rate limit and job
-queue, load-test baselines.
+new drug, company and operator views, the shared cache and rate limit, load-test baselines.
+Removed on 2026-12-22 (ADR-029): everything about pharmacies, and the background jobs.
 
 Architecture: 13 contexts under `src/pharmavique/` (`catalog`, `ingestion`, `search`, `substitution`,
 `recognition`, `assistant`, `voice`, `knowledge`, `media`, `interactions`, `identity`, `watchlist`,
-`analytics`) plus `shared_kernel`, `foundation`, `bootstrap`. ADR-001..016 record the decisions.
+`analytics`) plus `shared_kernel`, `foundation`, `bootstrap`. ADR-001..029 record the decisions.
 Routers and wiring are only in `bootstrap` (`api_*.py`, `*_cli.py`, `*_wiring.py`). The outbox relay has
 three subscribers: watchlist alerts, the analytics radar and cache invalidation.
 
 ## 6. Pending actions that are the owner's
 
-0. ~~Fill the stored look-alike names in production~~ done on 2026-11-25: **Database migrate** ran (it also
-   applied the pending `offers_0001..0003`, empty tables) and **Daily refresh** with steps `names` stored them
-   in 1 minute. Production answers similar names from `search.similar_name` (no fallback warnings in the
-   Vercel logs), 0.27 to 0.30 s. The nightly run refreshes the table after the reindex.
-00. ~~Push the local commits and refresh production (2026-11-24).~~ Pushed on 2026-11-25 (with the latency
-   work below). Kept for the record: 14 commits of 2026-11-23 plus the fixes of
-   2026-11-24 were only local, so GitHub shows a red cross on 9a99fab (CI failed: the architecture test did not
-   list the new `offers` context; the fix is local commit 93f51af). Production (Vercel + Neon) still has the
-   bugs fixed on 2026-11-24 (section 9b): checked live on 2026-11-24, `انسولين` finds unrelated products,
-   AUGMENTIN 1 G TAB shows 30 "not equivalent" products and none of its 4 equivalents, and EZORA 40 mg (28S),
-   PLAXOTRIN (10 ml) and GAVILDA (28S) are shown as short while SFDA lists other packs. After the push, run
-   Actions, Daily refresh, Run workflow (steps `lists`) so the shortage links are rebuilt with the new rules,
-   and restart the local API on port 8000.
-1. **Run the app on a real phone.** It has only been type-checked: location, camera and every new screen
-   (sign-up code, my list, company, operator, pharmacies, shelf, prescription check) are untried.
-2. ~~JWT secret and `analytics-rebuild`~~ done on 2026-11-22 (the secret is in `.env`, accounts answer 401 for a wrong password).
-3. ~~SMTP~~ for the proof of concept, emails go out through a project Gmail account with an app password
-   (`PHARMAVIQUE_EMAIL_BACKEND=smtp` in `.env`; the code reached the owner's inbox on 2026-11-22). Gmail caps
-   about 500 messages a day, so for many users a real provider and a verified domain are still needed (Q-38).
-   `PUBLIC_URL` is the laptop's VPN address, so the unsubscribe link only opens on that network.
-4. ~~Schedule the daily refresh~~ registered on 2026-11-22 (task `PharmaviqueDailyRefresh`, 03:00; the laptop must be on).
-   The exit code 3 of 2026-11-21 was a lost internet connection (`ERR_NAME_NOT_RESOLVED` at list page 442 of 459),
-   not a block. `daily_refresh.ps1` now waits 10 minutes and resumes the same run up to three times, only for network
-   errors; a block (401/403/429) or a robots.txt refusal is never retried.
-5. ~~`localhost` to `127.0.0.1` in `.env`~~ done.
-6. Delete the stray file `C:\LUsers\x` (created by mistake; removal was blocked).
-7. Decide about real photos for measuring the scans (Q-32) and a pharmacist reviewing similar names (Q-26).
+1. GitHub secrets (repository Settings, Secrets and variables, Actions): `PHARMAVIQUE_ALERT_EMAIL` (failures
+   are mailed there), `PHARMAVIQUE_GROQ_API_KEY` and `PHARMAVIQUE_ELEVENLABS_API_KEY` (the weekly AI check).
+2. A second Neon account: its direct address in the secret `PHARMAVIQUE_BACKUP_DATABASE_URL` starts the
+   nightly accounts backup. Until then accounts are not backed up.
+3. An Upstash Redis database: its address as `PHARMAVIQUE_REDIS_URL` in Vercel and in the GitHub secrets
+   gives the instances one shared cache and rate limit.
+4. A Saudi voice from the ElevenLabs library in `PHARMAVIQUE_ELEVENLABS_VOICE_ID`.
+5. Run the app on a real phone: camera and the newer screens are untried there.
+6. Real photos for measuring the scans (Q-32), and a pharmacist reviewing similar names (Q-26).
+7. A real mail provider with a verified domain for many users (Q-38); today a Gmail account sends the mail.
 
 ## 7. What is next
 
-README section 19 is the ordered list. In short: real-phone fixes; real photos and `scan_eval.py`;
-shortage and safety-notice alerts (the list loader emits no events); class allergies,
-change of email; exact pharmacy locations (Q-39); the app using the jobs endpoints; deployment for many
-users (load balancer, PgBouncer, replica, managed Redis, CDN, object storage); Egypt as a CSV adapter.
+README section 19 is the ordered list.
 
 ## 8. Known limits (do not claim more than this)
 
 - Scans were measured on **generated, clean pictures only** (names read 100%, no invented lines, no dose
   read). Real glare, angles and handwriting are unmeasured.
-- Pharmacy addresses are a city plus a national-address code: "nearby" is by city. 32 of 34 cities have a
-  point (Al-Namas failed a region sanity check, Alhafoof was not found); the points are unreviewed.
 - Similar-name warnings: 605 of 4,859 brands (12%) have a strong match; no pharmacist has reviewed them.
 - Interaction data (DDInter 2.0, 234,757 pairs) is incomplete and matches by ingredient name: "nothing found" is
   never "safe". About 18% of DDInter pairs have level `unknown`; the app shows them as "تداخل مسجّل بدون تقييم"
   (for example paracetamol with ibuprofen), never as major. Checked 2026-11-24: warfarin with aspirin major,
   clarithromycin with simvastatin major, amiodarone with digoxin major; no pair with itself; no pair recorded
-  twice with two levels. Interactions and contraindications are **not** refreshed daily: they come from fixed
+  twice with two levels. Interactions and contraindications are **not** refreshed: they come from fixed
   downloads (DDInter, MeDIC) in `data/interactions/`, not from SFDA.
 - Contraindications (MeDIC, 3,960 rows from US/EU/Japan labels) are filtered before they are shown
   (`interactions/application/contraindications.py`, tightened 2026-11-24): the condition must be in the label
@@ -190,15 +165,15 @@ users (load balancer, PgBouncer, replica, managed Redis, CDN, object storage); E
   labels really make in a narrow form (enoxaparin "thrombocytopenia" means the antibody-positive kind;
   epinephrine "cardiac dilatation" comes from an old vasopressor label). A pharmacist review of the shown rows is the only way to be sure (like Q-26).
 - Row-level security does nothing for a database superuser: production must connect as an ordinary role.
-- Drugs: the daily update loads what it read even when a run is partial (`data/refresh/ATTENTION.md` says
+- Drugs: the weekly update loads what it read even when a run is partial (`data/refresh/ATTENTION.md` says
   what was not checked). A drug that left the SFDA list is withdrawn only after it is missing from two
-  complete runs in a row, at most 50 at once (`sfda-withdraw-absent`, Q-40: both numbers are guesses). A
-  change that is only in a details page can take up to a month to be seen (`--recheck 300`).
+  complete runs in a row, at most 60 at once (200 until 2027-01-15) (`sfda-withdraw-absent`, Q-40: both numbers are guesses). A
+  change that is only in a details page can take up to seven weeks to be seen (`--recheck 1500`).
 - The assistant's cited passages (pgvector chunks of the DHPC letters, safety alerts, circulars, RMM and
-  safety labeling) are updated by the daily routine for **new rows only**: `knowledge-new-rows` writes a small
+  safety labeling) are updated by the weekly refresh for **new rows only**: `knowledge-new-rows` writes a small
   run (`know-<date>`) with the rows that have no chunk yet, their details, files, text and OCR are fetched,
   and `knowledge-build --additive` adds their chunks, then `knowledge-embed` gives them vectors. **Never run
-  plain `knowledge-build` on a daily run** (`lists-<date>` holds only `records.jsonl`, so it would replace a
+  plain `knowledge-build` on a weekly run** (`lists-<date>` holds only `records.jsonl`, so it would replace a
   list's full chunks with thin ones). Checked for real on 2026-11-22: one new RMM row became one chunk with a
   vector, and the other lists kept their chunk counts. A row that was edited (not new) is not re-read.
 - The assistant has a `web_search` tool (ADR-017) for a medicine the registry does not know. It is off until
@@ -429,26 +404,9 @@ The laptop's own task `PharmaviqueDailyRefresh` (03:00) ran at 09:54 on 2026-11-
 `data/refresh/running.lock`. The lock is ignored after 12 hours, so the next run is not blocked. The laptop task
 writes only to the local database; production is refreshed by GitHub.
 
-## 9d. Pharmacies: the current situation (2026-11-24)
+## 9d. Pharmacies
 
-Two different things:
-
-1. **SFDA's list of licensed pharmacies** (385 rows: name, phone, address code, region; no website, no stock).
-   About 110 are Nahdi, then Al Dawaa, Lemon, United, Adam. "Nearby pharmacies" works by city: 32 of 34 cities
-   have a point (OpenStreetMap, unreviewed); `/v1/pharmacies`, `/v1/pharmacies/cities` and
-   `/v1/pharmacies/nearby` answer. Loaded once, not refreshed daily. Exact locations: Q-39.
-2. **Pharmacy catalogs (prices, availability, pictures, descriptions), context `offers`** (ADR-019,
-   `docs/PHARMACY_SCRAPING_PLAN.md`, `docs/PHARMACY_VALIDATION.md`), approved by the owner on 2026-11-23 (D-1 to
-   D-12). Done: phase 1 (schema, matching, lifecycle and price rules, tests) and phase 2 (5 pilot sites validated:
-   Nahdi, United, Innova, Adam, Dr. Move; Al-Dawaa, Lemon and Kunooz refuse automated clients with 403 and are not
-   bypassed). Phase 3 started: the first loads stored **21,239 listings** (Nahdi 7,108, Adam 5,323, United
-   4,689, Innova 2,938, Dr. Move 1,181) of about 130,000 in the sitemaps, with 21,239 prices and 221 downloaded
-   pictures; 2,758 addresses skipped (category pages, robots rules). Dr. Move hit its rate limit twice (runs
-   marked `blocked`; the crawler now waits 15 s per page there). Five runs of 2026-11-23 never finished (the
-   laptop stopped; they stay `partial` with no end time) and **no crawl is running now**. Not done: the rest of
-   the first load (days of polite crawling), matching to SFDA products (0 matches so far; phase 4 needs a human
-   review of 100 pairs), the daily offers workflow (phase 5) and anything in the app (phase 7). No offers data
-   is shown to users.
+Removed on 2026-12-22 (ADR-029): the finder, the price listings and every crawler of pharmacy sites.
 
 ## 10. Git
 

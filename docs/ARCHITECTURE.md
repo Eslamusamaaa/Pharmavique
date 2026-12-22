@@ -236,7 +236,7 @@ Deliberately **not** used: event sourcing, a service mesh, a separate message br
 | Stage | Shape | Trigger to move on |
 |---|---|---|
 | **0. Modular monolith** (Phase 0 to 2) | One codebase, one deployable image, one DB with a schema per context, one process type | Default |
-| **1. Same code, separate process roles** (Phase 1 onward, cheap) | The same image runs as `api`, `worker`, `outbox-relay` via different entrypoints in `bootstrap`; scaled independently | Needed from the first photo-recognition or bulk-ingestion load |
+| **1. Same code, separate process roles** (Phase 1 onward, cheap) | The same image runs as `api` and `outbox-relay` via different entrypoints in `bootstrap`; scaled independently | Needed from the first photo-recognition or bulk-ingestion load |
 | **2. Extract a context** | The context becomes its own service and, later, its own database | Measured need, see 7.2 |
 
 ### 7.2 When to extract (all must be evidenced, not assumed)

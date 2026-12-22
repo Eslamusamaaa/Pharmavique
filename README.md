@@ -80,7 +80,7 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 
 | Area | Status | Notes |
 |---|---|---|
-| SFDA drug registry | Done | 9,265 registered products loaded and searchable (Arabic and English details), refreshed daily |
+| SFDA drug registry | Done | 9,265 registered products loaded and searchable (Arabic and English details), refreshed weekly |
 | Search | Done | Recall@1 of 96% and recall@10 of 100% on 300 generated misspellings of real names; on the evaluation set of 2026-12-06: English 95%, Arabic 100%, misspelt 95% first result ([RAG_EVALUATION.md](docs/RAG_EVALUATION.md)) |
 | Drug page API | Done | Every registry field, price with its currency basis, provenance |
 | Same active ingredient and equivalence | Done | Cheapest first, verdict computed by the `substitution` rules |
@@ -90,20 +90,19 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Voice | Done | Whisper speech-to-text; Saudi Arabic text-to-speech through ElevenLabs or Groq |
 | Box and prescription scan | Done | Vision model with automatic fallback across models, registry matching, mandatory review; a prescription's confirmed products can be checked for interactions together. Measured on generated pictures only ([SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Shortage to substitutes, compare two drugs, similar-name warnings | Done | The drug page shows an SFDA shortage with same-ingredient products, two drugs side by side with a computed verdict, and look-alike sound-alike names (only the strong matches by default, unreviewed by a pharmacist) |
-| Scale: shared cache, shared rate limit, background jobs | Done | Redis-backed read cache with a data version, rate limit and audio links shared by every instance, scan and assistant jobs through Arq workers, load-test baselines ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md), [PERFORMANCE.md](docs/PERFORMANCE.md)). Deployment pieces (load balancer, PgBouncer, replicas, CDN) are not built |
+| Scale: shared cache, shared rate limit | Done, needs a Redis address in production | Redis-backed read cache with a data version, rate limit and audio links shared by every instance, load-test baselines ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md), [PERFORMANCE.md](docs/PERFORMANCE.md)). Deployment pieces (load balancer, PgBouncer, replicas, CDN) are not built |
 | Knowledge base (RAG) | Done | 35,955 cited chunks, every one with a bge-m3 vector stored at half precision: 32,281 from 1,159 US labels and 3,674 from SFDA documents. Hybrid retrieval and a reranker; the right passage is among what the assistant reads for 94% of English questions (MRR 0.84) |
-| SFDA lists | Done | Safety lists, shortages, approvals, companies (6,135) and licensed pharmacies (385), loaded and linked to products |
+| SFDA lists | Done | Safety lists, shortages, approvals and companies (6,135), loaded and linked to products |
 | Interaction check | Done | 234,757 recorded drug pairs (DDInter), duplicated ingredients, `POST /v1/interactions/check` |
 | Contraindications | Done | 3,960 drug-disease records (MeDIC) on the drug page and for the assistant |
 | Product pictures | Done locally, not yet on the website | 5,392 of 9,265 products have a picture from a pharmacy or maker page; the text on 2,966 confirms the product (OCR) and 662 show another strength. The website shows a marked placeholder until the pictures have a host |
 | Mobile app | Done for the core journeys | Home, search, drug page with pictures, assistant, voice search, box and prescription scan, first-launch role choice, interaction check (pharmacist) and "my medicines" (patient) |
-| Daily refresh | Done, runs on GitHub Actions into Neon | `scripts/daily_refresh.sh` (GitHub, nightly) and `scripts/daily_refresh.ps1` (laptop) re-read drugs, prices and the fast lists, load the difference, reindex search and store every product's look-alike names |
+| Weekly refresh | Done, runs on GitHub Actions into Neon | `scripts/weekly_refresh.sh` re-reads drugs, prices and the fast lists every Friday (Saturday and Sunday are retry days), loads them, reindexes search, stores look-alike names and sends the alerts ([SCRAPING_ON_GITHUB.md](docs/SCRAPING_ON_GITHUB.md)) |
 | Production deployment | Live | `https://pharmavique.vercel.app` (Vercel Hobby, fra1) with Neon in Frankfurt; the API serves the website. Latency work of 2026-11-25: cold start 8.2 s to 0.45 s, answers kept at the Vercel edge, web scripts 7.3 MB to 1.8 MB, assistant 29-65 s to 4.5-7.6 s ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
 | Security | Hardened | Per-client rate limits, secret scanning, Dependabot, protected `main`, pinned CI actions, see [SECURITY.md](SECURITY.md) |
 | Accounts and roles | Done | Email and password, roles patient, pharmacist, company, operator, refresh-token rotation with replay detection, sign-in screens in the app ([ADR-009](docs/adr/ADR-009-identity-and-sessions.md)) |
-| Saved medicines, allergies, alerts, weekly digest, price-changed mark | Done | `watchlist` context under row-level security, the catalog outbox relay, alerts for price changes, withdrawals and relistings ([ADR-010](docs/adr/ADR-010-outbox-relay-and-alerts.md)). Shortage and safety-notice alerts are not built yet |
+| Saved medicines, allergies, alerts, weekly digest, price-changed mark | Done | `watchlist` context under row-level security, the catalog outbox relay, alerts for price changes, withdrawals, relistings, shortages, recalls and safety notices ([ADR-010](docs/adr/ADR-010-outbox-relay-and-alerts.md)), [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md)) |
 | Company views, operator board | Done | `analytics` read model rebuilt from the catalog: market map per ingredient, thin and missing strengths and forms, change radar; operator data-quality board ([ADR-011](docs/adr/ADR-011-company-views-and-quality-board.md)). Registry facts only, no sales or demand figures |
-| Nearby licensed pharmacies | Done, at city precision | By city from the SFDA list, using the person's position once and never keeping it; the list has no street or coordinates, so no distance to a pharmacy and never a stock claim ([ADR-013](docs/adr/ADR-013-pharmacy-finder-and-location.md)) |
 | Medicine history as memory | Done | A signed-in patient's saved medicines (current or past) are compared with any new drug, with recorded interactions from DDInter and openFDA, and with their allergies; never advice, and the language model never sees the list ([ADR-014](docs/adr/ADR-014-medicine-history-as-memory.md)) |
 | Pharmacist shelf scan | Done, on by default | Many boxes in one photo, every box for review, a confirmed shelf list. Run for real on generated pictures (32 of 32 names read, an upper bound); **not measured on real shelves** because no real photos exist yet ([ADR-015](docs/adr/ADR-015-shelf-scan.md), [SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Email confirmation and notifications | Done (provider is the owner's choice) | Sign-up emails a six-digit code; one digest email per person of new alerts; a switch and an unsubscribe link ([ADR-016](docs/adr/ADR-016-email-confirmation-and-notifications.md)). Needs an SMTP provider and a sending domain in production (Q-38) |
@@ -424,7 +423,7 @@ flowchart LR
 ### 8.6 Scalability
 
 - Stateless API processes behind a load balancer; configuration from the environment.
-- PostgreSQL with per-context schemas, trigram and vector indexes; Redis for queues and caches.
+- PostgreSQL with per-context schemas, trigram and vector indexes; Redis for the shared cache and rate limit.
 - Crawls, OCR and embeddings run as resumable background jobs.
 - The outbox decouples contexts, so any context can later move to its own service without changing its
   domain ([ADR-001](docs/adr/ADR-001-modular-monolith-vs-microservices.md),
@@ -433,14 +432,14 @@ flowchart LR
   search, each AI feature answers 503 until its key is configured while the rest keeps working.
 - **What is built today, and what is not:** the API is stateless, queries are indexed and
   parameterised, and with `PHARMAVIQUE_REDIS_URL` set the instances share the rate limit, a versioned
-  read cache for search and drug pages, spoken-answer links and a background job queue for scans and
-  assistant questions (Arq workers, [ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md));
+  read cache for search and drug pages, and spoken-answer links
+  ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md));
   measured baselines are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md). On Vercel there is no Redis:
   public answers carry `s-maxage=600, stale-while-revalidate=86400` so the Vercel edge serves repeats,
   the language-model stack loads on the first question (not at startup), and the crawler's browser is
   an optional extra kept out of the function. Not built: shared storage for
   pictures (the API serves them from `PHARMAVIQUE_MEDIA_DIR`), Redis failover, database replicas and
-  PgBouncer, a CDN, and the app does not call the jobs endpoints yet.
+  PgBouncer and a CDN.
 
 ## 9. Data
 
@@ -460,12 +459,11 @@ keep their provenance and the trust level `official`. Outside sources are marked
 | Drug shortages, current and resolved | 723 and 586 | Shortage status |
 | Letters to healthcare professionals | 105 | Knowledge base |
 | Drug companies | 6,135 | Company views |
-| Licensed pharmacies | 385 | Pharmacy finder |
 | New drug approvals | 462 | New-product radar |
 | DDInter 2.0 (outside) | 234,757 pairs | Interaction check |
 | MeDIC (outside) | 3,960 drug-disease records | Contraindications |
 | US drug labels through openFDA (outside) | 1,159 labels, 32,281 chunks, linked to 7,975 products (86%) | Assistant text, always quoted as a US label |
-| Pharmacy and maker pages (outside) | 330 sites; most pictures from Aljawaher, United, Nahdi, Medon, The Outlet and Raf; sitemaps read from Nahdi, Life, United, Raf, Aljawaher, Medon and iBrand | Product pictures |
+| Saudi shop and maker pages (outside) | 330 sites, collected until 2026-12-17 and not any more | The stored product pictures |
 
 ### 9.2 Provenance on every record
 
@@ -590,15 +588,12 @@ uv run pharmavique sfda-update --run-id <new run id>     # drug registry, increm
 bash scripts/recollect_safety_lists.sh                    # the six safety lists, end to end
 ```
 
-**Daily refresh.** `scripts/daily_refresh.ps1` runs the whole routine and writes a log and a summary per
-step under `data/refresh/<date>/` (git-ignored): drugs and prices (`sfda-update`, load, search reindex,
-every product's look-alike names),
-the fast lists (shortages, safety notices, approvals, circulars), pictures for new drugs, and on Sundays the
-shops' sitemaps and missing pictures. It is polite, safe to repeat, never overlaps itself, and a failing
-step does not stop the next one. On Windows register it once with
-`.\scripts\schedule_daily_refresh.ps1 -Time 03:00`; on a server run it from cron or a scheduled container
-(the drug update needs Chromium, so it belongs in a worker image, not the API image). The daily snapshots
-live in the database; only the baselines `full-20261116` and `lists-1` are committed.
+**Weekly refresh.** GitHub Actions runs `scripts/weekly_refresh.sh` every Friday and writes a log and a
+summary per step under `data/refresh/<date>/` (git-ignored): drugs and prices (`sfda-update`, load, search
+reindex, look-alike names), the fast lists (shortages, safety notices, approvals, circulars) and the alerts.
+It is polite, safe to repeat, resumes a crawl the site interrupted, and a failing step does not stop the next
+one. Details: [SCRAPING_ON_GITHUB.md](docs/SCRAPING_ON_GITHUB.md). The snapshots live in the database; only
+the baselines `full-20261116` and `lists-1` are committed.
 
 ## 12. Configuration reference
 
@@ -614,12 +609,12 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `EMAIL_BACKEND` | `console` | `console` prints emails in the API output (development only, refused in prod); `smtp` sends through any provider |
 | `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | sender, none, `587`, none, none, `true` | The SMTP provider (the password only from the environment) |
 | `PUBLIC_URL` | empty | The https address of the API, for the unsubscribe link in emails |
-| `REDIS_URL` | none | Redis connection: shared rate limit, read cache, audio links, job queue (use `127.0.0.1`, not `localhost`, on Windows) |
+| `REDIS_URL` | none | Redis connection: shared rate limit, read cache, audio links (use `127.0.0.1`, not `localhost`, on Windows) |
 | `CACHE_TTL_SECONDS` | `600` | How long a cached search or drug-page answer lives at most |
 | `TRUSTED_PROXY_HOPS` | `0` | Reverse proxies of ours in front of the API (1 behind one load balancer) |
-| `JOB_BACKEND` | `inline` | `inline` runs jobs in the API process; `arq` hands them to `pharmavique worker` |
-| `JOB_MAX_CONCURRENCY`, `JOB_TIMEOUT_SECONDS`, `JOBS_PER_USER_PER_MINUTE`, `JOB_MAX_QUEUE_DEPTH` | `8`, `90`, `6`, `500` | Worker concurrency and timeout, submissions per caller, queue ceiling |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `10`, `20` | Database connections per API process |
+| `LOG_LEVEL` | `INFO` | What the API and the crawl commands write to their logs |
+| `ANSWER_TIMEOUT_SECONDS` | `80` | Time the assistant has for one answer |
 | `JWT_SECRET` | none | Signs access tokens, at least 32 random characters; production refuses to start without it (or with a shorter one); elsewhere the account endpoints answer 503 |
 | `CORS_ORIGINS` | local app origins | Browser origins allowed to call the API |
 | `RATE_LIMIT_PER_MINUTE` | `300` | Requests per minute per client address; `0` turns it off |
@@ -646,15 +641,13 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 |---|---|
 | `pharmavique sfda-scrape --run-id ID` | Full crawl of the registered drugs list (resumable) |
 | `pharmavique sfda-update --run-id ID` | Incremental refresh against the latest run |
-| `pharmavique outbox-relay [--once]` | Deliver the catalog's events to subscribers (the watchlist makes alerts); the daily refresh runs it with `--once` |
-| `pharmavique worker` | Run background jobs (scans, assistant) from the Redis queue; the API needs `PHARMAVIQUE_JOB_BACKEND=arq` |
-| `pharmavique cache-invalidate` | Make cached search and drug-page answers stale (the daily refresh and the relay do it) |
-| `pharmavique geocode-cities` | Find one point per city that has licensed pharmacies (OpenStreetMap, one request a second, city names only); run once, rerun when a city appears |
+| `pharmavique outbox-relay [--once]` | Deliver the catalog's events to subscribers (the watchlist makes alerts); the weekly refresh runs it with `--once` |
+| `pharmavique cache-invalidate` | Make cached search and drug-page answers stale (the weekly refresh and the relay do it) |
 | `pharmavique ai-check` | Call every configured AI model once (chat, embeddings, text readers, voice) and report which answer; exit 6 when some fail, 7 when a whole kind is down |
 | `uv run python scripts/scan_eval.py --kind shelf --synthetic 4` | Measure the box, prescription or shelf scan on drawn pictures, or on labelled photos (`--folder`) |
 | `uv run python scripts/loadtest.py --scenario mixed --concurrency 50` | Measure the read API under load (no targets are assumed) |
-| `pharmavique notify-emails` | Email each person one digest of their new alerts (confirmed addresses that allow it); the daily refresh runs it |
-| `pharmavique analytics-rebuild` | Rebuild the company views' read model from the catalog (the daily refresh runs it) |
+| `pharmavique notify-emails` | Email each person one digest of their new alerts (confirmed addresses that allow it); the weekly refresh runs it |
+| `pharmavique analytics-rebuild` | Rebuild the company views' read model from the catalog (the weekly refresh runs it) |
 | `pharmavique create-operator --email E` | Create an operator account (password from a prompt or `PHARMAVIQUE_OPERATOR_PASSWORD`) |
 | `pharmavique sfda-diff --old A --new B` | Changes between two runs |
 | `pharmavique sfda-load --run-id ID [--from-records]` | Load a run into the catalog |
@@ -663,9 +656,9 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `pharmavique sfda-lists-load --run-id ID` | Load the lists and link rows to products |
 | `pharmavique knowledge-build --run-id ID` | Cut official documents into cited chunks |
 | `pharmavique search-reindex` | Rebuild the search index |
-| `pharmavique similar-names-rebuild` | Compute and store every product's look-alike names (about two minutes; the daily refresh runs it after the reindex; `STEPS=names` runs it alone) |
+| `pharmavique similar-names-rebuild` | Compute and store every product's look-alike names (about two minutes; the weekly refresh runs it after the reindex; `STEPS=names` runs it alone) |
 | `pharmavique search "query"` | Try the search from the terminal |
-| `pharmavique sfda-images*` | Product picture pipeline (`--from-sitemap-pictures` takes pictures from the shops' sitemaps with no page requests) |
+| `pharmavique sfda-images-export`, `-map`, `-report` | Map the stored pictures to the drugs and report the coverage |
 | `pharmavique sfda-pictures-load` | Load the drug-to-picture mapping into the catalog |
 | `pharmavique interactions-load` | Load DDInter's interaction pairs |
 | `pharmavique interactions-load-medic` | Load MeDIC's drug-disease contraindications |
@@ -692,10 +685,6 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/company/market?ingredient=` | Market map: products, makers, forms, strengths and price ranges per ingredient set (company or operator role) |
 | GET | `/v1/company/gaps?ingredient=&thin_at=` | Strengths and forms with few registered makers, and strength and form pairs that never meet |
 | GET | `/v1/company/radar?ingredient=&days=` | New, withdrawn, relisted and repriced products lately |
-| POST | `/v1/jobs/scan`, `/v1/jobs/assistant` | Start a slow job; answers 202 with a job id |
-| GET | `/v1/jobs/{id}` | The job's state and, when done, the same JSON as the direct endpoint |
-| POST | `/v1/pharmacies/nearby` | Licensed pharmacies by city, nearest city first; the position is in the body and is never stored, logged or cached |
-| GET | `/v1/pharmacies/cities`, `/v1/pharmacies?city=&region=&q=` | Cities with pharmacies, and a search with no position |
 | PUT | `/v1/me/medicines/{n}/status` | Mark a saved medicine as one I take now (`current`) or took before (`past`) |
 | GET | `/v1/me/history/check/{n}` | A drug against the medicines I take now: recorded interactions, duplicate ingredients, my allergies (never advice) |
 | GET | `/v1/me/history/interactions` | Recorded interactions among the medicines I take now |
@@ -714,7 +703,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/products/{register_number}` | Product card |
 | GET | `/v1/products/{register_number}/details` | Drug page: every field with provenance |
 | GET | `/v1/products/{register_number}/same-ingredient` | Same ingredient set, cheapest first, with verdict |
-| GET | `/v1/products/{register_number}/picture` | The drug's real pharmacy picture (404 when it has none) |
+| GET | `/v1/products/{register_number}/picture` | The drug's real picture (404 when it has none) |
 | GET | `/v1/products/{register_number}/shortage` | Whether SFDA lists the drug as short (with how sure the link is) and the same-ingredient products, each with its computed verdict |
 | GET | `/v1/products/{register_number}/similar-names` | Drugs whose names are spelled or sound alike (informational, not reviewed by a pharmacist yet) |
 | GET | `/v1/compare?a=&b=` | Two drugs side by side: facts, the fields that differ, and the computed equivalence verdict |
@@ -852,21 +841,21 @@ migrations/           Alembic environment
 | [Domain model](docs/DOMAIN_MODEL.md) | Aggregates, value objects, invariants |
 | [Features](docs/FEATURES.md) | Product decisions |
 | [Phase 2 plan](docs/PHASE_2_PLAN.md) | Application and AI plan with the owner's decisions |
-| [Phase 3 plan](docs/PHASE_3_PLAN.md) | Accounts, alerts, company views, scale, shortages, compare, LASA, pharmacies |
+| [Phase 3 plan](docs/PHASE_3_PLAN.md) | Accounts, alerts, company views, scale, shortages, compare, LASA |
 | [ADR-009](docs/adr/ADR-009-identity-and-sessions.md) | Accounts, roles and sessions |
 | [ADR-010](docs/adr/ADR-010-outbox-relay-and-alerts.md) | Outbox relay, watchlist, allergies and alerts |
 | [ADR-011](docs/adr/ADR-011-company-views-and-quality-board.md) | Company views and the operator's quality board |
-| [ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md) | Shared state, read cache and background jobs |
+| [ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md) | Shared state and the read cache |
 | [ADR-016](docs/adr/ADR-016-email-confirmation-and-notifications.md) | Email confirmation with a one-time code, and email notifications |
 | [ADR-015](docs/adr/ADR-015-shelf-scan.md) | The pharmacist's shelf scan, behind a flag |
 | [ADR-014](docs/adr/ADR-014-medicine-history-as-memory.md) | The patient's medicine history checked against a new drug |
-| [ADR-013](docs/adr/ADR-013-pharmacy-finder-and-location.md) | The pharmacy finder and how the person's location is handled |
 | [Performance](docs/PERFORMANCE.md) | Measured baselines and what a large deployment needs |
 | [Scan evaluation](docs/SCAN_EVALUATION.md) | How the box, prescription and shelf scans were measured, and how to measure real photos |
 | [Phase 0 report](docs/PHASE_0_REPORT.md) | The nine trust-foundation items: what was done, what the tests found, what is left |
 | [ADR-022](docs/adr/ADR-022-saved-assistant-conversations.md) | Saved assistant conversations, share links, and the encryption decision |
 | [ADR-023](docs/adr/ADR-023-password-reset-with-an-emailed-code.md) | Choosing a new password with an emailed code |
 | [ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md) | The AI audit of 2026-12: two-stage scan, claim check, Cloudflare OCR, `ai-check` |
+| [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md) | The weekly refresh, notice alerts, and why pharmacies and jobs were removed |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |
@@ -882,21 +871,17 @@ migrations/           Alembic environment
 
 Built so far: the registry, search, drug pages, equivalence, the assistant and voice, the scans (box,
 prescription, shelf), interactions, accounts with email confirmation, saved medicines and alerts (in the
-app and by email), the patient's medicine history, company and operator views, nearby pharmacies by city,
-the shared cache, queue and load test. What is next, in the order that matters:
+app and by email), the patient's medicine history, company and operator views,
+the shared cache and the load test. What is next, in the order that matters:
 
 1. **Run the app on a real phone** and fix what shows. The app has only been type-checked.
 2. **Owner decisions and set-up:** the sending address and SMTP provider (Q-38), `PHARMAVIQUE_JWT_SECRET`,
-   scheduling the daily refresh, finding out why the 2026-11-21 `drugs-update` step exited with code 3.
+   and the accounts listed in [HANDOFF.md](docs/HANDOFF.md) section 6.
 3. **Real photos** (Q-32): label a set of real shelf, box and prescription photos and measure the scans
    with `scripts/scan_eval.py`; have a pharmacist review a sample of the similar-name warnings (Q-26).
-4. **Alerts for new shortages and safety notices** (the list loader needs to emit events), class allergies,
-   and changing the email address.
-5. **Exact pharmacy locations** from the national address service (Q-39), if the owner wants distance to
-   a pharmacy and not only to its city.
-6. **The app uses the jobs endpoints** for scans and assistant questions, and a company account tied to
-   its registered name.
-7. **Deployment for many users:** load balancer, PgBouncer, a read replica, managed Redis with failover, a
+4. **Class allergies**, and changing the email address.
+5. **A company account tied to its registered name.**
+6. **Deployment for many users:** load balancer, PgBouncer, a read replica, managed Redis with failover, a
    CDN, shared storage for pictures, and a load test from separate machines.
 8. **Egypt** as a CSV-import adapter marked unverified (no scraping), and the legal review once the
    project is meant for real users.

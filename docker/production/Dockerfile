@@ -1,4 +1,4 @@
-# Production image for the API and the job worker (self-hosted deployment, docs/RUNBOOK.md).
+# Production image for the API (self-hosted deployment, docs/RUNBOOK.md).
 # Differs from the development Dockerfile at the root: no SFDA crawler browser, migrations included,
 # a /ready health check, and the build tools stay in the builder stage.
 FROM python:3.12-slim AS builder

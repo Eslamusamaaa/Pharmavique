@@ -1,4 +1,4 @@
-"""Drop the pharmacy listings: the offers context was removed (ADR-032).
+"""Drop the pharmacy listings: the offers context was removed (ADR-029).
 
 Revision ID: offers_0005
 Revises: offers_0004

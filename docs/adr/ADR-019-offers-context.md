@@ -1,7 +1,9 @@
 # ADR-019: a separate `offers` context for online pharmacy listings
 
+> **Superseded on 2026-12-22 by [ADR-029](ADR-029-weekly-refresh-and-removals.md): the `offers` context was removed.** Kept as a record.
+
 Status: **accepted**, 2026-11-23. The owner approved decisions D-1 to D-12 of
-`docs/PHARMACY_SCRAPING_PLAN.md` section 14 in full ("I approve all"). Implementation follows the phases of
+`docs/PHARMACY_SCRAPING_PLAN.md` (deleted 2026-12-22, in the git history) section 14 in full ("I approve all"). Implementation follows the phases of
 section 15 of that plan, one exit gate at a time.
 
 ## Context

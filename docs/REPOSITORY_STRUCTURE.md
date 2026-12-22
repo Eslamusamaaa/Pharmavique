@@ -86,7 +86,6 @@ pharmavique/                           # repo root
 │     ├─ settings.py                   #   env-driven config
 │     ├─ container.py                  #   binds ports -> adapters
 │     ├─ api.py                        #   FastAPI app factory, mounts each context's router
-│     ├─ worker.py                     #   queue worker entrypoint, registers job functions
 │     └─ outbox_relay.py               #   relay entrypoint
 │
 └─ tests/
@@ -103,7 +102,7 @@ Design notes:
 - **`contracts/`** is the context's only public surface. It is a package, not a layer in the onion; it may import only `shared_kernel`.
 - **`presentation/` is the inbound-adapter layer** (HTTP, the in-process implementation of `contracts`, event subscribers). This widens the brief's "HTTP API" wording **[Decision D-2]**.
 - **Migrations travel with the context** (`infrastructure/migrations/`), so extracting a context carries its schema history with it. A single `migrations/env.py` at the repo root (outside the package, outside import-linter's scope) collects them through Alembic `version_locations` and branch labels. This must be validated while scaffolding.
-- **`bootstrap/`** gives the stage-1 process roles for free (`api`, `worker`, `outbox_relay` from the same image).
+- **`bootstrap/`** gives the stage-1 process roles for free (`api`, `outbox_relay` from the same image).
 - Python 3.12, `src/` layout so tests import the installed package, not the working directory.
 
 ---
@@ -120,7 +119,6 @@ root_packages =
     fastapi
     pydantic
     redis
-    arq
     httpx
     alembic
     opentelemetry
@@ -257,7 +255,6 @@ forbidden_modules =
     fastapi
     pydantic
     redis
-    arq
     httpx
     alembic
     opentelemetry

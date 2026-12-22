@@ -67,7 +67,6 @@ SFDA's "Information Lists" catalog (`https://www.sfda.gov.sa/en/lists-categories
 | Drugs Safety Labeling Updates (`/en/drugs-safety-labeling`), Safety Alert (`/en/safety_alert`), Pharmacovigilance (`/en/pharmacovigilance`), Periodic safety reporting schedule (`/en/periodic_safety`) | Official safety notices | Safety notices on the drug page (replaces or complements the monthly PDF, SA-2) |
 | Marketed Products (`/en/marketed-products`) | Which products are actually marketed | Authorization versus marketing status |
 | Drug Approvals (`/en/new-sfda-drug-approvals`) | New approvals | "New product" radar for companies |
-| Licensed Pharmacies List (`/en/list_registered_pharmacies`) | An official pharmacy directory | Pharmacy finder (to check against the maps provider) |
 | Incentive Project List (`/en/unregistered-pharmaceuticals-lists`) | A list of unregistered pharmaceuticals (title only; its meaning must be read) | Possibly the "special access" products the owner asked about |
 | Released Vaccine, Under Studying List, Drug Clinical Trials List, Saudi Public Assessment Report (`/en/drug-evaluation-reports`) | Vaccines, products under review, trials, assessment reports | Later |
 

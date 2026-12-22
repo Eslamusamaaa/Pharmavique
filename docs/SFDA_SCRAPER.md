@@ -52,7 +52,7 @@ Limits to know:
 
 ### Withdrawing drugs that left the list
 
-`uv run pharmavique sfda-withdraw-absent --run-id R --baseline B [--dry-run] [--max-withdrawals 50]`, run by the daily refresh after the load. A drug is withdrawn (and the watchlist alert and the radar event follow) only when all of these hold:
+`uv run pharmavique sfda-withdraw-absent --run-id R --baseline B [--dry-run] [--max-withdrawals 50]`, run by the weekly refresh after the load. A drug is withdrawn (and the watchlist alert and the radar event follow) only when all of these hold:
 
 - run `R` is `complete` (no gap, no failed page); after a partial run the command withdraws nothing and exits 2;
 - the drug is missing from `R` **and** from `B`, the run `R` was compared with, so it was missing twice in a row (the list is unstable, one pass misses about one drug in sixteen);
@@ -64,20 +64,9 @@ Compare any two runs offline: `uv run pharmavique sfda-diff <old-run> <new-run>`
 
 ## 3. Running it on a schedule
 
-Windows (daily at 03:00; the computer must be on, a missed run starts when it is next available):
+GitHub Actions runs it every week: `docs/SCRAPING_ON_GITHUB.md`. Without a baseline `sfda-update` exits with code 4.
 
-```powershell
-.\scripts\schedule_sfda_update.ps1 -Time 03:00
-.\scripts\schedule_sfda_update.ps1 -Remove     # to undo
-```
-
-Linux or a container (cron): `0 3 * * * /path/to/repo/scripts/run_sfda_update.sh 300`.
-
-Each scheduled run appends to `data/sfda/update.log`. Do not start the schedule before the first full crawl has finished; without a baseline `sfda-update` exits with code 4.
-
-Later, once the worker from ADR-002 exists, the same command becomes a scheduled job there.
-
-## 4. The other official lists (shortages, pharmacies, companies, ...)
+## 4. The other official lists (shortages, companies, ...)
 
 `sfda-lists` crawls the 13 other official SFDA lists (catalog in `docs/DATA_SOURCES.md`, SA-3) one after another, with the same rules as the drugs crawl: public pages only, robots.txt first, stop on 401/403/429, nothing stored unless it parses, repeat fetches to cope with the unstable order. It reads **list pages only** (no details pages yet); column names are taken from each page, never guessed.
 
@@ -170,12 +159,11 @@ The owner limited the lists to what the product uses: drugs, safety-labeling, sa
 
 ## Loading the lists into the catalog and linking them to drugs (2026-11-18)
 
-`pharmavique sfda-lists-load` replaces each of the six product lists (safety-labeling, safety-alert, drug-shortage, drug-approvals, drug-companies, pharmacies) in `catalog.source_list_rows` and writes `catalog.source_list_links` (migration `catalog_0002`, reversible). Rows keep their provenance and trust. A link is `matched` (evidence agrees) or `possible` (needs a person or a pharmacist), never a claim of identity on thin evidence:
+`pharmavique sfda-lists-load` replaces each of the five product lists (safety-labeling, safety-alert, drug-shortage, drug-approvals, drug-companies) in `catalog.source_list_rows` and writes `catalog.source_list_links` (migration `catalog_0002`, reversible). Rows keep their provenance and trust. A link is `matched` (evidence agrees) or `possible` (needs a person or a pharmacist), never a claim of identity on thin evidence:
 
 - safety-labeling, drug-approvals: same brand and same set of substances is `matched`; same brand with a different substance set is `possible`; an unknown brand never links, even if the substance is known;
 - drug-shortage (generic name only) and safety-alert (a title that names an ingredient): always `possible`;
 - drug-companies: `matched` when the company name (country suffix dropped) equals a manufacturer, marketing company or agent of a product;
-- pharmacies: no drug link (they feed the nearby-pharmacy map).
 
 First load (lists-1): safety-labeling 241 rows, 113 linked; safety-alert 276, 221 linked (4,448 possible links, noisy by design); drug-shortage 723, 708 linked; drug-approvals 462, 448 linked; drug-companies 6,135, 2,045 linked; pharmacies 385, none. Strength is not compared yet, so a link means "this brand or substance", not "this exact pack".
 
@@ -183,6 +171,7 @@ First load (lists-1): safety-labeling 241 rows, 113 linked; safety-alert 276, 22
 
 The owner added three lists to the ones the product uses: `drugs-circulars` (recalls and withdrawals), `rmm` (risk minimization materials) and `dhpc` (letters to health professionals), loaded with `sfda-lists-load` next to the six above.
 
+- A recall names its product only on its detail page, so the pages are read before the load (since 2026-12-22 also in the refresh; before that no recall was `matched` after a refresh).
 - **Linking**: a recall links by register number when the circular text names one (`matched`), by brand plus its substances named in the text (`matched`), by brand alone (`possible`). `rmm` links like safety-labeling (brand and scientific name). A DHPC letter links by brand and its substances (`matched`) or by a named substance alone (`possible`, so one letter can link to many products by design).
 - **Loaded (lists-1)**: rmm 578 rows (complete); drugs-circulars 146; dhpc 105.
 - **Documents**: `sfda-list-files` downloads the PDFs, Word files and pictures the rows link to; `sfda-list-texts` reads the text layer of PDFs and the XML of `.docx`; `sfda-list-ocr` reads what has none with the Cloudflare OCR (`pharmavique.foundation.ocr`: PDFium draws the pages in memory, a Cloudflare vision model told to transcribe only reads them; these are public SFDA documents). OCR text is marked `ocr: true` in `texts.jsonl` and surfaces as `Document text source = ocr` on the loaded row. It can hold misread characters (a "≥ 0.8" came back as "2 0.8"), so it must never be shown as exact.
@@ -194,5 +183,5 @@ The list page has no sort links (Scientific Name, Trade Name, Strength, Dosage F
 and ignores `?order=title&sort=desc`: page 0 came back with the same 20 rows. Its default order is
 not newest first either: of the 5 drugs listed on 2026-12-02 and not on 2026-11-27, four were on the
 last pages (460 to 462) and one on page 303. Reading only the first or last pages would miss new
-drugs, so the daily run keeps reading the whole list (463 pages, one pass since the repeats fix).
+drugs, so the weekly run keeps reading the whole list (463 pages, one pass since the repeats fix).
 

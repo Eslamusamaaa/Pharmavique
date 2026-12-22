@@ -1,5 +1,7 @@
 # ADR-013: licensed pharmacies near a person, and how the person's location is handled
 
+> **Superseded on 2026-12-22 by [ADR-029](ADR-029-weekly-refresh-and-removals.md): the finder was removed.** Kept as a record.
+
 Status: accepted, 2026-11-21 (owner asked to use the patient's location for nearby pharmacies; Q-23
 default approved: location used once per request and not stored, directions through the phone's maps
 app, no stock claims).
