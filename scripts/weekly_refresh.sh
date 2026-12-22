@@ -42,10 +42,10 @@ fi
 # Drugs whose details are read again although the list shows no change, oldest first: the whole
 # registry (about 9,200) in six or seven weeks. 580 drugs took 36 minutes on 2026-12-22.
 RECHECK="${RECHECK:-1500}"
-# No single step may run longer (the longest, the drug crawl, needs about an hour and a half): one that
+# No single step may run longer (the longest, the drug crawl, took 130 minutes on 2026-12-22): one that
 # hangs is stopped, counts as failed, and the next steps still run. The whole run has its own limit
 # in the workflow.
-STEP_LIMIT="${STEP_LIMIT:-150m}"
+STEP_LIMIT="${STEP_LIMIT:-180m}"
 BASELINE="${BASELINE:-full-20261116}"
 FAST_LISTS="${FAST_LISTS:-drug-shortage,drug-shortage-resolved,safety-alert,safety-labeling,drugs-circulars,dhpc,rmm,drug-approvals}"
 MONTHLY_LISTS="${MONTHLY_LISTS:-drug-companies}"
