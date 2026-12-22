@@ -215,8 +215,17 @@ class SfdaCrawler:
         changed = [key for key in rows if not unchanged(key)]
         changed_set = set(changed)
         stale = [key for key in rows if key not in changed_set]
-        # oldest details first; a drug with no stored fetch time (or no details) sorts first
-        stale.sort(key=lambda k: str(baseline[k].get("provenance", {}).get("en_fetched_at", "")))
+
+        def oldest_page(key: str) -> str:
+            """When the drug's older details page was fetched; "" sorts a missing page first. One
+            missing page keeps the whole run partial, so it must never wait for its turn."""
+            old = baseline[key]
+            if any(not old.get(language) for language in LANGUAGES):
+                return ""
+            fetched = old.get("provenance", {})
+            return min(str(fetched.get(f"{language}_fetched_at", "")) for language in LANGUAGES)
+
+        stale.sort(key=oldest_page)
         return changed + stale[: max(recheck, 0)], len(changed)
 
     async def _crawl_details(

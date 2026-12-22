@@ -381,6 +381,25 @@ async def test_recheck_takes_the_oldest_details_first(tmp_path: Path) -> None:
     assert refreshed == {"k3", "k1"}
 
 
+async def test_a_drug_that_misses_one_language_is_rechecked_before_older_drugs(
+    tmp_path: Path,
+) -> None:
+    """BRIDION (2609234274) had an English page and no Arabic one in the baseline of 2026-11-16.
+    Its turn never came, so every daily run stayed partial and no drug could be withdrawn."""
+    baseline = await first_full_crawl(tmp_path)
+    for number, key in enumerate(("k1", "k2", "k3", "k4", "k5"), start=1):
+        baseline[key]["provenance"]["en_fetched_at"] = f"2025-01-0{number}T00:00:00+00:00"
+    baseline["k5"]["ar"] = None
+    del baseline["k5"]["provenance"]["ar_fetched_at"]
+
+    c, store = crawler(make_site(PAGES), tmp_path, run_id="upd-1")
+    manifest = await c.update(baseline, recheck=1)
+
+    records = {r["key"]: r for r in store.read_records()}
+    assert records["k5"]["ar"]
+    assert manifest["status"] == "complete"
+
+
 async def test_failed_details_for_a_changed_drug_fall_back_to_the_old_details(
     tmp_path: Path,
 ) -> None:
