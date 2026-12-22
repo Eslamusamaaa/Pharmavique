@@ -5,8 +5,8 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import event, func, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from pharmavique.catalog.application.handlers import (
     ApplyCatalogChangesHandler,
@@ -222,6 +222,78 @@ async def test_two_writers_cannot_silently_overwrite_each_other(rig: Rig) -> Non
         p2.withdraw(provenance("run-3"), NOW + timedelta(days=2))
         with pytest.raises(ConcurrentModification):
             await uow2.products.save(p2)
+
+
+async def test_an_unchanged_batch_is_not_read_and_saved_one_product_at_a_time(
+    rig: Rig, engine: AsyncEngine
+) -> None:
+    """The weekly load of 9,207 drugs took 72 minutes (2026-12-22): three trips to a far database
+    for every drug. A batch needs a few statements, however many products it holds."""
+    batch = ApplyCatalogChanges(tuple(snapshot(f"p{n}") for n in range(40)), provenance())
+    await rig.apply.handle(batch)
+    rig.clock.current = NOW + timedelta(days=7)
+    statements: list[str] = []
+
+    def record(_c: Any, _cur: Any, statement: str, *_rest: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        result = await rig.apply.handle(batch)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert result.unchanged == 40
+    assert 0 < len(statements) <= 5, statements
+    async with rig.session_factory() as session:
+        seen = (await session.execute(select(ProductRow.last_seen_at).distinct())).scalars().all()
+    assert seen == [NOW + timedelta(days=7)]
+
+
+async def test_one_batch_can_hold_new_changed_unchanged_and_repeated_products(rig: Rig) -> None:
+    await rig.apply.handle(
+        ApplyCatalogChanges((snapshot("same"), snapshot("dearer")), provenance())
+    )
+    rig.clock.current = NOW + timedelta(days=7)
+
+    result = await rig.apply.handle(
+        ApplyCatalogChanges(
+            (
+                snapshot("same"),
+                snapshot("dearer", "12"),
+                snapshot("new"),
+                snapshot("new"),
+                snapshot("same", "11"),
+            ),
+            provenance("run-2"),
+        )
+    )
+
+    assert (result.added, result.price_changed, result.unchanged) == (1, 2, 2)
+    async with rig.unit_of_work() as uow:
+        for number, version, prices in (
+            ("same", 2, ["9.5", "11"]),
+            ("dearer", 2, ["9.5", "12"]),
+            ("new", 1, ["9.5"]),
+        ):
+            product = await uow.products.get(ProductId(Market.SA, number))
+            assert product is not None
+            assert product.version == version
+            assert product.last_seen_at == NOW + timedelta(days=7)
+            assert [p.price.amount for p in product.price_history] == [Decimal(p) for p in prices]
+
+
+async def test_marking_as_seen_notices_a_product_someone_else_changed(rig: Rig) -> None:
+    await rig.apply.handle(ApplyCatalogChanges((snapshot("a"), snapshot("b")), provenance()))
+    product_id = ProductId(Market.SA, "a")
+
+    async with rig.unit_of_work() as uow:
+        known = await uow.products.get_many([product_id, ProductId(Market.SA, "missing")])
+        assert list(known) == [product_id]
+        await rig.withdraw.handle(WithdrawProducts(Market.SA, ("a",), provenance("run-2")))
+
+        with pytest.raises(ConcurrentModification):
+            await uow.products.mark_seen(list(known.values()), NOW + timedelta(days=7))
 
 
 async def test_the_schema_has_no_foreign_keys_to_other_schemas(engine: Any) -> None:

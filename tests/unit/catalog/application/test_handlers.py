@@ -69,11 +69,18 @@ class FakeProducts:
     async def get(self, product_id: ProductId) -> Product | None:
         return self._store.get(product_id)
 
+    async def get_many(self, product_ids: Sequence[ProductId]) -> dict[ProductId, Product]:
+        return {i: self._store[i] for i in product_ids if i in self._store}
+
     async def add(self, product: Product) -> None:
         self._store[product.id] = product
 
     async def save(self, product: Product) -> None:
         self._store[product.id] = product
+
+    async def mark_seen(self, products: Sequence[Product], seen_at: datetime) -> None:
+        for product in products:
+            assert product.last_seen_at == seen_at
 
 
 class FakeUnitOfWork:

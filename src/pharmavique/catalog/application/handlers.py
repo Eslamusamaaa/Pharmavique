@@ -12,10 +12,10 @@ from pharmavique.catalog.contracts.commands import (
     WithdrawProductsResult,
 )
 from pharmavique.catalog.domain import events as domain
-from pharmavique.catalog.domain.product import Product
+from pharmavique.catalog.domain.product import Product, ProductData
 from pharmavique.catalog.domain.values import ProductId
 from pharmavique.shared_kernel.errors import InvariantViolation
-from pharmavique.shared_kernel.events import DomainEvent
+from pharmavique.shared_kernel.events import DomainEvent, IntegrationEvent
 from pharmavique.shared_kernel.ports import Clock
 
 
@@ -29,26 +29,40 @@ class ApplyCatalogChangesHandler:
         rejected: list[RejectedSnapshot] = []
         now = self._clock.now()
 
-        async with self._unit_of_work() as uow:
-            for snapshot in command.snapshots:
-                try:
-                    product_id = ProductId(snapshot.market, snapshot.register_number)
-                    data = snapshot_to_data(snapshot)
-                except InvariantViolation as error:
-                    rejected.append(RejectedSnapshot(snapshot.register_number, str(error)))
-                    continue
+        accepted: list[tuple[ProductId, ProductData]] = []
+        for snapshot in command.snapshots:
+            try:
+                accepted.append(
+                    (
+                        ProductId(snapshot.market, snapshot.register_number),
+                        snapshot_to_data(snapshot),
+                    )
+                )
+            except InvariantViolation as error:
+                rejected.append(RejectedSnapshot(snapshot.register_number, str(error)))
 
-                existing = await uow.products.get(product_id)
+        # The database is far away, so the batch is read once and the unchanged products (nearly
+        # all of them) are written once: a trip for every product took 72 minutes for the registry.
+        async with self._unit_of_work() as uow:
+            known = await uow.products.get_many([product_id for product_id, _ in accepted])
+            seen: list[Product] = []
+            published: list[IntegrationEvent] = []
+            for product_id, data in accepted:
+                existing = known.get(product_id)
                 events: list[DomainEvent]
                 if existing is None:
                     product, events = Product.register(product_id, data, command.provenance, now)
                     await uow.products.add(product)
+                    known[product_id] = product
                 else:
                     events = existing.apply(data, command.provenance, now)
-                    await uow.products.save(existing)  # keeps "last seen" current
+                    if events:
+                        await uow.products.save(existing)
+                    else:
+                        seen.append(existing)
 
                 if events:
-                    await uow.outbox.add(to_integration_events(events))
+                    published.extend(to_integration_events(events))
                 else:
                     unchanged += 1
                 added += sum(isinstance(e, domain.ProductAdded) for e in events)
@@ -56,6 +70,10 @@ class ApplyCatalogChangesHandler:
                 details_changed += sum(isinstance(e, domain.ProductDetailsChanged) for e in events)
                 price_changed += sum(isinstance(e, domain.PriceChanged) for e in events)
 
+            if seen:
+                await uow.products.mark_seen(seen, now)
+            if published:
+                await uow.outbox.add(published)
             await uow.commit()
 
         return ApplyCatalogChangesResult(

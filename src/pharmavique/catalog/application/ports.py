@@ -21,9 +21,17 @@ class ConcurrentModification(Exception):
 class ProductRepository(Protocol):
     async def get(self, product_id: ProductId) -> Product | None: ...
 
+    async def get_many(self, product_ids: Sequence[ProductId]) -> dict[ProductId, Product]:
+        """The stored products among `product_ids`; an unknown one is not in the answer."""
+        ...
+
     async def add(self, product: Product) -> None: ...
 
     async def save(self, product: Product) -> None: ...
+
+    async def mark_seen(self, products: Sequence[Product], seen_at: datetime) -> None:
+        """Record that the source still lists these products, which are otherwise unchanged."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
