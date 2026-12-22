@@ -91,7 +91,7 @@ def _fingerprint(record: dict[str, Any]) -> str:
 class ChangedRecords:
     """The records of a run that differ from the run that was last loaded into the database.
 
-    The daily refresh used to load every drug (9,213) although only a few dozen had changed, and
+    The weekly refresh used to load every drug (9,213) although only a few dozen had changed, and
     each load reads the stored drug back from the database to compare: Neon bills every byte that
     leaves it (public network transfer). The comparison is made here, between two local files.
     When the earlier run's records are not on this machine, every record is loaded, as before.

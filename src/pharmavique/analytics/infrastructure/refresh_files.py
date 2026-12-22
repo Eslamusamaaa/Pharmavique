@@ -1,4 +1,4 @@
-"""Reads the daily refresh's own output folders (`data/refresh/<yyyymmdd>/summary.md`)."""
+"""Reads the weekly refresh's own output folders (`data/refresh/<yyyymmdd>/summary.md`)."""
 
 from datetime import date, datetime
 from pathlib import Path

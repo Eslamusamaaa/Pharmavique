@@ -1,7 +1,7 @@
 """Search commands (composition root: wires search to the catalog and to Postgres).
 
 search-reindex   rebuild the search index from the catalog's product cards (safe to repeat)
-similar-names-rebuild   store every product's look-alike names (daily refresh, safe to repeat)
+similar-names-rebuild   store every product's look-alike names (weekly refresh, safe to repeat)
 search           look a name up (typed, misspelled, Arabic or English) and print what it finds
 """
 

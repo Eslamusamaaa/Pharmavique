@@ -134,7 +134,7 @@ export default function Operator() {
         </View>
 
         <View style={{ gap: 8 }}>
-          <H2>التحديث اليومي</H2>
+          <H2>التحديث الأسبوعي</H2>
           {!refresh.available ? (
             <Pill tone="wn" label="ما فيه سجل تحديث على هذا السيرفر: الحالة غير معروفة" />
           ) : (

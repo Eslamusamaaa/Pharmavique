@@ -7,7 +7,7 @@ Commands
     sfda-lists    crawl the other official SFDA lists (shortages, pharmacies, companies, ...)
     sfda-images-export / sfda-images-queries / sfda-images    find and store product pictures
     search-reindex / search    build the search index from the catalog and look names up
-    similar-names-rebuild      store every product's look-alike names (daily refresh)
+    similar-names-rebuild      store every product's look-alike names (weekly refresh)
 """
 
 import argparse

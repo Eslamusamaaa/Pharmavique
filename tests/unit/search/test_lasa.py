@@ -76,7 +76,7 @@ def test_an_unknown_register_number_has_no_look_alikes() -> None:
 
 
 def test_the_matches_of_every_product_at_once_equal_asking_one_by_one() -> None:
-    # The daily refresh stores these; each brand is compared once and shared by its strengths.
+    # The weekly refresh stores these; each brand is compared once and shared by its strengths.
     index = LasaIndex(
         [
             ("1", "panadol"),

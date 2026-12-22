@@ -1,16 +1,18 @@
-"""What the daily refresh did, read from its own summary and logs (never guessed)."""
+"""What the weekly refresh did, read from its own summary and logs (never guessed)."""
 
 import re
 from dataclasses import dataclass
 from datetime import date
 
 _STEP = re.compile(r"^\|\s*([\w-]+)\s*\|\s*exit\s+(-?\d+)\s*\|\s*([\d.]+)\s*min\s*\|\s*$")
+_RETRY = re.compile(r"-retry\d+$")
 _REJECTED = re.compile(r"rejected=(\d+)")
 _SKIPPED = re.compile(r"skipped \(no usable details\)=(\d+)")
 _LOADED = re.compile(r"loaded (\d+) drugs")
-# The exit codes scripts/daily_refresh.sh does not count as failures; keep the two in step.
+# The exit codes scripts/weekly_refresh.sh does not count as failures; keep the two in step.
 OK_EXIT_CODES = {
     "drugs-update": {0, 2},  # 2: a partial crawl; the rows that were read are loaded
+    "drugs-update-missing-pages": {0, 2, 3},  # the second try for pages a partial crawl missed
     "drugs-withdraw": {0, 2},  # 2: a safeguard held, nothing was withdrawn
     "lists-crawl": {0, 2},  # 2: a list finished with holes
     "alerts-email": {0, 4},  # 4: no mail backend configured
@@ -28,7 +30,8 @@ class RefreshStep:
 
     @property
     def failed(self) -> bool:
-        return self.exit_code not in OK_EXIT_CODES.get(self.name, {0})
+        first_try = _RETRY.sub("", self.name)  # drugs-update-retry2 is judged as drugs-update
+        return self.exit_code not in OK_EXIT_CODES.get(first_try, {0})
 
 
 @dataclass(frozen=True, slots=True)

@@ -166,7 +166,7 @@ async def test_the_index_is_built_from_the_names_alone_when_they_can_be_read_alo
 
 
 class StoredNames:
-    """What the daily refresh stored, built with the same index the API would build."""
+    """What the weekly refresh stored, built with the same index the API would build."""
 
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail

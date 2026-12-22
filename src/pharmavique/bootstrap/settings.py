@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     # Public address of a bucket that holds the same pictures (`products/SA/...`); when set, the
     # picture endpoint redirects there instead of reading the media folder.
     picture_base_url: str | None = None
-    # Folder the daily refresh writes its summaries to; the operator board reads it (read-only).
+    # Folder the weekly refresh writes its summaries to; the operator board reads it (read-only).
     refresh_dir: str = "data/refresh"
 
     # AI providers (ADR-005). Keys only from the environment; model ids are configuration.

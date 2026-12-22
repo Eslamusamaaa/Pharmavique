@@ -1,4 +1,4 @@
-"""Reading the daily refresh's summary and load log."""
+"""Reading the weekly refresh's summary and load log."""
 
 from datetime import date
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from pharmavique.analytics.domain.refresh import parse_load_log, parse_summary
 from pharmavique.analytics.infrastructure.refresh_files import FileRefreshHistory
 
-SUMMARY = """﻿# Daily refresh 20261121
+SUMMARY = """﻿# Weekly refresh 20261121
 
 | step | result | time |
 |---|---|---|
@@ -65,7 +65,7 @@ def test_a_missing_folder_gives_no_days(tmp_path: Path) -> None:
 
 def test_the_exit_codes_the_refresh_script_accepts_are_not_failures() -> None:
     # a partial drug crawl (2) is loaded on purpose, a held withdrawal (2), no mail backend or
-    # shared cache (4) and no OCR account (8) are not failures in scripts/daily_refresh.sh either
+    # shared cache (4) and no OCR account (8) are not failures in scripts/weekly_refresh.sh either
     table = "\n".join(
         [
             "| drugs-update | exit 2 | 50 min |",

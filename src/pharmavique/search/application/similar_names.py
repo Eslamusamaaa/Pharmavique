@@ -1,7 +1,7 @@
-"""The look-alike names of every product, computed once a day and stored (daily refresh).
+"""The look-alike names of every product, computed once a week and stored (weekly refresh).
 
 Building the name index on a fresh API instance took 2.6 s on Vercel (2026-11-25), and every new
-instance paid it on its first similar-names answer. The daily refresh computes every product's
+instance paid it on its first similar-names answer. The weekly refresh computes every product's
 look-alikes after the catalog load; the API reads one row and builds the index itself only for a
 product the last rebuild did not see.
 """

@@ -2,7 +2,7 @@
 
 It tells the reader that a differently named drug is spelled or sounds alike, so a label or a
 handwritten line deserves a second look. It says nothing about the drugs themselves, whether they
-treat the same thing, or which one to use. The daily refresh stores every product's look-alikes
+treat the same thing, or which one to use. The weekly refresh stores every product's look-alikes
 (`similar-names-rebuild`); a product it has not seen yet (or a database without the table) falls
 back to the name index, built from the catalog on first use.
 """

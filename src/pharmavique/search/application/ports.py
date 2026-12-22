@@ -57,7 +57,7 @@ class ProductNames:
 
 @dataclass(frozen=True, slots=True)
 class StoredSimilarNames:
-    """The look-alike names of one product, computed by the daily refresh."""
+    """The look-alike names of one product, computed by the weekly refresh."""
 
     register_number: str
     english: tuple[LasaMatch, ...]

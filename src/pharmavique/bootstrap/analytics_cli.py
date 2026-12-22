@@ -2,7 +2,7 @@
 
 The read model (`analytics.market_products`) is swapped in one transaction, so the API keeps
 answering from the old rows until the new ones are complete. Run it after every catalog load; the
-daily refresh does. The first run also marks the point from which the competitor radar counts.
+weekly refresh does. The first run also marks the point from which the competitor radar counts.
 """
 
 import argparse

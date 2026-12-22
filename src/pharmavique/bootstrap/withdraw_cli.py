@@ -3,7 +3,7 @@
 The rule is in `ingestion.application.withdrawals`: a drug is withdrawn only after a complete run
 and only when it was missing from the run before as well, and never in a larger batch than
 `--max-withdrawals`. Run it after `sfda-load`, before the outbox relay, so the withdrawal alerts
-are created in the same daily refresh. Use `--dry-run` to see the plan without changing anything.
+are created in the same weekly refresh. Use `--dry-run` to see the plan without changing anything.
 """
 
 import argparse

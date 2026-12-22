@@ -34,7 +34,7 @@ router = APIRouter(prefix="/v1/operator", tags=["operator"])
 
 Operator = Annotated[Principal, Depends(require_roles(Role.OPERATOR))]
 REFRESH_DAYS = 7
-STALE_AFTER_HOURS = 36  # a daily refresh that has not run in a day and a half is overdue
+STALE_AFTER_HOURS = 10 * 24  # a weekly refresh, with two retry days, is overdue after ten days
 
 
 def get_quality(request: Request) -> CatalogQuality:

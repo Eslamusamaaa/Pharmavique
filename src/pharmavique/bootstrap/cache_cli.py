@@ -3,7 +3,7 @@
 The shared read cache keys carry a data version; bumping it makes every stored answer unreadable
 at once (they expire by themselves later). Run it after anything that changes what search and drug
 pages answer without emitting a catalog event: the search reindex and the official-list loads. The
-daily refresh does.
+weekly refresh does.
 """
 
 import argparse

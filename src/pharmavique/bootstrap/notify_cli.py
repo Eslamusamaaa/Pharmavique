@@ -1,6 +1,6 @@
 """`pharmavique notify-emails`: send each person one digest of their new alerts.
 
-Run it after the outbox relay (the daily refresh does) or on its own schedule. Nothing is sent
+Run it after the outbox relay (the weekly refresh does) or on its own schedule. Nothing is sent
 unless the person confirmed their address and kept email notifications on. It prints how many
 people were emailed and how many could not be reached; the exit code is 1 when sending failed.
 """
