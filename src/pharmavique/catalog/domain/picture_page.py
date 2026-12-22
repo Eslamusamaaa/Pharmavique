@@ -22,12 +22,15 @@ _VARIANT = {
     "zero": "zero", "زيرو": "zero", "xr": "release", "sr": "release", "mr": "release",
     "xl": "release", "retard": "release", "ريتارد": "release", "odt": "odt",
     "effervescent": "effervescent", "فوار": "effervescent", "hct": "hct", "amlo": "amlo",
+    "lactated": "lactated",
 }  # fmt: skip
 _WORD = re.compile(r"[a-z؀-ۿ]+")
-_AMOUNT = re.compile(r"(\d+(?:[.,]\d+)?)\s*-?\s*(mg|mcg|g|gm|ملجم|مجم|جم)(?![a-z])")
+_AMOUNT = re.compile(r"(\d+(?:[.,]\d+)?)\s*-?\s*(mg|mcg|g|gm|iu|ملجم|مجم|جم)(?![a-z])")
 # In an address a decimal point becomes a dash or disappears: "12-5-mg" is 12.5 mg, "05-mg" 0.5 mg.
-_PAGE_AMOUNT = re.compile(r"(?:(\d+)\s+)?(\d+)\s*(mg|mcg|g|gm|ملجم|مجم|جم)(?![a-z])")
-_TO_MG = {"mg": Decimal(1), "ملجم": Decimal(1), "مجم": Decimal(1), "mcg": Decimal("0.001"),
+_PAGE_AMOUNT = re.compile(r"(?:(\d+)\s+)?(\d+)\s*(mg|mcg|g|gm|iu|ملجم|مجم|جم)(?![a-z])")
+# units (IU) have no weight: they are compared as they are written
+_TO_MG = {"mg": Decimal(1), "iu": Decimal(1), "ملجم": Decimal(1),
+          "مجم": Decimal(1), "mcg": Decimal("0.001"),
           "g": Decimal(1000), "gm": Decimal(1000), "جم": Decimal(1000)}  # fmt: skip
 
 

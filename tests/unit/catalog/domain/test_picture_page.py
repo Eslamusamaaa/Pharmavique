@@ -18,6 +18,9 @@ from pharmavique.catalog.domain.picture_page import page_names_another_product
         ("https://x.sa/cephadar-forte-500-mg-20-capsules.html", ("CEPHADAR",), ("250",)),
         ("https://x.sa/omol-extra-20-tablets.html", ("OMOL 500MG TABLET",), ("500",)),
         ("https://x.sa/formit-750-mg-30-tablets", ("FORMIT 850 MG TABLETS",), ("850",)),
+        # units count too, and lactated Ringer's is another solution than Ringer's
+        ("https://x.sa/prima-d3-50000iu-30-softgels", ("PRIMA D3 2000 IU softgel",), ("2000",)),
+        ("https://x.sa/ksp-lactated-ringers-injection-500ml", ("RINGERS SOLUTION",), ("8.6",)),
     ],
 )
 def test_a_page_of_another_variant_or_strength_is_another_product(
@@ -35,6 +38,7 @@ def test_a_page_of_another_variant_or_strength_is_another_product(
         ("https://x.sa/p/123456", ("CONCOR",), ("5",)),
         ("https://x.sa/hepavir-fc-05-mg-30-tablet/pdp/1", ("HEPAVIR 0.5 mg tablet",), ("0.5",)),
         ("https://x.sa/irma-h-300-12-5-mg-28", ("IRMA-HCT 300 mg / 12.5 mg",), ("300", "12.5")),
+        ("https://x.sa/eprex-4000-iu-6-syringes", ("EPREX 4000IU-0.4ML",), ("10000",)),
         (None, ("CONCOR",), ("5",)),
     ],
 )
