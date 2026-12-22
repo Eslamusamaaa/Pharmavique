@@ -9,9 +9,11 @@ code that read shop pages, sitemaps and search results was removed on the owner'
 Each drug has one row in `data/media/mapping.jsonl`:
 
 - `picture_kind = real`: a stored picture, with its source page and trust `unofficial_unverified`.
-  `picture_check` says what the text on the box confirmed when it was read (`confirmed`, `likely`,
-  `strength_conflict`, `not_confirmed`). Only `confirmed` means the box shows this drug's name.
-- `picture_kind = placeholder`: a plain picture of the dosage form. It is marked, never counted as a
+  `picture_check` says how it was checked: `confirmed`, `likely` or `not_confirmed` (the text on the
+  box), or that it is another strength or variant: `strength_conflict`, `page_conflict`, `same_brand`.
+  Those three are given only with `?close=true`, and the app labels them as approximate
+  ([ADR-030](adr/ADR-030-every-stored-picture.md)). `wrong_product` is set by hand and never shown.
+- `picture_kind = generated`: a plain picture of the dosage form. It is marked, never counted as a
   picture of the drug and never shown as its box. A new drug gets one of these.
 
 ## Commands

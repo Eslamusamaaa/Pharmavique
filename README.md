@@ -856,6 +856,7 @@ migrations/           Alembic environment
 | [ADR-023](docs/adr/ADR-023-password-reset-with-an-emailed-code.md) | Choosing a new password with an emailed code |
 | [ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md) | The AI audit of 2026-12: two-stage scan, claim check, Cloudflare OCR, `ai-check` |
 | [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md) | The weekly refresh, notice alerts, and why pharmacies and jobs were removed |
+| [ADR-030](docs/adr/ADR-030-every-stored-picture.md) | Every usable stored picture is shown; another strength is labelled approximate |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |

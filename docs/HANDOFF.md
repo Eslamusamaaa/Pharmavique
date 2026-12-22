@@ -255,13 +255,11 @@ README section 19 is the ordered list.
   AUGMENTIN 1 G (a miss, never a wrong "equivalent").
 - Some SFDA registry strengths are written per ml where the product is per 5 ml (CURAM 156.25 mg/5 ml is
   "125 mg/ml" in the registry; MEGAMOX 228 is "600 mg/ml"). The app shows what SFDA states; it is not changed.
-- Pictures: of 4,382 shop pictures, 437 are `strength_conflict` (the box shows other strengths, for example
-  the AUGMENTIN 1 G TAB picture is a 156 mg suspension box) and 1,126 more come from a shop page whose
-  address names another variant or strength (the PANADOL 500 picture is from a "بانادول اكسترا" page,
-  QUETTA 25 mg from "quetta-xr-400-mg", LIPICURE 40 from a 10 mg page). Since 2026-11-24 neither is served
-  (`catalog/domain/picture_page.py`, checked in the picture store, so production needs no picture reload);
-  the app draws its placeholder. 2,819 pictures are shown. 16 mapped picture files are missing on disk. The
-  operator screen still counts all 4,382 as "real pictures".
+- Pictures (2026-12-22, [ADR-030](adr/ADR-030-every-stored-picture.md)): 5,504 drugs have one. 3,561 are the
+  drug's own box by the stored checks; the rest are another strength or variant of the brand, given only
+  with `?close=true` and labelled "تقريبية" in the app. 177 files that showed something else are
+  `wrong_product` and never shown. After a change of the mapping: upload the files
+  (`scripts/upload_pictures_to_bucket.py`), push, then run the workflow `Pictures load`.
 - Arabic search of generic names (fixed 2026-11-24): the registry writes ingredients only in English, so an
   Arabic generic name was found only when an Arabic trade name happened to contain it.
   `search/domain/arabic_names.py` is an alias table of about 95 common generics (Arabic spellings to the English
