@@ -14,8 +14,10 @@ answers.
 import argparse
 import asyncio
 import io
+import math
 import re
 import time
+import wave
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -113,6 +115,19 @@ def _test_picture() -> bytes:
     return buffer.getvalue()
 
 
+def _test_sound() -> bytes:
+    """One second of a quiet tone as a WAV file."""
+    rate = 16_000
+    samples = (int(3000 * math.sin(2 * math.pi * 440 * n / rate)) for n in range(rate))
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(rate)
+        sound.writeframes(b"".join(sample.to_bytes(2, "little", signed=True) for sample in samples))
+    return buffer.getvalue()
+
+
 def probes_for(settings: Settings) -> list[Probe]:
     """Every model the settings configure, in the order the app asks them."""
     from pharmavique.bootstrap import ai
@@ -151,8 +166,8 @@ def probes_for(settings: Settings) -> list[Probe]:
     for listener in ai.build_stt(settings):
 
         async def listen(listener: Any = listener, voices: Any = voices) -> object:
-            if not voices:
-                raise RuntimeError("no voice to make a test recording")
+            if not voices:  # no voice key here (GitHub Actions): a tone is enough to get an answer
+                return await listener.transcribe(_test_sound(), "test.wav", "ar")
             audio = await voices[0].synthesize(["اختبار"])
             return await listener.transcribe(audio, "test.mp3", "ar")
 

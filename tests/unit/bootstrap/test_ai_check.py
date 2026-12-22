@@ -2,6 +2,7 @@
 
 import pytest
 
+from pharmavique.bootstrap import ai
 from pharmavique.bootstrap.ai_check_cli import (
     EXIT_ALL_DEAD,
     EXIT_OK,
@@ -89,3 +90,22 @@ async def test_a_reason_never_shows_an_account_id_a_url_or_a_key() -> None:
     assert "tokens per day" in detail  # the reason itself stays
     for secret in ("org_01abc", "https://", "0123456789abcdef0123456789abcdef", "gsk_", "sk-or"):
         assert secret not in detail
+
+
+async def test_a_listener_is_asked_even_when_no_voice_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    heard: list[tuple[bytes, str]] = []
+
+    class Listener:
+        async def transcribe(self, audio: bytes, filename: str, language: str) -> str:
+            heard.append((audio, filename))
+            return ""
+
+    monkeypatch.setattr(ai, "build_stt", lambda settings: [Listener()])
+    monkeypatch.setattr(ai, "build_tts", lambda settings: [])
+    probes = [p for p in probes_for(Settings(_env_file=None)) if p.kind == "speech-to-text"]
+
+    assert [o.state for o in await run_probes(probes)] == ["ok"]
+    assert heard[0][0].startswith(b"RIFF")
+    assert heard[0][1] == "test.wav"
