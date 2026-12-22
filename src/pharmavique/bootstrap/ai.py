@@ -441,7 +441,7 @@ def build_scanner(
     if not readers:
         return None
     finder = SearchCandidateFinder(search, catalog)
-    reading_seconds = settings.job_timeout_seconds - 10 - settings.scan_identify_timeout_seconds
+    reading_seconds = settings.answer_timeout_seconds - settings.scan_identify_timeout_seconds
     reader = FallbackTextReader(
         readers,
         per_reader_seconds=settings.vision_reader_timeout_seconds,
@@ -530,9 +530,8 @@ def build_drug_facts(
 
 
 def answer_budget(settings: Settings) -> float:
-    """Seconds for one whole answer: 10 s below the background job's limit, so a job is never
-    stopped while its answer is still allowed to run (assistant speed plan D18)."""
-    return float(settings.job_timeout_seconds - 10)
+    """Seconds for one whole answer (assistant speed plan D18)."""
+    return float(settings.answer_timeout_seconds)
 
 
 def build_assistant(

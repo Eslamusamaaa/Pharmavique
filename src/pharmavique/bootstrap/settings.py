@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     environment: Literal["dev", "test", "prod"] = "dev"
     log_level: str = "INFO"
 
-    # Not used by the Phase 0 skeleton; wired in Phase 1. SecretStr keeps them out of repr/logs.
+    # SecretStr keeps them out of repr and logs.
     database_url: SecretStr | None = None
     redis_url: SecretStr | None = None
     # Signs access tokens (at least 32 random characters). Production refuses to start without it;
@@ -51,21 +51,17 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
-    # Background jobs for slow work (scan, assistant). "inline" runs them inside the API process
-    # (no worker to start); "arq" hands them to `pharmavique worker` processes through Redis,
-    # which is what a large deployment runs, scaled by the number of workers.
-    job_backend: Literal["inline", "arq"] = "inline"
-    job_max_concurrency: int = 8  # jobs one worker runs at once (the model providers' limits apply)
-    job_timeout_seconds: int = 90
+    # Seconds one question or scan may take in all, before the person gets "try again". Well below
+    # Vercel's 300 s.
+    answer_timeout_seconds: int = Field(default=80, gt=0)
     # One vision model may take this long; the whole fallback chain stops at the second limit,
-    # which stays below `job_timeout_seconds` and Vercel's 300 s (audit 2026-11, A2).
+    # which stays below `answer_timeout_seconds` (audit 2026-11, A2).
     vision_reader_timeout_seconds: float = Field(default=20.0, gt=0)
     vision_total_timeout_seconds: float = Field(default=60.0, gt=0)
     # The second stage of a scan: the language model that finds the medicines in the read text
-    # with the registry search. The text reading gets what is left of the job's time.
+    # with the registry search. The text reading gets what is left of
+    # `answer_timeout_seconds`.
     scan_identify_timeout_seconds: float = Field(default=35.0, gt=0)
-    jobs_per_user_per_minute: int = 6  # submissions per caller; 0 turns the limit off
-    job_max_queue_depth: int = 500  # new jobs are refused (503) while this many are waiting
 
     # The pharmacist's shelf scan (many boxes in one photo). On: every box still needs the
     # pharmacist's confirmation and shows its match score. Its accuracy on real shelf photos is

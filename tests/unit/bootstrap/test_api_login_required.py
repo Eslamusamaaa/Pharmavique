@@ -53,7 +53,6 @@ PUBLIC = {
     # A one-time, short-lived link to a spoken answer: an <audio> element cannot send a token.
     ("GET", "/v1/voice/audio/{key}"),
     # The job id is a long random ticket handed only to whoever submitted the job.
-    ("GET", "/v1/jobs/{job_id}"),
 }
 
 # Paid or rate-limited models: an account is needed while the `login_for_ai` feature is on.
@@ -63,8 +62,6 @@ AI = {
     ("POST", "/v1/voice/transcribe"),
     ("POST", "/v1/voice/speak"),
     ("POST", "/v1/voice/drug-name"),
-    ("POST", "/v1/jobs/scan"),
-    ("POST", "/v1/jobs/assistant"),
     ("GET", "/v1/search/smart"),
 }
 

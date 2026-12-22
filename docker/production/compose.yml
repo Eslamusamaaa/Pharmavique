@@ -21,7 +21,6 @@ x-app: &app
     # through PgBouncer; `migrate` uses the direct address instead
     PHARMAVIQUE_DATABASE_URL: postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@pgbouncer:6432/${DB_NAME}
     PHARMAVIQUE_REDIS_URL: redis://redis:6379/0
-    PHARMAVIQUE_JOB_BACKEND: arq
   depends_on:
     pgbouncer:
       condition: service_healthy
@@ -68,12 +67,6 @@ services:
     <<: *app
     ports:
       - "127.0.0.1:8000:8000"
-
-  worker:
-    <<: *app
-    command: ["pharmavique", "worker"]
-    healthcheck:
-      disable: true
 
 volumes:
   redisdata:

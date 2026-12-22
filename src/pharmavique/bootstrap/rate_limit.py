@@ -25,7 +25,6 @@ HEAVY_PREFIXES = (
     "/v1/auth",
     "/v1/search/smart",
 )
-HEAVY_WHEN_POSTING = ("/v1/jobs",)  # submitting is heavy; polling a job is cheap and frequent
 EXEMPT_PATHS = frozenset({"/health", "/ready"})
 # The website's own files (scripts, fonts, icons, manifest): opening the site loads dozens of them,
 # and many phones share one carrier address, so counting them broke screens with a 429.
@@ -123,7 +122,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         client = client_address(request, self._hops)
         if path not in EXEMPT_PATHS and not is_website_file(request.method, path):
-            for scope, window in self._windows(path, request.method):
+            for scope, window in self._windows(path):
                 wait = await self._check(scope, window, client)
                 if wait is not None:
                     return JSONResponse(
@@ -147,11 +146,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return None
         return window.retry_after(client)
 
-    def _windows(self, path: str, method: str) -> list[tuple[str, SlidingWindow]]:
+    def _windows(self, path: str) -> list[tuple[str, SlidingWindow]]:
         windows = [("general", self._general)] if self._general is not None else []
-        heavy = path.startswith(HEAVY_PREFIXES) or (
-            method == "POST" and path.startswith(HEAVY_WHEN_POSTING)
-        )
-        if self._heavy is not None and heavy:
+        if self._heavy is not None and path.startswith(HEAVY_PREFIXES):
             windows.append(("heavy", self._heavy))
         return windows

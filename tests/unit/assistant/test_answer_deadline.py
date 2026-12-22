@@ -1,9 +1,8 @@
 """One deadline for a whole answer (assistant speed plan D18).
 
-A background job is stopped after `job_timeout_seconds` (90 s), while one agent run alone may take
-150 s and the claim check 60 s more: the job died with the money spent and no answer. Now the
-answer has one budget, below the job's limit, and the claim check only starts when there is time
-left for it.
+One agent run alone may take 150 s and the claim check 60 s more, longer than a person waits. The
+answer has one budget (`answer_timeout_seconds`), and the claim check only starts when there is
+time left for it.
 """
 
 import asyncio
@@ -75,11 +74,11 @@ async def test_with_time_left_the_claim_check_runs() -> None:
     assert checker.calls == 1
 
 
-def test_the_answer_budget_stays_below_the_job_limit() -> None:
+def test_the_answer_budget_is_the_configured_one_and_far_below_vercels_limit() -> None:
     from pharmavique.bootstrap.ai import answer_budget
     from pharmavique.bootstrap.settings import Settings
 
     settings = Settings(_env_file=None)
 
-    assert answer_budget(settings) < settings.job_timeout_seconds
-    assert answer_budget(settings.model_copy(update={"job_timeout_seconds": 40})) == 30
+    assert answer_budget(settings) == 80
+    assert answer_budget(settings.model_copy(update={"answer_timeout_seconds": 40})) == 40

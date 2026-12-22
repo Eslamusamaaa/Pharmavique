@@ -1,7 +1,6 @@
 """Technical ports used by several contexts. Adapters live in `foundation`."""
 
-from collections.abc import Mapping
-from datetime import datetime, timedelta
+from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
 
@@ -27,17 +26,3 @@ class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 
     async def rollback(self) -> None: ...
-
-
-class JobQueue(Protocol):
-    """Wake-up mechanism for background work. Job state itself lives in Postgres (ADR-002)."""
-
-    async def enqueue(
-        self,
-        job_name: str,
-        payload: Mapping[str, object],
-        *,
-        dedupe_key: str | None = None,
-        defer_by: timedelta | None = None,
-        job_timeout: timedelta | None = None,
-    ) -> None: ...
