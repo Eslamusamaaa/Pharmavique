@@ -34,7 +34,6 @@ PRODUCT_LISTS = (
     "drug-shortage-resolved",
     "drug-approvals",
     "drug-companies",
-    "pharmacies",
 )
 
 

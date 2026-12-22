@@ -55,7 +55,6 @@ export default function RootLayout() {
         <Stack.Screen name="my-medicines" options={page} />
         <Stack.Screen name="my-list" options={page} />
         <Stack.Screen name="company" options={dashboard} />
-        <Stack.Screen name="pharmacies" options={page} />
         <Stack.Screen name="shelf" options={page} />
         <Stack.Screen name="operator" options={dashboard} />
         <Stack.Screen name="shared/[token]" options={page} />

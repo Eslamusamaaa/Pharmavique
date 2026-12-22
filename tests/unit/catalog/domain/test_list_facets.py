@@ -77,4 +77,4 @@ def test_shortage_lists_say_whether_the_shortage_is_open_or_resolved() -> None:
 
 
 def test_other_lists_have_no_facets() -> None:
-    assert facets_for("pharmacies", {"Region": "Riyadh"}) == {}
+    assert facets_for("rmm", {"Title": "Riyadh"}) == {}

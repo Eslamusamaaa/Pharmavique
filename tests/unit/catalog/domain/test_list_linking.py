@@ -76,7 +76,7 @@ def test_a_company_row_matches_products_of_that_company_ignoring_the_country_suf
 
 
 def test_lists_without_drug_data_link_to_nothing() -> None:
-    assert link("pharmacies", Pharmacy_Name="Topamax Pharmacy") == {}
+    assert link("weekly-alert", Title="Topamax") == {}
 
 
 COMPANY_INDEX = ProductLinkIndex(

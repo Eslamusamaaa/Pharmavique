@@ -25,7 +25,6 @@ SCHEMAS = (
     "identity",
     "watchlist",
     "analytics",
-    "offers",
 )
 
 

@@ -1,4 +1,4 @@
-"""Parse any SFDA table list (shortage, pharmacies, companies, veterinary, ...).
+"""Parse any SFDA table list (shortage, companies, veterinary, ...).
 
 All the lists share one layout: a server-rendered table with a header row, 10 rows per page and a
 `?page=N` pager. Column names are taken from the page itself, never guessed. A page that is not

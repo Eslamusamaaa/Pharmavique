@@ -71,11 +71,11 @@ SOURCES: tuple[SourceDef, ...] = (
     ),
     SourceDef(
         "sfda-lists",
-        "قوائم هيئة الغذاء والدواء (النواقص والصيدليات وغيرها)",
-        "SFDA official lists (shortages, pharmacies, others)",
+        "قوائم هيئة الغذاء والدواء (النواقص والسلامة وغيرها)",
+        "SFDA official lists (shortages, safety, others)",
         TrustGrade.OFFICIAL_SA,
         "أسبوعي",
-        "نواقص الأدوية والصيدليات المرخّصة",
+        "نواقص الأدوية وتنبيهات السلامة",
         "https://www.sfda.gov.sa/en/lists-categories",
     ),
     SourceDef(

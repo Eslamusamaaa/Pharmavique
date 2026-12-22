@@ -6,7 +6,6 @@ import {
   ChatCircleDotsIcon,
   ClockCounterClockwiseIcon,
   MagnifyingGlassIcon,
-  MapPinIcon,
   MicrophoneIcon,
   ScanIcon,
   UserCircleIcon,
@@ -108,19 +107,6 @@ export default function Home() {
               <T weight={700}>اسأل المساعد عن أي دواء</T>
               <T size={13} color={c.ink2}>
                 إجابات من بيانات الهيئة الرسمية، ومعها صوت باللهجة السعودية
-              </T>
-            </View>
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/pharmacies')}
-            style={[styles.assistant, tile, { backgroundColor: c.sf, borderColor: c.ln }]}
-            accessibilityRole="button"
-          >
-            <MapPinIcon size={26} color={c.pr} />
-            <View style={{ flex: 1 }}>
-              <T weight={700}>صيدليات مرخّصة قريبة</T>
-              <T size={13} color={c.ink2}>
-                من قائمة الهيئة، حسب المدينة. ما فيها معلومة عن توفر الدواء
               </T>
             </View>
           </Pressable>

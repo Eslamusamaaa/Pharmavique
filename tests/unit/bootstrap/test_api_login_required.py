@@ -1,6 +1,6 @@
 """Which routes need an account (owner's decision, 2026-11-25).
 
-Public registry data (search, drug pages, alternatives, pharmacies, sources) stays open. Anything
+Public registry data (search, drug pages, alternatives, sources) stays open. Anything
 that runs a paid or rate-limited model (assistant, scans, voice) and anything personal needs a
 signed-in account. Every route must be listed here, so a new route forces a decision.
 """
@@ -23,8 +23,6 @@ from pharmavique.shared_kernel.principal import Principal, Role
 PUBLIC = {
     ("GET", "/health"),
     ("GET", "/ready"),
-    # The page the pharmacy crawler's User-Agent links to: for site operators (plan v4, V4-4).
-    ("GET", "/bot"),
     # A shared conversation: anyone with its link (owner's decision, 2026-11-26).
     ("GET", "/v1/shared/{token}"),
     # Request counts and timings only, no personal data (also the rate-limit tests' probe).
@@ -50,9 +48,6 @@ PUBLIC = {
     ("GET", "/v1/compare"),
     ("GET", "/v1/sources"),
     ("GET", "/v1/ingredients"),
-    ("POST", "/v1/pharmacies/nearby"),
-    ("GET", "/v1/pharmacies/cities"),
-    ("GET", "/v1/pharmacies"),
     ("POST", "/v1/interactions/check"),
     ("GET", "/v1/interactions/contraindications/{register_number}"),
     # A one-time, short-lived link to a spoken answer: an <audio> element cannot send a token.

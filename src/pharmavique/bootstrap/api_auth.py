@@ -1,6 +1,6 @@
 """Accounts: sign up, sign in, refresh, sign out, read and delete the account.
 
-Search, drug pages, alternatives and pharmacies stay open without an account. An account is for
+Search, drug pages and alternatives stay open without an account. An account is for
 saved data (medicines, alerts, shelf lists), for the company and operator views, and for the
 routes that run a model (assistant, scans, voice) while the `login_for_ai` feature is on. Error
 answers are deliberately plain: a wrong email and a wrong password look the same.

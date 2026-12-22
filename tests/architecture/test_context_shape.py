@@ -22,7 +22,6 @@ CONTEXTS = {
     "assistant",
     "voice",
     "interactions",
-    "offers",
 }
 NON_CONTEXT_PACKAGES = {"shared_kernel", "foundation", "bootstrap"}
 CONTEXT_PACKAGES = {"contracts", "domain", "application", "infrastructure", "presentation"}

@@ -155,7 +155,7 @@ async def test_a_page_limit_makes_a_partial_sample(tmp_path: Path) -> None:
 def test_list_catalog_has_unique_names() -> None:
     names = [spec.name for spec in SFDA_LISTS]
     assert len(names) == len(set(names))
-    assert get_list("pharmacies").path == "/en/list_registered_pharmacies"
+    assert get_list("rmm").path == "/en/RMM"
     with pytest.raises(KeyError, match="unknown list"):
         get_list("nope")
 

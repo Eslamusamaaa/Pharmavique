@@ -183,3 +183,30 @@ async def test_a_database_restored_without_its_constraints_is_repaired(
         assert tuple(prices.one()) == (2, 2)  # both prices kept, with different ids
     finally:
         await engine.dispose()
+
+
+async def test_the_pharmacies_are_removed_and_other_lists_stay(
+    fresh_database: Callable[[str], Awaitable[URL]],
+    make_alembic_config: Callable[[URL], Config],
+) -> None:
+    url = await fresh_database("pharmavique_it_pharmacies")
+    config = make_alembic_config(url)
+    await asyncio.to_thread(command.upgrade, config, "catalog_0006")
+    await asyncio.to_thread(command.upgrade, config, "offers_0004")
+    engine = create_async_engine(url.render_as_string(hide_password=False))
+    left = text("SELECT list_name FROM catalog.source_list_rows")
+    gone = text("SELECT to_regclass('catalog.city_locations'), to_regnamespace('offers')")
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(ROW))
+            await connection.execute(text(ROW.replace("drug-shortage", "pharmacies")))
+        await asyncio.to_thread(command.upgrade, config, "heads")
+        async with engine.connect() as connection:
+            assert (await connection.execute(left)).scalars().all() == ["drug-shortage"]
+            assert tuple((await connection.execute(gone)).one()) == (None, None)
+        await asyncio.to_thread(command.downgrade, config, "offers_0004")
+        await asyncio.to_thread(command.downgrade, config, "catalog_0006")
+        async with engine.connect() as connection:
+            assert None not in tuple((await connection.execute(gone)).one())
+    finally:
+        await engine.dispose()

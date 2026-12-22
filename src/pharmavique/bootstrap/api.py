@@ -24,7 +24,6 @@ from pharmavique.assistant.infrastructure.postgres_history import PostgresConver
 from pharmavique.bootstrap import (
     api_assistant,
     api_auth,
-    api_bot,
     api_company,
     api_compare,
     api_conversations,
@@ -35,7 +34,6 @@ from pharmavique.bootstrap import (
     api_lasa,
     api_me,
     api_operator,
-    api_pharmacies,
     api_pictures,
     api_recognition,
     api_shelf,
@@ -69,12 +67,10 @@ from pharmavique.catalog.contracts.queries import (
     CatalogDetails,
     CatalogIngredients,
     CatalogListItems,
-    CatalogPharmacies,
     CatalogQuality,
     CatalogQueries,
 )
 from pharmavique.catalog.infrastructure.persistence.list_items import SqlAlchemyListItemReader
-from pharmavique.catalog.infrastructure.persistence.pharmacies import SqlAlchemyPharmacyReader
 from pharmavique.catalog.infrastructure.persistence.pictures import SqlAlchemyPictureStore
 from pharmavique.catalog.infrastructure.persistence.price_changes import (
     SqlAlchemyIngredientReader,
@@ -232,7 +228,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
             app.state.quality = SqlAlchemyQualityReader(session_factory)
             app.state.source_status = SqlAlchemySourceStatusReader(session_factory)
-            app.state.pharmacies = SqlAlchemyPharmacyReader(session_factory)
             app.state.refresh_history = FileRefreshHistory(Path(settings.refresh_dir))
             if settings.jwt_secret is not None:
                 tokens = JwtAccessTokens(settings.jwt_secret.get_secret_value())
@@ -294,7 +289,6 @@ def create_app(
     analytics: AnalyticsService | None = None,
     quality: CatalogQuality | None = None,
     source_status: SourceStatusReader | None = None,
-    pharmacies: CatalogPharmacies | None = None,
     refresh_history: FileRefreshHistory | None = None,
     rate_limit_per_minute: int | None = None,
     heavy_rate_limit_per_minute: int | None = None,
@@ -337,8 +331,6 @@ def create_app(
     app.state.analytics = analytics
     app.state.quality = quality
     app.state.source_status = source_status
-    app.state.pharmacies = pharmacies
-    app.state.pharmacy_directories = {}
     app.state.refresh_history = refresh_history
     app.state.interactions = interactions
     app.state.conversations = conversations
@@ -407,7 +399,6 @@ def create_app(
     app.include_router(api_history.router)
     app.include_router(api_company.router)
     app.include_router(api_operator.router)
-    app.include_router(api_pharmacies.router)
     app.include_router(api_pictures.router)
     app.include_router(api_shortage.router)
     app.include_router(api_interactions.router)
@@ -419,7 +410,6 @@ def create_app(
     app.include_router(api_shelf.router)
     app.include_router(api_sources.router)
     app.include_router(api_jobs.router)
-    app.include_router(api_bot.router)
     if settings.web_dir:
         mount_web_app(app, Path(settings.web_dir))
     return app

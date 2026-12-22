@@ -73,7 +73,6 @@ SFDA_LISTS: tuple[ListSpec, ...] = (
         "Unregistered pharmaceuticals (Incentive Project List)",
         53,
     ),
-    ListSpec("pharmacies", "/en/list_registered_pharmacies", "Licensed Pharmacies", 38),
     ListSpec(
         "drug-approvals",
         "/en/new-sfda-drug-approvals",

@@ -4,7 +4,7 @@ Commands
     sfda-scrape   full crawl of the public SFDA registered-drugs list (resumable, polite)
     sfda-update   cheap refresh: only new and changed drugs are refetched, then a change report
     sfda-diff     compare two stored runs offline
-    sfda-lists    crawl the other official SFDA lists (shortages, pharmacies, companies, ...)
+    sfda-lists    crawl the other official SFDA lists (shortages, companies, ...)
     sfda-images-export / sfda-images-map / sfda-images-report    one picture row per product
     search-reindex / search    build the search index from the catalog and look names up
     similar-names-rebuild      store every product's look-alike names (weekly refresh)
@@ -36,9 +36,7 @@ from pharmavique.bootstrap import (
     lists_cli,
     mentions_cli,
     notify_cli,
-    offers_cli,
     pictures_cli,
-    places_cli,
     rag_eval_cli,
     relay_cli,
     search_cli,
@@ -242,11 +240,9 @@ def build_parser() -> argparse.ArgumentParser:
     relay_cli.add_arguments(commands)
     analytics_cli.add_arguments(commands)
     cache_cli.add_arguments(commands)
-    places_cli.add_arguments(commands)
     notify_cli.add_arguments(commands)
     worker_cli.add_arguments(commands)
     labels_cli.add_arguments(commands)
-    offers_cli.add_arguments(commands)
     withdraw_cli.add_arguments(commands)
     knowledge_cli.add_arguments(commands)
     ai_check_cli.add_arguments(commands)
@@ -796,8 +792,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(relay_cli.run(args))
     if args.command == "notify-emails":
         return asyncio.run(notify_cli.run(args))
-    if args.command == "geocode-cities":
-        return asyncio.run(places_cli.geocode(args))
     if args.command == "sfda-withdraw-absent":
         return asyncio.run(withdraw_cli.withdraw_absent(args))
     if args.command == "worker":
@@ -822,14 +816,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(mentions_cli.load_verdicts(args))
     if args.command == "interactions-load":
         return asyncio.run(interactions_cli.load(args))
-    if args.command == "offers-crawl":
-        return asyncio.run(offers_cli.crawl(args))
-    if args.command == "offers-images":
-        return asyncio.run(offers_cli.images(args))
-    if args.command == "offers-watchdog":
-        return asyncio.run(offers_cli.watchdog(args))
-    if args.command == "offers-report":
-        return asyncio.run(offers_cli.report(args))
     if args.command == "knowledge-labels":
         return asyncio.run(labels_cli.labels(args))
     if args.command == "knowledge-build":
