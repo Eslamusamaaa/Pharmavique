@@ -1,14 +1,14 @@
 # Load the picture mapping (data/media/mapping.jsonl) into the production database (Neon), by hand.
 # It replaces the picture rows of the catalog with the committed mapping; the picture files
-# themselves are in the public bucket (scripts/upload_pictures_to_bucket.py). It never runs at the
-# same time as the weekly refresh: they share one concurrency group.
+# themselves are in the public bucket (scripts/upload_pictures_to_bucket.py). It may run during the
+# weekly refresh: the refresh never writes the picture table, and the load is one transaction.
 name: Pictures load
 
 on:
   workflow_dispatch:
 
 concurrency:
-  group: data-refresh
+  group: pictures-load
   cancel-in-progress: false
 
 permissions:
