@@ -8,6 +8,7 @@ import {
   MagnifyingGlassIcon,
   MicrophoneIcon,
   SortDescendingIcon,
+  WarningIcon,
   XCircleIcon,
   XIcon,
 } from '@/components/icons';
@@ -18,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   displayName,
   fold,
+  getNameWarnings,
   friendlyError,
   isWeak,
   searchDrugs,
@@ -31,6 +33,7 @@ import { DrugPicture } from '@/components/DrugPicture';
 import { Card, DisclaimerBar, Loading, Message, Pill, Row, T } from '@/components/ui';
 import { useAccount } from '@/state/auth';
 import { useRecentActions, useRecents } from '@/state/recents';
+import { useRole } from '@/state/role';
 import { cardShadow, fonts, radius, useTheme } from '@/theme';
 
 type Results = { kind: 'idle' } | { kind: 'loading' } | { kind: 'done'; hits: SearchHit[] } | { kind: 'error'; detail: string };
@@ -88,6 +91,8 @@ export default function Search() {
   const { add, remove } = useRecentActions();
   const { account } = useAccount();
   const [smart, setSmart] = useState<Smart>('idle');
+  const { role } = useRole();
+  const [warnings, setWarnings] = useState<Record<string, string>>({}); // register number -> names
 
   useEffect(() => {
     if (params.q) {
@@ -188,6 +193,24 @@ export default function Search() {
   const smartAnswer = typeof smart === 'object' ? smart : null;
   const smartShown = smartAnswer?.mode === 'smart' ? smartAnswer : null;
   const hits: Hit[] = smartShown ? smartShown.results : quickHits;
+  // A pharmacist sees which results have a name easily mixed up with another medicine's
+  const listed = role === 'pharmacist' ? hits.map((h) => h.register_number).join(',') : '';
+  useEffect(() => {
+    setWarnings({});
+    if (!listed) return;
+    const controller = new AbortController();
+    getNameWarnings(listed.split(','), controller.signal)
+      .then((r) => {
+        if (controller.signal.aborted) return;
+        const names = r.items.map((i) => [
+          i.register_number,
+          [...new Set(i.look_alikes.map((x) => x.trade_name_en ?? x.trade_name_ar))].join('، '), // pack sizes repeat a name
+        ]);
+        setWarnings(Object.fromEntries(names));
+      })
+      .catch(() => {}); // the drug page has the same warning: the results stay as they are
+    return () => controller.abort();
+  }, [listed]);
   const weakAsGuest = results.kind === 'done' && account === null && isWeak(quickHits);
   const shown = useMemo(
     () => hits.filter((h) => (Object.keys(filters) as FilterKey[]).every((k) => valueOf(h, k) === filters[k])),
@@ -378,7 +401,9 @@ export default function Search() {
                   </Row>
                 </Row>
               }
-              renderItem={({ item }) => <ResultCard hit={item} onPress={() => openDrug(item)} />}
+              renderItem={({ item }) => (
+                <ResultCard hit={item} similar={warnings[item.register_number]} onPress={() => openDrug(item)} />
+              )}
               ListFooterComponent={
                 smartShown?.sources.length ? (
                   <View style={{ gap: 6, paddingTop: 8 }}>
@@ -468,7 +493,7 @@ export default function Search() {
   }
 }
 
-function ResultCard({ hit, onPress }: { hit: Hit; onPress: () => void }) {
+function ResultCard({ hit, similar, onPress }: { hit: Hit; similar?: string; onPress: () => void }) {
   const { c } = useTheme();
   const meta = [hit.dosage_form_ar ?? hit.dosage_form_en, hit.marketing_company].filter(Boolean).join(' · ');
   return (
@@ -497,6 +522,14 @@ function ResultCard({ hit, onPress }: { hit: Hit; onPress: () => void }) {
               </T>
             ) : null}
             {hit.listing_status !== 'listed' ? <Pill label="غير مدرج حاليًا" tone="rd" /> : null}
+            {similar ? (
+              <Row gap={6} style={{ alignItems: 'flex-start' }}>
+                <WarningIcon size={16} color={c.wn} weight="fill" style={{ marginTop: 3 }} />
+                <T size={13} weight={600} color={c.wn} style={{ flex: 1 }}>
+                  انتبه، اسمه قريب من دواء بمادة ثانية: {similar}
+                </T>
+              </Row>
+            ) : null}
           </View>
         </Row>
       </Card>

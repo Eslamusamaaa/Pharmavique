@@ -179,6 +179,20 @@ export function getSimilarNames(registerNumber: string, signal?: AbortSignal): P
   return getJson<SimilarNames>(`/v1/products/${encodeURIComponent(registerNumber)}/similar-names?limit=6`, signal);
 }
 
+export type NameWarnings = {
+  items: {
+    register_number: string;
+    look_alikes: { register_number: string; trade_name_en: string | null; trade_name_ar: string | null; ingredients: string[] }[];
+  }[];
+  not_checked: string[];
+};
+
+/** For one page of results: names easily mixed up with these, of medicines with other ingredients. */
+export function getNameWarnings(registerNumbers: string[], signal?: AbortSignal): Promise<NameWarnings> {
+  const params = new URLSearchParams(registerNumbers.slice(0, 30).map((n) => ['register_numbers', n]));
+  return getJson<NameWarnings>(`/v1/similar-names?${params.toString()}`, signal);
+}
+
 /** Two drugs side by side; the verdict is computed by our rules, never chosen by a model. */
 export type CompareSide = {
   register_number: string;
