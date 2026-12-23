@@ -23,7 +23,11 @@ from pharmavique.catalog.contracts.queries import (
     ProductCard,
     TradeName,
 )
-from pharmavique.search.application.ports import ProductNames, SimilarNameStore
+from pharmavique.search.application.ports import (
+    ProductNames,
+    SimilarNameStore,
+    StoredSimilarNames,
+)
 from pharmavique.search.application.similar_names import WINDOW, build_indexes
 from pharmavique.search.domain.lasa import LasaIndex, LasaMatch
 from pharmavique.shared_kernel.market import Market
@@ -218,3 +222,90 @@ async def similar_names(
         [register_number, market.value, str(limit), str(include_weaker)],
         compute,
     )
+
+
+class LookAlikeOut(BaseModel):
+    register_number: str
+    trade_name_en: str | None
+    trade_name_ar: str | None
+    ingredients: list[str]
+
+
+class NameWarningOut(BaseModel):
+    register_number: str
+    look_alikes: list[LookAlikeOut]
+
+
+class NameWarningsOut(BaseModel):
+    items: list[NameWarningOut]  # only products that have a look-alike
+    not_checked: list[str]  # products whose names were not compared yet
+    note: str = NOTE
+    disclaimer: str = DISCLAIMER
+
+
+MAX_PRODUCTS = 30  # one page of search results
+MAX_LOOK_ALIKES = 2
+
+
+def _strong(stored: StoredSimilarNames) -> list[LasaMatch]:
+    """The strong matches, best first, one per brand (a brand has a row for each pack)."""
+    ranked = sorted(
+        (m for m in (*stored.english, *stored.arabic) if m.level == "high"),
+        key=lambda m: (-m.score, m.register_number),
+    )
+    brands: dict[str, LasaMatch] = {}
+    for match in ranked:
+        brands.setdefault(match.brand, match)
+    return list(brands.values())
+
+
+@router.get(
+    "/similar-names",
+    response_model=NameWarningsOut,
+    summary="Names easily mixed up with these drugs' names, for a page of search results",
+)
+async def name_warnings(
+    request: Request,
+    catalog: Annotated[CatalogQueries, Depends(get_catalog)],
+    register_numbers: Annotated[list[str], Query(min_length=1, max_length=MAX_PRODUCTS)],
+    market: Market = Market.SA,
+) -> Response:
+    """Only look-alikes with other active ingredients: mixing those up gives another medicine."""
+    numbers = sorted(set(register_numbers))
+
+    async def compute() -> NameWarningsOut:
+        store: SimilarNameStore | None = getattr(request.app.state, "similar_names", None)
+        stored = await store.find_many(market, numbers) if store is not None else {}
+        strong = {number: _strong(row) for number, row in stored.items()}
+        wanted = {*stored, *(m.register_number for found in strong.values() for m in found)}
+        cards = {c.register_number: c for c in await catalog.get_cards(market, sorted(wanted))}
+        items = []
+        for number, found in sorted(strong.items()):
+            base = cards.get(number)
+            if base is None:
+                continue
+            others = [cards[m.register_number] for m in found if m.register_number in cards]
+            different = [
+                o
+                for o in others
+                if o.listing_status == "listed"
+                and set(o.ingredient_names) != set(base.ingredient_names)
+            ]
+            if different:
+                items.append(
+                    NameWarningOut(
+                        register_number=number,
+                        look_alikes=[
+                            LookAlikeOut(
+                                register_number=o.register_number,
+                                trade_name_en=o.trade_name_en,
+                                trade_name_ar=o.trade_name_ar,
+                                ingredients=list(o.ingredient_names),
+                            )
+                            for o in different[:MAX_LOOK_ALIKES]
+                        ],
+                    )
+                )
+        return NameWarningsOut(items=items, not_checked=[n for n in numbers if n not in stored])
+
+    return await cached_json(request, "name-warnings", [",".join(numbers), market.value], compute)

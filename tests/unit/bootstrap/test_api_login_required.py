@@ -43,6 +43,7 @@ PUBLIC = {
     ("GET", "/v1/products/{register_number}/details"),
     ("GET", "/v1/products/{register_number}/same-ingredient"),
     ("GET", "/v1/products/{register_number}/similar-names"),
+    ("GET", "/v1/similar-names"),
     ("GET", "/v1/products/{register_number}/picture"),
     ("GET", "/v1/products/{register_number}/shortage"),
     ("GET", "/v1/compare"),

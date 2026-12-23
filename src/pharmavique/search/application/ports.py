@@ -79,6 +79,12 @@ class SimilarNameStore(Protocol):
         """The stored look-alikes of one product, or None when it was not computed."""
         ...
 
+    async def find_many(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> dict[str, StoredSimilarNames]:
+        """The stored look-alikes of these products; one that was not computed is absent."""
+        ...
+
 
 class ProductFactsReader(Protocol):
     """Names, ingredients and form of registered products (the catalog, through its contract)."""

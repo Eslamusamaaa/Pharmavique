@@ -46,3 +46,17 @@ async def test_a_rebuild_replaces_every_row_of_the_market(store: PostgresSimilar
     assert await store.find(Market.SA, "1") is None  # gone from the catalog: gone from here
     assert await store.find(Market.SA, "5") == StoredSimilarNames("5", (), ())
     assert await store.find(Market.EG, "1") is not None  # another market is left alone
+
+
+async def test_many_products_are_read_at_once_and_unknown_ones_are_absent(
+    store: PostgresSimilarNameStore,
+) -> None:
+    await store.replace(
+        Market.SA, [StoredSimilarNames("1", (MATCH,), (ARABIC,)), StoredSimilarNames("3", (), ())]
+    )
+
+    assert await store.find_many(Market.SA, ["1", "3", "9"]) == {
+        "1": StoredSimilarNames("1", (MATCH,), (ARABIC,)),
+        "3": StoredSimilarNames("3", (), ()),
+    }
+    assert await store.find_many(Market.SA, []) == {}

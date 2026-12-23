@@ -20,6 +20,10 @@ _FIND = text(
     "SELECT english, arabic FROM search.similar_name "
     "WHERE market = :market AND register_number = :register_number"
 )
+_FIND_MANY = text(
+    "SELECT register_number, english, arabic FROM search.similar_name "
+    "WHERE market = :market AND register_number = ANY(CAST(:numbers AS text[]))"
+)
 _BATCH = 1000
 
 
@@ -83,3 +87,17 @@ class PostgresSimilarNameStore:
         if row is None:
             return None
         return StoredSimilarNames(register_number, _in(row.english), _in(row.arabic))
+
+    async def find_many(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> dict[str, StoredSimilarNames]:
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                _FIND_MANY, {"market": market.value, "numbers": list(register_numbers)}
+            )
+            return {
+                r.register_number: StoredSimilarNames(
+                    r.register_number, _in(r.english), _in(r.arabic)
+                )
+                for r in rows
+            }

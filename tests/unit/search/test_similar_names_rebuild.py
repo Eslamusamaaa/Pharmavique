@@ -31,6 +31,12 @@ class Store:
             (r for r in self.saved.get(market, []) if r.register_number == register_number), None
         )
 
+    async def find_many(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> dict[str, StoredSimilarNames]:
+        rows = self.saved.get(market, [])
+        return {r.register_number: r for r in rows if r.register_number in register_numbers}
+
 
 async def test_every_product_is_stored_with_what_the_index_would_answer() -> None:
     store = Store()

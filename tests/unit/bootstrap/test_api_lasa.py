@@ -189,6 +189,11 @@ class StoredNames:
             raise RuntimeError("relation search.similar_name does not exist")
         return self.rows.get(register_number)
 
+    async def find_many(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> dict[str, StoredSimilarNames]:
+        return {n: self.rows[n] for n in register_numbers if n in self.rows}
+
 
 async def test_a_stored_answer_is_served_without_building_the_index() -> None:
     expected_app = create_app(catalog=FakeCatalog())
@@ -217,3 +222,36 @@ async def test_a_product_the_rebuild_has_not_seen_or_a_failing_store_falls_back_
         ) as c:
             body = (await c.get("/v1/products/1/similar-names")).json()
         assert "2" in {r["register_number"] for r in body["results"]}
+
+
+async def warnings(query: str, store: StoredNames | None) -> httpx.Response:
+    app = create_app(catalog=NoExport())  # a page of results never builds the index
+    app.state.similar_names = store
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        return await c.get(f"/v1/similar-names?{query}")
+
+
+async def test_a_page_of_results_is_warned_about_names_of_other_medicines_only() -> None:
+    query = "register_numbers=1&register_numbers=4&register_numbers=1"
+    body = (await warnings(query, StoredNames())).json()
+
+    (item,) = body["items"]  # AUGMENTIN has no look-alike, so it is not listed
+    assert item["register_number"] == "1"
+    # PANADOLE is the same ingredient: mixing them up does not give another medicine
+    assert [x["register_number"] for x in item["look_alikes"]] == ["3"]
+    assert item["look_alikes"][0]["ingredients"] == ["SOMETHING ELSE"]
+    assert body["not_checked"] == []
+    assert "not medical advice" in body["disclaimer"].lower()
+
+
+async def test_a_product_whose_name_was_not_compared_is_said_to_be_unchecked() -> None:
+    store = StoredNames()
+    store.rows.pop("1")
+    assert (await warnings("register_numbers=1", store)).json()["not_checked"] == ["1"]
+    assert (await warnings("register_numbers=1", None)).json()["not_checked"] == ["1"]
+
+
+async def test_nothing_or_more_than_a_page_is_refused() -> None:
+    assert (await warnings("", StoredNames())).status_code == 422
+    many = "&".join(f"register_numbers={i}" for i in range(31))
+    assert (await warnings(many, StoredNames())).status_code == 422
