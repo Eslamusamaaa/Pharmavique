@@ -31,6 +31,16 @@ Last updated: 2026-11-17. The three roles (patient, pharmacist, pharma company) 
 - **Official sources now exist for features first planned from other data**: an official drug shortage list, a drug companies list, safety labeling updates and alerts, and a licensed pharmacies directory. These are candidates to replace or complement the monthly PDF and the maps provider.
 - **The SFDA public pages contain no product images and no leaflet files** (800 pages checked), so image-based features cannot rely on SFDA.
 
+### Later decisions (2026-12-23)
+
+- **Pharmacist home:** cards for the interaction check, comparing two drugs and the shelf. The shelf screen
+  opens with its alerts: a shortage, an SFDA notice (it says when the notice is about the ingredient and
+  not the product), a withdrawal or a price change in the last 90 days. No alert does not mean the drug is
+  available. Search results warn a pharmacist about a name close to a drug with another ingredient.
+- **Company home:** the company is picked once from the registered names and kept on the device. The
+  screen then opens on its products, what changed, and who else registers the same ingredients, strength
+  and form. Any company account can look at any company: the data is public (ADR-011).
+
 ## Core features (data we already collect)
 
 Search in Arabic and English with spelling tolerance; full drug page (26 fields in both languages, with source and fetch time); equivalents sorted by price (with a "possible, needs pharmacist check" tier); side-by-side comparison; price history; change alerts (price, new drug, authorization or marketing status); patient list with a shared-ingredient warning; competitor radar, market map per active ingredient and gap discovery for companies; company portfolio view; data-quality dashboard for operators.

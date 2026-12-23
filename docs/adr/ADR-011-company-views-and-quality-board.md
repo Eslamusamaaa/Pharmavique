@@ -55,3 +55,22 @@ daily refresh ran. The data is public registry data, not personal data.
   built.
 - The refresh files are local to the machine that runs the refresh. A deployed API on another machine
   reports the refresh as unknown until the summaries are shipped (or recorded in the database).
+
+## Amendment, 2026-12-23: one company's side
+
+The owner approved a company screen that opens on the company's own products.
+
+- **The company is chosen, not verified.** The person picks a registered marketing-company name; the app
+  keeps it on the device and sends it with each request. Nothing is stored on the account and any company
+  account can look at any company, because the data is public. Tying an account to its company with a
+  verification step is still not built.
+- **Spellings of one name are merged** when they differ only in letter case, spaces or punctuation (692
+  names became 668 companies on 2026-12-22). Two names that differ in a word stay two companies.
+- **Rivals** are the other companies that register the same ingredient set, the same strength of each
+  ingredient and the same dosage form. Here strengths are compared as exact amounts ("1 g" is "1000 mg",
+  "10 g/l" is "10 mg/ml"), because the registry writes one strength in several ways and a real rival was
+  missed. A percent, an international unit or a strength that is not a number is compared only as written,
+  and a mass is never made equal to a mass per volume. The market map still groups strengths as stated.
+- A product without a stated strength, form or ingredient is counted as not compared, never guessed.
+- The response says it compares registry rows and does not say one product can replace another;
+  equivalence stays in `substitution`.

@@ -54,3 +54,11 @@ clean text on flat colour, no glare, angle, clutter or handwriting. See
   the scan does not yet lower its confidence for confusable names.
 - Not built: counts, expiry dates, a per-pharmacy tenant list shared by several pharmacists (the list
   is per account), and a shelf photo history.
+
+## Amendment, 2026-12-23: alerts on the shelf screen
+
+`GET /v1/me/shelf/alerts` lists the shelf medicines that have something recorded about them now: a
+shortage or a withdrawal, and an SFDA notice or a price change in the chosen number of days (90 by
+default). It is read from the catalog when the screen opens, so it also covers what was recorded before the
+medicine joined the shelf. A notice says whether it is about the product or only its ingredient, and the
+answer says that no alert does not mean the medicine is available.

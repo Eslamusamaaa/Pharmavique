@@ -89,7 +89,7 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Observability | Done | Structured events, Prometheus metrics, request ids |
 | Voice | Done | Whisper speech-to-text; Saudi Arabic text-to-speech through ElevenLabs or Groq |
 | Box and prescription scan | Done | Vision model with automatic fallback across models, registry matching, mandatory review; a prescription's confirmed products can be checked for interactions together. Measured on generated pictures only ([SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
-| Shortage to substitutes, compare two drugs, similar-name warnings | Done | The drug page shows an SFDA shortage with same-ingredient products, two drugs side by side with a computed verdict, and look-alike sound-alike names (only the strong matches by default, unreviewed by a pharmacist) |
+| Shortage to substitutes, compare two drugs, similar-name warnings | Done | The drug page shows an SFDA shortage with same-ingredient products, two drugs side by side with a computed verdict, and look-alike sound-alike names (only the strong matches by default, unreviewed by a pharmacist). A pharmacist sees the name warning on the search results too |
 | Scale: shared cache, shared rate limit | Done, needs a Redis address in production | Redis-backed read cache with a data version, rate limit and audio links shared by every instance, load-test baselines ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md), [PERFORMANCE.md](docs/PERFORMANCE.md)). Deployment pieces (load balancer, PgBouncer, replicas, CDN) are not built |
 | Knowledge base (RAG) | Done | 35,955 cited chunks, every one with a bge-m3 vector stored at half precision: 32,281 from 1,159 US labels and 3,674 from SFDA documents. Hybrid retrieval and a reranker; the right passage is among what the assistant reads for 94% of English questions (MRR 0.84) |
 | SFDA lists | Done | Safety lists, shortages, approvals and companies (6,135), loaded and linked to products |
@@ -102,7 +102,7 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Security | Hardened | Per-client rate limits, secret scanning, Dependabot, protected `main`, pinned CI actions, see [SECURITY.md](SECURITY.md) |
 | Accounts and roles | Done | Email and password, roles patient, pharmacist, company, operator, refresh-token rotation with replay detection, sign-in screens in the app ([ADR-009](docs/adr/ADR-009-identity-and-sessions.md)) |
 | Saved medicines, allergies, alerts, weekly digest, price-changed mark | Done | `watchlist` context under row-level security, the catalog outbox relay, alerts for price changes, withdrawals, relistings, shortages, recalls and safety notices ([ADR-010](docs/adr/ADR-010-outbox-relay-and-alerts.md)), [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md)) |
-| Company views, operator board | Done | `analytics` read model rebuilt from the catalog: market map per ingredient, thin and missing strengths and forms, change radar; operator data-quality board ([ADR-011](docs/adr/ADR-011-company-views-and-quality-board.md)). Registry facts only, no sales or demand figures |
+| Company views, operator board | Done | `analytics` read model rebuilt from the catalog: market map per ingredient, thin and missing strengths and forms, change radar. A company picks its registered name once and gets its own products, its own changes, and who else registers the same ingredients, strength and form at what price; operator data-quality board ([ADR-011](docs/adr/ADR-011-company-views-and-quality-board.md)). Registry facts only, no sales or demand figures |
 | Medicine history as memory | Done | A signed-in patient's saved medicines (current or past) are compared with any new drug, with recorded interactions from DDInter and openFDA, and with their allergies; never advice, and the language model never sees the list ([ADR-014](docs/adr/ADR-014-medicine-history-as-memory.md)) |
 | Pharmacist shelf scan | Done, on by default | Many boxes in one photo, every box for review, a confirmed shelf list. Run for real on generated pictures (32 of 32 names read, an upper bound); **not measured on real shelves** because no real photos exist yet ([ADR-015](docs/adr/ADR-015-shelf-scan.md), [SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Email confirmation and notifications | Done (provider is the owner's choice) | Sign-up emails a six-digit code; one digest email per person of new alerts; a switch and an unsubscribe link ([ADR-016](docs/adr/ADR-016-email-confirmation-and-notifications.md)). Needs an SMTP provider and a sending domain in production (Q-38) |
@@ -684,7 +684,10 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/me/digest?days=7` | What changed for my saved medicines, with a template summary |
 | GET | `/v1/company/market?ingredient=` | Market map: products, makers, forms, strengths and price ranges per ingredient set (company or operator role) |
 | GET | `/v1/company/gaps?ingredient=&thin_at=` | Strengths and forms with few registered makers, and strength and form pairs that never meet |
-| GET | `/v1/company/radar?ingredient=&days=` | New, withdrawn, relisted and repriced products lately |
+| GET | `/v1/company/radar?ingredient=&company=&days=` | New, withdrawn, relisted and repriced products lately |
+| GET | `/v1/company/companies?q=` | Registered marketing companies, spellings of one name merged, most products first |
+| GET | `/v1/company/overview?company=&q=` | One company's products: counts, price range, listing status |
+| GET | `/v1/company/rivals?company=` | Per product: the other companies that register the same ingredients, strength and form, with their prices (registry rows, not a statement of equivalence) |
 | PUT | `/v1/me/medicines/{n}/status` | Mark a saved medicine as one I take now (`current`) or took before (`past`) |
 | GET | `/v1/me/history/check/{n}` | A drug against the medicines I take now: recorded interactions, duplicate ingredients, my allergies (never advice) |
 | GET | `/v1/me/history/interactions` | Recorded interactions among the medicines I take now |
@@ -694,6 +697,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET, POST | `/v1/auth/unsubscribe?token=` | The link in a notification email: asks first, then switches email notifications off |
 | GET | `/v1/features` | Which optional features this server has switched on |
 | GET, POST | `/v1/me/shelf`, DELETE `/v1/me/shelf/{n}` | A pharmacist's shelf list: the medicines they confirmed after a shelf scan (pharmacists only) |
+| GET | `/v1/me/shelf/alerts?days=90` | The shelf medicines with a shortage, an SFDA notice, a withdrawal or a price change (pharmacists only) |
 | GET | `/v1/operator/quality` | Data-quality counts, official-list linking, refresh status (operator role) |
 | GET | `/health` | Liveness |
 | GET | `/ready` | Readiness: database and shared store reachable (200 or 503) |
@@ -706,6 +710,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/products/{register_number}/picture` | The drug's real picture (404 when it has none) |
 | GET | `/v1/products/{register_number}/shortage` | Whether SFDA lists the drug as short (with how sure the link is) and the same-ingredient products, each with its computed verdict |
 | GET | `/v1/products/{register_number}/similar-names` | Drugs whose names are spelled or sound alike (informational, not reviewed by a pharmacist yet) |
+| GET | `/v1/similar-names?register_numbers=` | The same for up to 30 search results at once: only the strong matches with a different ingredient |
 | GET | `/v1/compare?a=&b=` | Two drugs side by side: facts, the fields that differ, and the computed equivalence verdict |
 | POST | `/v1/interactions/check` | Recorded interactions and duplicated ingredients among 2 to 20 products |
 | GET | `/v1/interactions/contraindications/{register_number}` | Conditions the product's ingredients are contraindicated with, with label text and source |
