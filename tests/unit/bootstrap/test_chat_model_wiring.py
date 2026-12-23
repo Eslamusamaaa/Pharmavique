@@ -112,6 +112,49 @@ def test_the_scanner_can_run_on_cloudflare_alone(monkeypatch: pytest.MonkeyPatch
     assert build_scanner(settings(monkeypatch), search=nothing, catalog=nothing) is None
 
 
+SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct"
+MISTRAL = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+CLOUDFLARE = {"CLOUDFLARE_API_TOKEN": "t", "CLOUDFLARE_ACCOUNT_ID": "abc123"}
+
+
+def test_two_cloudflare_models_read_pictures_before_the_openrouter_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pharmavique.bootstrap.ai import text_readers
+
+    both = settings(monkeypatch, {**CLOUDFLARE, "OPENROUTER_API_KEY": "o"})
+
+    names = [reader.name for reader in text_readers(both)]
+    assert names == [SCOUT, MISTRAL, *both.vision_models]
+    monkeypatch.setenv("PHARMAVIQUE_CLOUDFLARE_VISION_BACKUP_MODEL", "")
+    assert [r.name for r in text_readers(settings(monkeypatch, CLOUDFLARE))] == [SCOUT]
+
+
+def test_a_prescription_or_a_shelf_is_read_by_two_different_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pharmavique.bootstrap.ai import reading_pair, text_readers
+
+    both = settings(monkeypatch, {**CLOUDFLARE, "OPENROUTER_API_KEY": "o"})
+
+    pair = reading_pair(both, text_readers(both), 45.0)
+
+    assert pair is not None
+    first, second = pair
+    # the second model never reads for the first too: agreeing with itself would prove nothing
+    assert first.name == " > ".join([SCOUT, *both.vision_models])
+    assert second.name == MISTRAL
+
+
+def test_one_model_alone_makes_no_pair(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pharmavique.bootstrap.ai import reading_pair, text_readers
+
+    monkeypatch.setenv("PHARMAVIQUE_CLOUDFLARE_VISION_BACKUP_MODEL", "")
+    one = settings(monkeypatch, CLOUDFLARE)
+
+    assert reading_pair(one, text_readers(one), 45.0) is None
+
+
 def test_every_free_model_with_a_key_joins_the_chain(monkeypatch: pytest.MonkeyPatch) -> None:
     model = build_chat_model(
         settings(

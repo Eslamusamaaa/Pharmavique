@@ -376,15 +376,16 @@ def build_voice(settings: Settings) -> tuple[Transcribe | None, Speak | None]:
 
 
 def text_readers(settings: Settings) -> list[OpenAICompatibleTextReader]:
-    """The models that read the text on a picture, in order: Cloudflare first when configured
-    (Llama 4 Scout read a test box correctly in 2.4 s, AI audit 2026-12), then the free models on
-    OpenRouter."""
+    """The models that read the text on a picture, in order: two on Cloudflare first when it is
+    configured (Llama 4 Scout, then Mistral Small), then the free models on OpenRouter."""
     readers: list[OpenAICompatibleTextReader] = []
     cloudflare_url = settings.cloudflare_base_url
     if cloudflare_url is not None and settings.cloudflare_api_token is not None:
         key = settings.cloudflare_api_token.get_secret_value()
-        readers.append(
-            OpenAICompatibleTextReader(cloudflare_url, key, settings.cloudflare_vision_model)
+        readers.extend(
+            OpenAICompatibleTextReader(cloudflare_url, key, model)
+            for model in (settings.cloudflare_vision_model, settings.cloudflare_vision_backup_model)
+            if model
         )
     if settings.openrouter_api_key is not None:
         key = settings.openrouter_api_key.get_secret_value()
@@ -392,6 +393,22 @@ def text_readers(settings: Settings) -> list[OpenAICompatibleTextReader]:
             OpenAICompatibleTextReader(OPENROUTER_BASE_URL, key, m) for m in settings.vision_models
         )
     return readers
+
+
+def reading_pair(
+    settings: Settings, readers: Sequence[OpenAICompatibleTextReader], total_seconds: float
+) -> tuple[FallbackTextReader, FallbackTextReader] | None:
+    """The two readers of a prescription or a shelf: the first model, with the others behind it, and
+    the second model alone. They never share a model: one that agrees with itself proves nothing.
+    None with fewer than two models."""
+    if len(readers) < 2:
+        return None
+    first, second, *rest = readers
+    each = settings.vision_pair_timeout_seconds
+    return (
+        FallbackTextReader([first, *rest], per_reader_seconds=each, total_seconds=total_seconds),
+        FallbackTextReader([second], per_reader_seconds=each, total_seconds=total_seconds),
+    )
 
 
 class _LazyIdentifier:
@@ -436,20 +453,28 @@ def build_scanner(
 ) -> ScanImage | None:
     """A scan in two stages (AI audit 2026-12): a vision model only reads all the text on the
     picture, then the chat model finds the medicines in that text with the registry search. Without
-    a chat model, each read line is searched as it is."""
+    a chat model, each read line is searched as it is. A box is read by one model, a prescription
+    and a shelf by two at the same time (`reading_pair`)."""
     readers = text_readers(settings)
     if not readers:
         return None
     finder = SearchCandidateFinder(search, catalog)
-    reading_seconds = settings.answer_timeout_seconds - settings.scan_identify_timeout_seconds
+    left = settings.answer_timeout_seconds - settings.scan_identify_timeout_seconds
+    reading_seconds = max(5.0, min(settings.vision_total_timeout_seconds, left))
     reader = FallbackTextReader(
         readers,
         per_reader_seconds=settings.vision_reader_timeout_seconds,
-        total_seconds=max(5.0, min(settings.vision_total_timeout_seconds, reading_seconds)),
+        total_seconds=reading_seconds,
     )
     identifier = _LazyIdentifier(settings) if has_chat_model(settings) else None
     return ScanImage(
-        ExtractThenIdentify(reader, identifier, finder, min_score=settings.scan_min_score),
+        ExtractThenIdentify(
+            reader,
+            identifier,
+            finder,
+            pair=reading_pair(settings, readers, reading_seconds),
+            min_score=settings.scan_min_score,
+        ),
         finder,
         min_score=settings.scan_min_score,
     )

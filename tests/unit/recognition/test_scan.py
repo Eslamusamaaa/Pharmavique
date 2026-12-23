@@ -15,6 +15,7 @@ from pharmavique.recognition.domain.scans import (
     assess,
     is_strength,
     name_part,
+    one_list,
     written_in,
 )
 
@@ -415,6 +416,33 @@ async def test_a_box_keeps_its_strength_whatever_the_registry_has() -> None:
 # ---- a name only one of two readers read -------------------------------------------------------
 
 
+def test_a_name_only_one_reader_read_is_never_confident_whatever_it_matches() -> None:
+    exact = MatchCandidate("r1", None, "MOTILIUM 10MG TAB", 1.0)
+
+    assert assess((exact,), 0.9) is LineConfidence.CONFIDENT
+    assert assess((exact,), 0.9, read_once=True) is LineConfidence.UNCERTAIN
+
+
+async def test_a_scan_line_read_by_one_reader_is_left_uncertain() -> None:
+    class Finder:
+        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+            return [candidate(1.0)]
+
+    reader = FakeReader(
+        [
+            ExtractedLine("Panadol", "Panadol", None, None),
+            ExtractedLine("Motilium", "Motilium", None, None, read_once=True),
+        ]
+    )
+
+    result = await ScanImage(reader, Finder()).run(PNG, "image/png", ScanKind.PRESCRIPTION)
+
+    assert [r.confidence for r in result.lines] == [
+        LineConfidence.CONFIDENT,
+        LineConfidence.UNCERTAIN,
+    ]
+
+
 @pytest.mark.parametrize(
     ("name", "strength", "line", "written"),
     [
@@ -442,3 +470,30 @@ def test_a_name_counts_as_written_when_one_line_holds_it_and_its_strength(
 
 def test_a_strength_on_another_line_does_not_count() -> None:
     assert written_in("Moor\nMykast 10 mg", "Moor", "10 mg") is False
+
+
+def test_a_name_read_without_its_strength_adds_nothing_to_the_same_name_with_one() -> None:
+    first = "Lapravis\nLorin-NSA\nLosec\n312.5mg/5ml"
+    second = "LAPRAVIS 30mg\nLapravis 50mg\nLorin NSA 10mg Tablet"
+
+    assert one_list([first, second]).splitlines() == [
+        "Losec",
+        "312.5mg/5ml",
+        "LAPRAVIS 30mg",
+        "Lapravis 50mg",
+        "Lorin NSA 10mg Tablet",
+    ]
+
+
+def test_two_readings_of_a_shelf_become_one_list() -> None:
+    first = "Risek 40\nCALAMOX 457mg/5ml\nLosec"
+    second = "RISEK 40 mg\nCalamox 457mg/5ml suspension\nCalamox 156.25mg/5ml\n312.5mg/5ml"
+
+    assert one_list([first, second]).splitlines() == [
+        "RISEK 40 mg",
+        "Calamox 457mg/5ml suspension",
+        "Losec",
+        "Calamox 156.25mg/5ml",
+        "312.5mg/5ml",
+    ]
+    assert one_list(["", ""]) == ""

@@ -44,7 +44,7 @@ class ScanImage:
         limit = MAX_SHELF_LINES if kind is ScanKind.SHELF else MAX_LINES
         for line in lines[:limit]:
             found = tuple(await self._finder.find(line.query(), CANDIDATES_PER_LINE))
-            confidence = assess(found, self._min_score)
+            confidence = assess(found, self._min_score, read_once=line.read_once)
             shown, dose = line, None
             if kind is ScanKind.PRESCRIPTION:
                 # the number still ranked the candidates above; it is only not told as a strength

@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # which stays below `answer_timeout_seconds` (audit 2026-11, A2).
     vision_reader_timeout_seconds: float = Field(default=20.0, gt=0)
     vision_total_timeout_seconds: float = Field(default=60.0, gt=0)
+    # Two models read a prescription or a shelf at the same time, and nothing waits behind them, so
+    # each may take longer (the slowest of 45 readings on 2026-12-23 took 28 s).
+    vision_pair_timeout_seconds: float = Field(default=30.0, gt=0)
     # The second stage of a scan: the language model that finds the medicines in the read text
     # with the registry search. The text reading gets what is left of
     # `answer_timeout_seconds`.
@@ -163,6 +166,9 @@ class Settings(BaseSettings):
     cloudflare_embedding_model: str = "@cf/baai/bge-m3"
     # Reads boxes and prescriptions (Llama 4 Scout, with image input through the chat endpoint).
     cloudflare_vision_model: str = "@cf/meta/llama-4-scout-17b-16e-instruct"
+    # Its backup for boxes, and the second reader of prescriptions and shelves: a name only one of
+    # the two read is never called sure. Empty: one reader, as before.
+    cloudflare_vision_backup_model: str = "@cf/mistralai/mistral-small-3.1-24b-instruct"
     # OCR of SFDA documents and product pictures (AI audit 2026-12: replaces the Windows OCR, which
     # garbled Arabic): Cloudflare vision models told to transcribe only, tried in order.
     ocr_models: list[str] = [

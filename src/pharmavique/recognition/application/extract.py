@@ -19,8 +19,15 @@ A shelf skips stage 2: its reader answers with the names alone, one box per line
 When the identifier is missing or fails, each extracted line is searched by its name and strength
 (without its list number and dose), and only lines whose best registry match is strong are kept, as
 written, so the scan still answers without a language model.
+
+A prescription and a shelf are read by two different readers at the same time (2026-12-23). One
+alone wrote real medicines nobody had written ("Motilium" for a handwritten "Mobitil"), so a name is
+sure only when both wrote it, with the same strength. A shelf lists the names of both. A
+prescription takes its names from the first, the better one with handwriting: the second only
+confirms them, or stands in when the first fails.
 """
 
+import asyncio
 from dataclasses import replace
 
 from pharmavique.recognition.application.ports import (
@@ -37,6 +44,7 @@ from pharmavique.recognition.domain.scans import (
     brand_letters,
     is_strength,
     name_part,
+    one_list,
     split_strength,
     states_unit,
     text_lines,
@@ -52,16 +60,35 @@ class ExtractThenIdentify:
         identifier: MedicineIdentifier | None,
         finder: CandidateFinder,
         *,
+        pair: tuple[TextReader, TextReader] | None = None,
         min_score: float = DEFAULT_MIN_SCORE,
     ) -> None:
+        """`reader` reads alone; `pair`, two different readers, reads what one alone misreads."""
         self._reader = reader
+        self._pair = pair
         self._identifier = identifier
         self._finder = finder
         self._min_score = min_score
 
     async def read(self, image: bytes, media_type: str, kind: ScanKind) -> list[ExtractedLine]:
-        text = await self._reader.read_text(image, media_type, kind)
-        return _listed(text) if kind is ScanKind.SHELF else await self._medicines(text, kind)
+        if self._pair is None or kind is ScanKind.BOX:
+            readings = [await self._reader.read_text(image, media_type, kind)]
+        else:
+            readings = await _read_by(self._pair, image, media_type, kind)
+        if kind is ScanKind.SHELF:
+            lines = _listed(one_list(readings))
+        else:
+            text = next((reading for reading in readings if text_lines(reading)), "")
+            lines = await self._medicines(text, kind)
+        if len(readings) == 1:
+            return lines
+        # both must have written the name with every number the registry is searched with
+        return [
+            replace(
+                line, read_once=not all(written_in(r, line.name, line.query()) for r in readings)
+            )
+            for line in lines
+        ]
 
     async def _medicines(self, text: str, kind: ScanKind) -> list[ExtractedLine]:
         if not text_lines(text):
@@ -89,6 +116,19 @@ class ExtractThenIdentify:
             if best and best[0].score >= self._min_score:
                 lines.append(_line(line, *split_strength(written), None, kind))
         return lines
+
+
+async def _read_by(
+    pair: tuple[TextReader, TextReader], image: bytes, media_type: str, kind: ScanKind
+) -> list[str]:
+    """What each reader wrote. One that failed wrote nothing; when both failed, so has the scan."""
+    answers = await asyncio.gather(
+        *(reader.read_text(image, media_type, kind) for reader in pair), return_exceptions=True
+    )
+    failures = [answer for answer in answers if isinstance(answer, BaseException)]
+    if len(failures) == len(answers):
+        raise failures[0]
+    return ["" if isinstance(answer, BaseException) else answer for answer in answers]
 
 
 def _listed(text: str) -> list[ExtractedLine]:

@@ -8,6 +8,7 @@ to confirm among the closest names or to retake the photo, instead of guessing.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
@@ -33,12 +34,15 @@ class ScanKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ExtractedLine:
-    """One medicine as the vision model read it: the raw line, the name, strength and form."""
+    """One medicine as the vision model read it: the raw line, the name, strength and form.
+    `read_once`: two readers looked at the photo and only one of them wrote this name and strength
+    (or the other failed), so it is never sure."""
 
     raw_text: str
     name: str
     strength: str | None
     form: str | None
+    read_once: bool = False
 
     def query(self) -> str:
         """What is looked up in the registry: the name with its strength and form when read (the
@@ -195,13 +199,29 @@ def _holds(words: list[str], name: str) -> bool:
 
 
 def written_in(text: str, name: str, strength: str | None) -> bool:
-    """One line of `text` holds this name and every number of its strength. The numbers are
-    looked for on the line of the name, because another medicine's line may hold the same one."""
+    """One line of `text` holds this name and every number of its strength: what a second reader
+    must have written too before a name can be sure. The numbers are looked for on the line of the
+    name, because another medicine's line may hold the same one."""
     brand = brand_letters(name)
     numbers = _numbers(f"{name} {strength or ''}")
     return bool(brand) and any(
         numbers <= _numbers(line) and _holds(normalize_text(line).split(), brand)
         for line in text_lines(text)
+    )
+
+
+def one_list(readings: Sequence[str]) -> str:
+    """What several readers wrote about one shelf, as one list: the same name with the same numbers
+    is one line, the fuller one, and a name without its strength is left out when the same name
+    was read with one."""
+    kept: dict[tuple[str, frozenset[str]], str] = {}
+    for line in (line for text in readings for line in text_lines(text)):
+        key = (brand_letters(line), _numbers(line))
+        if len(line) > len(kept.get(key, "")):
+            kept[key] = line
+    with_numbers = {brand for brand, numbers in kept if numbers}
+    return "\n".join(
+        line for (brand, numbers), line in kept.items() if numbers or brand not in with_numbers
     )
 
 
@@ -229,15 +249,18 @@ class LineConfidence(StrEnum):
     UNCERTAIN = "uncertain"
 
 
-def assess(candidates: tuple[MatchCandidate, ...], min_score: float) -> LineConfidence:
+def assess(
+    candidates: tuple[MatchCandidate, ...], min_score: float, *, read_once: bool = False
+) -> LineConfidence:
     """Confident only when a candidate found by its name, with the strength and form written,
-    reaches `min_score`."""
+    reaches `min_score`. A name only one of two readers read never is, whatever it matches: one
+    reader wrote "Motilium" for a handwritten "Mobitil", and Motilium is a real medicine."""
     named = [
         candidate.score
         for candidate in candidates
         if not (candidate.by_ingredient or candidate.strength_differs or candidate.form_differs)
     ]
-    if not named:
+    if read_once or not named:
         return LineConfidence.UNCERTAIN
     return LineConfidence.CONFIDENT if max(named) >= min_score else LineConfidence.UNCERTAIN
 

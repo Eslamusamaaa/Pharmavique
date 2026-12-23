@@ -386,6 +386,21 @@ async def test_the_plain_search_names_what_was_written_not_a_product_of_another_
 # ---- two readers on a prescription or a shelf: a name only one of them read is never sure -------
 
 
+class Asked:
+    """A reader that remembers the kinds it was asked about."""
+
+    def __init__(self, name: str, answer: str | Exception) -> None:
+        self.name = name
+        self.answer = answer
+        self.kinds: list[ScanKind] = []
+
+    async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
+        self.kinds.append(kind)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
 class EachLine:
     """An identifier that takes every line it gets for a medicine, as written."""
 
@@ -399,6 +414,40 @@ class EachLine:
         return [IdentifiedMedicine(line, line, None, None) for line in text.splitlines()]
 
 
+def two(first: str | Exception, second: str | Exception) -> tuple[Asked, Asked]:
+    return Asked("first", first), Asked("second", second)
+
+
+async def read_by_two(
+    pair: tuple[Asked, Asked], kind: ScanKind, alone: Asked | None = None
+) -> dict[str, bool]:
+    """Each line found, with whether only one reader read it."""
+    scan = ExtractThenIdentify(
+        alone or Asked("alone", RuntimeError("not asked")), EachLine(), Finder(), pair=pair
+    )
+    return {line.raw_text: line.read_once for line in await scan.read(b"IMG", "image/png", kind)}
+
+
+async def test_a_shelf_gives_the_names_of_both_readers_and_marks_what_only_one_read() -> None:
+    pair = two("Risek 40\nLibrax\nRISKONO", "Risek 40\nLibrax\nROTEC")
+
+    found = await read_by_two(pair, ScanKind.SHELF)
+
+    assert found == {"Risek 40": False, "Librax": False, "RISKONO": True, "ROTEC": True}
+
+
+async def test_a_box_both_readers_wrote_is_one_line_with_the_fuller_text() -> None:
+    pair = two("OMESAR 10 mg\nOMESAR 20 mg", "Omesar 10 mg film-coated tablets\nOmesar 20 mg")
+    scan = ExtractThenIdentify(Asked("alone", ""), EachLine(), Finder(), pair=pair)
+
+    lines = await scan.read(b"IMG", "image/png", ScanKind.SHELF)
+
+    assert lines == [
+        ExtractedLine("Omesar 10 mg film-coated tablets", "Omesar", "10 mg", "film-coated tablets"),
+        ExtractedLine("OMESAR 20 mg", "OMESAR", "20 mg", None),
+    ]
+
+
 async def test_the_list_of_a_shelf_is_taken_as_it_was_read_and_no_model_goes_over_it() -> None:
     # The model dropped 8 of 20 names of one shelf and renamed the other 12. The reader answers a
     # shelf with names only, so there is nothing left to pick out.
@@ -410,10 +459,102 @@ async def test_the_list_of_a_shelf_is_taken_as_it_was_read_and_no_model_goes_ove
 
     text = "Musidin\n312.5mg/5ml\nLodopin-V 5mg/60 mg Tablets"  # a strength alone names nothing
     finder = Finder()
-    scan = ExtractThenIdentify(Reader(text), NeverAsked(), finder)
+    for pair in (None, two(text, text)):
+        scan = ExtractThenIdentify(Reader(text), NeverAsked(), finder, pair=pair)
 
-    assert await scan.read(b"IMG", "image/png", ScanKind.SHELF) == [
-        ExtractedLine("Musidin", "Musidin", None, None),
-        ExtractedLine("Lodopin-V 5mg/60 mg Tablets", "Lodopin-V", "5mg/60 mg", "Tablets"),
-    ]
+        assert await scan.read(b"IMG", "image/png", ScanKind.SHELF) == [
+            ExtractedLine("Musidin", "Musidin", None, None),
+            ExtractedLine("Lodopin-V 5mg/60 mg Tablets", "Lodopin-V", "5mg/60 mg", "Tablets"),
+        ]
     assert finder.queries == []
+
+
+async def test_a_strength_only_one_reader_read_leaves_the_line_unsure() -> None:
+    pair = two("Lapravis\nLevitra 10 mg", "LAPRAVIS 50mg\nLevitra 20 mg")
+
+    found = await read_by_two(pair, ScanKind.SHELF)
+
+    assert found == {
+        "Levitra 10 mg": True,
+        "LAPRAVIS 50mg": True,  # both read the name, nobody else read a 50
+        "Levitra 20 mg": True,
+    }
+
+
+async def test_a_prescription_takes_its_names_from_the_first_reader_only() -> None:
+    # real readings of one handwritten "Mobitil 15 mg": the second named another real medicine
+    pair = two("Mobilel 15 mg\nBrufen 400", "Motilium 15 mg\nBrufen 400")
+
+    found = await read_by_two(pair, ScanKind.PRESCRIPTION)
+
+    assert found == {"Mobilel 15 mg": True, "Brufen 400": False}
+
+
+@pytest.mark.parametrize("kind", [ScanKind.PRESCRIPTION, ScanKind.SHELF])
+@pytest.mark.parametrize("failed", [0, 1])
+async def test_when_one_reader_fails_the_other_answers_and_nothing_is_sure(
+    kind: ScanKind, failed: int
+) -> None:
+    answers: list[str | Exception] = ["Panadol Extra", "Panadol Extra"]
+    answers[failed] = TimeoutError("slow")
+
+    assert await read_by_two(two(*answers), kind) == {"Panadol Extra": True}
+
+
+async def test_when_the_first_reader_sees_no_text_the_second_one_is_used() -> None:
+    assert await read_by_two(two("", "Panadol Extra"), ScanKind.PRESCRIPTION) == {
+        "Panadol Extra": True
+    }
+
+
+async def test_when_both_readers_fail_the_scan_fails() -> None:
+    pair = two(TimeoutError("first is slow"), RuntimeError("second is down"))
+
+    with pytest.raises(TimeoutError, match="first is slow"):
+        await read_by_two(pair, ScanKind.SHELF)
+
+
+async def test_a_box_is_read_by_one_reader_alone_and_never_marked() -> None:
+    pair, alone = two("a", "b"), Asked("alone", "Panadol Extra")
+
+    assert await read_by_two(pair, ScanKind.BOX, alone) == {"Panadol Extra": False}
+    assert (pair[0].kinds, pair[1].kinds) == ([], [])
+
+
+async def test_both_readers_are_asked_at_the_same_time() -> None:
+    import asyncio
+
+    started = asyncio.Event()
+
+    class Waits(Asked):
+        async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
+            await asyncio.wait_for(started.wait(), 1)  # only the other reader sets it
+            return "Panadol Extra"
+
+    class Starts(Asked):
+        async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
+            started.set()
+            return "Panadol Extra"
+
+    found = await read_by_two((Waits("a", ""), Starts("b", "")), ScanKind.SHELF)
+
+    assert found == {"Panadol Extra": False}
+
+
+async def test_a_name_is_sure_only_when_both_readers_wrote_that_very_name() -> None:
+    class Corrects:
+        async def identify(
+            self, text: str, kind: ScanKind, search: CandidateFinder
+        ) -> list[IdentifiedMedicine]:
+            await search.find("Augmentin", 5)
+            return [IdentifiedMedicine(text.splitlines()[0], "AUGMENTIN", None, None)]
+
+    async def read(first: str, second: str) -> tuple[str, bool]:
+        scan = ExtractThenIdentify(
+            Asked("alone", ""), Corrects(), Finder(), pair=two(first, second)
+        )
+        (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+        return line.name, line.read_once
+
+    assert await read("Augmentin tab", "1. Augmentin tablets") == ("AUGMENTIN", False)
+    assert await read("Augmentn tab", "1. Augmentin tablets") == ("Augmentn tab", True)
