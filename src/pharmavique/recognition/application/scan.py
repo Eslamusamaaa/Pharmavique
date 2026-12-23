@@ -11,10 +11,13 @@ from pharmavique.recognition.domain.scans import (
     MAX_SHELF_LINES,
     UNCLEAR_DOSE,
     ExtractedLine,
+    LineConfidence,
     LineResult,
     ScanKind,
     ScanResult,
     assess,
+    leaves_one,
+    of_that_name,
     without_a_doubtful_number,
 )
 from pharmavique.shared_kernel.text import normalize_text
@@ -22,6 +25,9 @@ from pharmavique.shared_kernel.text import normalize_text
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 CANDIDATES_PER_LINE = 3
+# Of a sure name that does not say which product: a quarter of the listed products (2,392 of 9,291)
+# share their brand with three others or more, so the right one may not be among the closest three.
+CANDIDATES_PER_NAME = 10
 
 
 class ScanImage:
@@ -43,14 +49,19 @@ class ScanImage:
         results = []
         limit = MAX_SHELF_LINES if kind is ScanKind.SHELF else MAX_LINES
         for line in lines[:limit]:
-            found = tuple(await self._finder.find(line.query(), CANDIDATES_PER_LINE))
+            near = tuple(await self._finder.find(line.query(), CANDIDATES_PER_NAME))
+            found = near[:CANDIDATES_PER_LINE]
             confidence = assess(found, self._min_score, read_once=line.read_once)
             shown, dose = line, None
             if kind is ScanKind.PRESCRIPTION:
                 # the number still ranked the candidates above; it is only not told as a strength
                 shown = without_a_doubtful_number(line, found, self._min_score)
                 dose = UNCLEAR_DOSE
-            results.append(LineResult(shown, found, dose, confidence=confidence))
+            sure = confidence is LineConfidence.CONFIDENT
+            one = sure and leaves_one(line, near, self._min_score)
+            if sure and not one:
+                found = of_that_name(line, near, CANDIDATES_PER_LINE)
+            results.append(LineResult(shown, found, dose, confidence=confidence, one_match=one))
         return ScanResult(kind, tuple(results))
 
 

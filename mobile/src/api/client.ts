@@ -351,6 +351,8 @@ export type ScanLine = {
   // "uncertain": the name was not matched with confidence, so the app asks instead of guessing.
   // A server that does not send it is treated as uncertain (the safe side).
   confidence?: 'confident' | 'uncertain';
+  // the name is sure and what was read leaves one product; otherwise the person picks which one
+  one_match?: boolean;
   candidates: ScanCandidate[];
 };
 

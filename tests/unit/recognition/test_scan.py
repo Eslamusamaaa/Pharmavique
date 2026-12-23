@@ -1,6 +1,7 @@
 """Scanning a box or a prescription: read lines, find registry candidates, never guess a dose."""
 
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -10,6 +11,7 @@ from pharmavique.recognition.domain.scans import (
     UNCLEAR_DOSE,
     ExtractedLine,
     LineConfidence,
+    LineResult,
     MatchCandidate,
     ScanKind,
     assess,
@@ -411,6 +413,172 @@ async def test_a_box_keeps_its_strength_whatever_the_registry_has() -> None:
 
 
 # ---- one press may confirm a product only when nothing is left to choose ------------------------
+
+
+def registered(
+    name: str,
+    score: float = 0.95,
+    form: str = "Tablet",
+    same_strength: bool = False,
+    strength_differs: bool = False,
+    form_differs: bool = False,
+) -> MatchCandidate:
+    return MatchCandidate(
+        name,
+        None,
+        name,
+        score,
+        same_strength=same_strength,
+        strength_differs=strength_differs,
+        form_differs=form_differs,
+        dosage_form_en=form,
+    )
+
+
+AMPOULE = "Solution for injection"
+CREAM = registered("ZOVIRAX", 1.0, "Cream")
+
+
+@pytest.mark.parametrize(
+    ("line", "found", "one"),
+    [
+        # the strength leaves one of two tablets
+        (
+            prescribed("Crestor", "10 mg"),
+            (
+                registered("CRESTOR 10 MG FILM COATED TABLETS", same_strength=True),
+                registered("CRESTOR 20 MG FILM COATED TABLETS", strength_differs=True),
+            ),
+            True,
+        ),
+        # the only Lasix of 20 mg is an ampoule, and nothing says that an ampoule was meant
+        (
+            prescribed("Lasix", "20mg"),
+            (
+                registered("LASIX AMP 20MG-2ML", form=AMPOULE, same_strength=True),
+                registered("LASIX TAB 40 MG", strength_differs=True),
+            ),
+            False,
+        ),
+        (
+            prescribed("Lasix", "20mg", "amp"),
+            (
+                registered("LASIX AMP 20MG-2ML", form=AMPOULE, same_strength=True),
+                registered("LASIX TAB 40 MG", strength_differs=True, form_differs=True),
+            ),
+            True,
+        ),
+        # no strength: any product of the name may be meant, however low a longer name scores
+        (
+            prescribed("Nurofen"),
+            (
+                registered("NUROFEN 200MG TAB", 1.0),
+                registered("NUROFEN 400 DOUBLE STRENGTH TABLET", 0.33),
+            ),
+            False,
+        ),
+        (
+            prescribed("Panadol"),
+            (
+                registered("PANADOL 500 mg film-coated tablet", 1.0),
+                registered("PANADOL EXTRA TAB", 0.57),
+            ),
+            False,
+        ),
+        # its whole name is written, and no other name starts with it
+        (
+            prescribed("Panadol Extra"),
+            (
+                registered("PANADOL EXTRA TAB", 1.0),
+                registered("PANADOL EXTEND 665MG F.C. TABLETS", 0.61),
+                registered("PANADOL 500 mg film-coated tablet", 0.57),
+            ),
+            True,
+        ),
+        # an Arabic line is compared with the Arabic names
+        (
+            prescribed("بانادول"),
+            (
+                replace(registered("PANADOL 500 mg", 1.0), trade_name_ar="بانادول 500 ملجم"),
+                replace(registered("PANADOL EXTRA TAB", 0.57), trade_name_ar="بانادول اكسترا"),
+            ),
+            False,
+        ),
+        # another spelling of the name still finds the other strengths of the same product
+        (
+            prescribed("Adalat L.A."),
+            (registered("ADALAT 30MG LA TAB", 0.95), registered("ADALAT 60MG LA TAB", 0.8)),
+            False,
+        ),
+        (prescribed("Zovirax"), (CREAM, registered("ZOVIRAX", 1.0)), False),
+        # the only product of its name
+        (
+            prescribed("Rennie"),
+            (registered("RENNIE TAB", 1.0), registered("RENIS 50MG CAPSULE", 0.3, "Capsule")),
+            True,
+        ),
+        # what is not sure is never taken
+        (prescribed("Zovirax", "800 mg"), (replace(CREAM, strength_differs=True),), False),
+        (prescribed("Zovirax", None, "tab"), (replace(CREAM, form_differs=True),), False),
+        (prescribed("Zovirax"), (replace(CREAM, by_ingredient=True),), False),
+        (prescribed("Zovirax"), (replace(CREAM, score=0.6),), False),
+        (prescribed("Zovirax"), (), False),
+    ],
+)
+async def test_one_press_takes_a_product_only_when_what_was_read_leaves_one(
+    line: ExtractedLine, found: tuple[MatchCandidate, ...], one: bool
+) -> None:
+    class Found:
+        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+            return list(found)
+
+    async def result(line: ExtractedLine) -> LineResult:
+        scan = ScanImage(FakeReader([line]), Found())
+        return (await scan.run(PNG, "image/png", ScanKind.PRESCRIPTION)).lines[0]
+
+    assert (await result(line)).one_match is one
+    # a name only one of two readers wrote is never taken without a choice
+    assert (await result(replace(line, read_once=True))).one_match is False
+
+
+AUGMENTINS = tuple(
+    registered(name, 1.0)
+    for name in ("AUGMENTIN 228 MG", "AUGMENTIN 375 MG", "AUGMENTIN 457MG", "AUGMENTIN 1 G TAB")
+)
+OTHER_NAMES = (registered("AUGMEX 1 G", 0.6), registered("AUGPEN", 0.5))
+
+
+@pytest.mark.parametrize(
+    ("line", "found", "offered"),
+    [
+        # a sure name that does not say which: the right one must be there to pick
+        (prescribed("Augmentin"), AUGMENTINS + OTHER_NAMES, AUGMENTINS),
+        # one product left: the closest three, as before
+        (
+            prescribed("Augmentin", "1 g"),
+            (
+                replace(AUGMENTINS[3], same_strength=True),
+                *(replace(c, strength_differs=True) for c in AUGMENTINS[:3]),
+            ),
+            AUGMENTINS[3:] + AUGMENTINS[:2],
+        ),
+        # not sure of the name: the closest three
+        (prescribed("Augmenti"), tuple(replace(c, score=0.7) for c in AUGMENTINS), AUGMENTINS[:3]),
+    ],
+)
+async def test_every_product_of_a_sure_name_is_offered_when_the_line_does_not_say_which(
+    line: ExtractedLine, found: tuple[MatchCandidate, ...], offered: tuple[MatchCandidate, ...]
+) -> None:
+    class Found:
+        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+            return list(found[:limit])
+
+    result = await ScanImage(FakeReader([line]), Found()).run(
+        PNG, "image/png", ScanKind.PRESCRIPTION
+    )
+
+    names = [c.trade_name_en for c in result.lines[0].candidates]
+    assert names == [c.trade_name_en for c in offered]
 
 
 # ---- a name only one of two readers read -------------------------------------------------------

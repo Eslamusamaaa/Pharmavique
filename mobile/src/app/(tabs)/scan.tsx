@@ -293,7 +293,9 @@ function PickCandidates({
   return (
     <View style={{ gap: 6 }}>
       <T size={12.5} color={c.ink2}>
-        اختر الدواء الصحيح من السجل الرسمي
+        {isUncertain(line) || line.one_match
+          ? 'اختر الدواء الصحيح من السجل الرسمي'
+          : 'فيه أكثر من دواء بهذا الاسم. اختر التركيز والشكل الصحيح'}
       </T>
       {line.candidates.map((cand) => {
         const on = picked?.register_number === cand.register_number;
@@ -461,27 +463,27 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
             />
             <Pressable
               onPress={() => {
-                // an uncertain name is never confirmed by default: the person picks the product first
-                if (isUncertain(line) && !picked[i] && !confirmed[i]) return;
+                // unless one product is left, the person picks it first: "Augmentin" alone is a sure
+                // name of nine products
+                if (!line.one_match && !picked[i] && !confirmed[i]) return;
                 const turningOn = !confirmed[i];
                 setConfirmed((all) => all.map((v, j) => (j === i ? !v : v)));
-                // confirming a confident line takes the closest registry product unless one was chosen
-                if (turningOn && !picked[i] && !isUncertain(line) && line.candidates[0])
+                if (turningOn && !picked[i] && line.candidates[0])
                   setPicked((all) => all.map((p, j) => (j === i ? line.candidates[0] : p)));
               }}
-              disabled={isUncertain(line) && !picked[i] && !confirmed[i]}
+              disabled={!line.one_match && !picked[i] && !confirmed[i]}
               style={[
                 styles.confirm,
                 {
                   borderColor: c.ok,
                   backgroundColor: confirmed[i] ? c.oks : 'transparent',
-                  opacity: isUncertain(line) && !picked[i] && !confirmed[i] ? 0.5 : 1,
+                  opacity: !line.one_match && !picked[i] && !confirmed[i] ? 0.5 : 1,
                 },
               ]}
             >
               <CheckIcon size={18} color={c.ok} weight="bold" />
               <T weight={600} color={c.ok}>
-                {confirmed[i] ? 'تم التأكيد' : isUncertain(line) && !picked[i] ? 'اختر الدواء الصحيح أول' : 'تأكيد السطر'}
+                {confirmed[i] ? 'تم التأكيد' : !line.one_match && !picked[i] ? 'اختر الدواء الصحيح أول' : 'تأكيد السطر'}
               </T>
             </Pressable>
           </View>

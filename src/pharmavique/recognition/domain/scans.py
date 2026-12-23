@@ -261,20 +261,59 @@ class LineConfidence(StrEnum):
     UNCERTAIN = "uncertain"
 
 
+def fitting(candidates: tuple[MatchCandidate, ...], min_score: float) -> tuple[MatchCandidate, ...]:
+    """The candidates that what was read may name: found by their name, with the strength and form
+    written."""
+    return tuple(
+        c
+        for c in candidates
+        if c.score >= min_score and not (c.by_ingredient or c.strength_differs or c.form_differs)
+    )
+
+
 def assess(
     candidates: tuple[MatchCandidate, ...], min_score: float, *, read_once: bool = False
 ) -> LineConfidence:
     """Confident only when a candidate found by its name, with the strength and form written,
     reaches `min_score`. A name only one of two readers read never is, whatever it matches: one
     reader wrote "Motilium" for a handwritten "Mobitil", and Motilium is a real medicine."""
-    named = [
-        candidate.score
-        for candidate in candidates
-        if not (candidate.by_ingredient or candidate.strength_differs or candidate.form_differs)
-    ]
-    if read_once or not named:
+    if read_once or not fitting(candidates, min_score):
         return LineConfidence.UNCERTAIN
-    return LineConfidence.CONFIDENT if max(named) >= min_score else LineConfidence.UNCERTAIN
+    return LineConfidence.CONFIDENT
+
+
+def _named(line: ExtractedLine, candidate: MatchCandidate) -> bool:
+    """Whether the name written may mean this product: its own name starts with it ("Panadol" and
+    "PANADOL EXTRA TAB")."""
+    written = brand_letters(line.name)
+    names = (candidate.trade_name_en, candidate.trade_name_ar)
+    return any(brand_letters(name).startswith(written) for name in names if name)
+
+
+def leaves_one(
+    line: ExtractedLine, candidates: tuple[MatchCandidate, ...], min_score: float
+) -> bool:
+    """Whether what was read leaves one registered product, so that nothing is left to choose. A
+    name without its strength leaves every product whose name starts with it. A strength without
+    its form leaves the forms: the only Lasix of 20 mg in the registry is an ampoule, and the line
+    may mean tablets that are not registered."""
+    fits = fitting(candidates, min_score)
+    if len(fits) != 1:
+        return False
+    (only,) = fits
+    others = [c for c in candidates if c is not only and _named(line, c)]
+    if not others:
+        return True
+    same_form = all(c.dosage_form_en == only.dosage_form_en for c in others)
+    return only.same_strength and (same_form or line.form is not None)
+
+
+def of_that_name(
+    line: ExtractedLine, candidates: tuple[MatchCandidate, ...], closest: int
+) -> tuple[MatchCandidate, ...]:
+    """What a person picks from when a sure name does not say which product: the closest ones and
+    every other product the name may mean."""
+    return tuple(c for i, c in enumerate(candidates) if i < closest or _named(line, c))
 
 
 # a number that ends a name, unless it belongs to the letter before it ("Vitamin B 12")
@@ -305,6 +344,9 @@ class LineResult:
     dose: str | None  # UNCLEAR_DOSE on prescriptions, None on boxes; never a read value
     needs_review: bool = True  # always true: a person confirms every line
     confidence: LineConfidence = LineConfidence.UNCERTAIN  # the safe default
+    # The name is sure and what was read leaves one product (`leaves_one`), so confirming the line
+    # may take it. "Augmentin" alone is a sure name of nine products: the person says which.
+    one_match: bool = False
 
 
 @dataclass(frozen=True, slots=True)

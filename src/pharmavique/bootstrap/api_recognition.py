@@ -40,6 +40,9 @@ class LineOut(BaseModel):
     # "uncertain": the name was not matched with confidence; the app shows the closest names and a
     # retake option instead of guessing (a person confirms every line either way)
     confidence: str
+    # the name is sure and what was read leaves one product: only then may an app take the first
+    # candidate when the line is confirmed; otherwise the person picks one
+    one_match: bool
     candidates: list[CandidateOut]
 
 
@@ -111,6 +114,7 @@ def scan_out(result: ScanResult) -> ScanOut:
                 dose=r.dose,
                 needs_review=r.needs_review,
                 confidence=r.confidence.value,
+                one_match=r.one_match,
                 candidates=[
                     CandidateOut(
                         register_number=c.register_number,
