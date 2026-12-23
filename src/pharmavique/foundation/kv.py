@@ -51,16 +51,21 @@ class KeyValueStore(Protocol):
         ...
 
 
+def _as_bytes(value: bytes | str | None) -> bytes | None:
+    """redis 8 types a reply as bytes or text; without `decode_responses` it is bytes."""
+    return value.encode() if isinstance(value, str) else value
+
+
 class RedisStore:
     def __init__(self, client: Redis) -> None:
         self._client = client
 
     async def get(self, key: str) -> bytes | None:
         try:
-            value: bytes | None = await self._client.get(key)
+            value = await self._client.get(key)
         except (RedisError, OSError, TimeoutError) as error:
             raise StoreUnavailable(str(error)) from error
-        return value
+        return _as_bytes(value)
 
     async def set(self, key: str, value: bytes, ttl_seconds: int) -> None:
         try:
@@ -70,10 +75,10 @@ class RedisStore:
 
     async def getdel(self, key: str) -> bytes | None:
         try:
-            value: bytes | None = await self._client.getdel(key)
+            value = await self._client.getdel(key)
         except (RedisError, OSError, TimeoutError) as error:
             raise StoreUnavailable(str(error)) from error
-        return value
+        return _as_bytes(value)
 
     async def delete(self, key: str) -> None:
         try:

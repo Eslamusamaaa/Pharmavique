@@ -1,10 +1,12 @@
 """The shared key-value store (memory flavour) and the read cache built on it."""
 
 import asyncio
+from typing import cast
 
 import pytest
+from redis.asyncio import Redis
 
-from pharmavique.foundation.kv import MemoryStore, StoreUnavailable
+from pharmavique.foundation.kv import MemoryStore, RedisStore, StoreUnavailable
 from pharmavique.foundation.read_cache import ReadCache
 
 
@@ -59,6 +61,23 @@ async def test_a_switched_off_store_raises(store: MemoryStore) -> None:
     store.down = True
     with pytest.raises(StoreUnavailable):
         await store.get("k")
+
+
+class TextClient:
+    """A Redis client whose replies are text, as redis 8 says they may be."""
+
+    async def get(self, key: str) -> str:
+        return "v"
+
+    async def getdel(self, key: str) -> str:
+        return "v"
+
+
+async def test_a_redis_reply_in_text_is_handed_out_as_bytes() -> None:
+    store = RedisStore(cast(Redis, TextClient()))
+
+    assert await store.get("k") == b"v"
+    assert await store.getdel("k") == b"v"
 
 
 class Computer:
