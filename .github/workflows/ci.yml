@@ -145,22 +145,16 @@ jobs:
 
       # Written exceptions (owner's rule of 2026-11-25), each with its reason and an end date after
       # which this step fails again until the exception is renewed or removed:
-      #   orjson 3.13.0, PYSEC-2026-4403..4406 (published 2026-12-10): no fixed release exists yet.
-      #   orjson is not ours: langsmith (tracing is off) and langgraph's checkpoint serializer (no
-      #   checkpointer is used) load it; user text does not pass through it. First ended 2026-12-25,
-      #   renewed for one month as the owner decided on 2026-12-12.
       #   pillow 13.0.0, GHSA-rr9w-vmjp-9cg9 (published 2026-12-22): no fixed release exists yet. The
       #   crash is in ImageMath's divide and modulo; nothing here uses ImageMath.
       - name: Known vulnerabilities in the locked dependencies (pip-audit)
         run: |
           if [ "$(date -u +%Y%m%d)" -gt 20270125 ]; then
-            echo "::error::the orjson and pillow exceptions ended on 2027-01-25: update them or renew in ci.yml and docs/OPEN_QUESTIONS.md"
+            echo "::error::the pillow exception ended on 2027-01-25: update it or renew it in ci.yml and docs/OPEN_QUESTIONS.md"
             exit 1
           fi
           uv export --frozen --no-hashes --all-extras --no-emit-project -o requirements-audit.txt
           uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip \
-            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
-            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 \
             --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       # Flags `${{ }}` expressions pasted into shell lines (the db-check injection of 2026-12-11).
