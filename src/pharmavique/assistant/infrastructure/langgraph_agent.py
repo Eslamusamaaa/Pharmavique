@@ -23,6 +23,7 @@ from langchain_core.messages import (
     HumanMessage,
     SystemMessage,
 )
+from langchain_core.messages import ToolCall as ModelToolCall
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.errors import GraphRecursionError
 
@@ -536,6 +537,37 @@ def _tokens(messages: Sequence[BaseMessage]) -> tuple[int, int]:
     return inputs, outputs
 
 
+def _lookup(
+    question: str, register_number: str | None, history: Sequence[Turn]
+) -> tuple[ModelToolCall, ...]:
+    """What is looked up for a model that answers without any lookup: the product on the screen,
+    if any, and the documents, with the question before it (a follow-up names no medicine)."""
+    before = next((turn.text for turn in reversed(history) if turn.role == "user"), "")
+    half = MAX_QUERY // 2
+    words = " ".join(question.split())
+    earlier = " ".join(before.split())[: half - 1]
+    query = f"{earlier} {words}".strip()[:MAX_QUERY]
+    calls: list[tuple[str, dict[str, str]]] = []
+    if register_number:
+        calls.append(("drug_details", {"register_number": register_number}))
+    calls.append(
+        ("search_documents", {"query": query, "register_number": register_number or ""}),
+    )
+    return tuple(
+        ModelToolCall(name=name, args=arguments, id=f"lookup{number}", type="tool_call")
+        for number, (name, arguments) in enumerate(calls)
+    )
+
+
+def _written_by(messages: Sequence[BaseMessage]) -> str | None:
+    """The model that wrote the last answer: any model of the chain may have (its provider says)."""
+    for message in reversed(messages):
+        if isinstance(message, AIMessage):
+            name = message.response_metadata.get("model_name")
+            return str(name) if name else None
+    return None
+
+
 # "[10, 11]", "[10،11]" or "[15-22]": several records in one bracket (models write it although the
 # prompt asks for [10][11]). Unread, such a citation counted as none, and a cited "used for"
 # sentence was removed as unsupported (2026-11-24).
@@ -624,6 +656,7 @@ class LangGraphAgentRunner:
             tools,
             prompt=(prompt,),
             review=review_messages if review is not None else None,
+            first_lookup=_lookup(question, register_number, history) if review is not None else (),
         )
         config: Any = {"recursion_limit": MAX_STEPS}
         earlier: list[AnyMessage] = [
@@ -670,7 +703,7 @@ class LangGraphAgentRunner:
             evidence=tuple(box.evidence),
             cited_evidence=cited_evidence,
             tool_calls=tuple(box.calls),
-            model=getattr(self._model, "model_name", None),
+            model=_written_by(messages) or getattr(self._model, "model_name", None),
             input_tokens=inputs,
             output_tokens=outputs,
         )

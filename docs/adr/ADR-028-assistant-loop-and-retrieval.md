@@ -40,3 +40,21 @@ brings it through `langsmith`.
   `RetrievePassages`; the import contracts are unchanged (only infrastructure imports LangChain).
 - Steps reach the app through `POST /v1/assistant/ask/stream` (server-sent events).
 - Not yet measured: `facts-eval` and `rag-eval` run once, after all phases (owner, 2026-12-12).
+
+## Update 2026-12-23: the loop looks things up when the model does not
+
+- **Found.** The evaluation of 2026-12-12 stopped early on rate limits (35 of 48 document attempts
+  answered). 15 of the 35 were written without any tool call; on the same questions on 2026-12-07 it
+  was 0 of 37. Asked directly, both Groq models called a tool every time (4 questions each) and Gemma
+  on Cloudflare, last in the chain, on none of 4. Told in a message to look the medicine up, Gemma
+  apologised instead. The trace named the chain's first model whatever model answered, which hid it.
+- **Changed.** An answer written before any lookup is dropped, and the loop makes the lookup itself:
+  `search_documents` with the question (and the question before it), plus `drug_details` when a
+  product is on the screen (`first_lookup` in `foundation/agent_loop.py`). It is read as the model's
+  own tool call, and the model may go on to call more. `VERIFY` is gone. Forcing a tool with
+  `tool_choice="required"` was tried and not used: Gemma still ignored it on 2 of the 4.
+- **Traced.** `AgentRun.model` is the model that wrote the answer, as its provider names it.
+- **Measured.** The first 16 of the same questions, Gemma alone, once each: 0 of 16 without a lookup.
+  About 10 were right when read against the expected answers, 5 partly, 1 wrong (dhpc-003). No judge
+  model was used, the claim check did not run (it fails when only one model is configured), and the
+  full `rag-eval` and `facts-eval` have not been run again.

@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from pharmavique.assistant.application.ports import AssistantBusy, Draft, Step
 from pharmavique.assistant.application.review import answer_review
 from pharmavique.assistant.domain.answers import Level
+from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.assistant.infrastructure.langgraph_agent import (
     LangGraphAgentRunner,
     ToolBox,
@@ -103,6 +104,7 @@ class ScriptedModel:
         self.replies = list(replies)
         self.seen: list[list[BaseMessage]] = []
         self.tools: list[str] = []
+        self.model_name: str | None = None
 
     def bind_tools(self, tools: Sequence[Any]) -> "ScriptedModel":
         self.tools = [t.name for t in tools]
@@ -186,7 +188,7 @@ async def test_an_empty_final_reply_gets_one_nudge_to_write_the_answer() -> None
 
 
 async def test_a_model_that_stays_silent_ends_with_an_empty_answer() -> None:
-    model = ScriptedModel(AIMessage(""), AIMessage(""))
+    model = ScriptedModel(AIMessage(""), AIMessage(""), AIMessage(""))
 
     run = await LangGraphAgentRunner(model, FakeFacts()).run(
         "سؤال", Level.PATIENT, None, review=answer_review(None)
@@ -270,8 +272,6 @@ async def test_tool_output_is_marked_as_data_and_kept_as_evidence() -> None:
 
 
 async def test_earlier_turns_come_before_the_new_question() -> None:
-    from pharmavique.assistant.domain.conversation import Turn
-
     model = ScriptedModel(AIMessage("الفرق في التركيز [1]."), AIMessage("الفرق في التركيز [1]."))
     history = (Turn("user", "ايه هو بنتلوك؟"), Turn("assistant", "بنتلوك فيه بانتوبرازول."))
 
@@ -286,10 +286,11 @@ async def test_earlier_turns_come_before_the_new_question() -> None:
     assert "follow-ups" in shown[0].content
 
 
-async def test_an_answer_about_a_drug_without_any_lookup_gets_one_verification_turn() -> None:
+async def test_an_answer_without_any_lookup_is_dropped_and_the_documents_are_searched() -> None:
+    # Evaluation 2026-12-12: the last backup model answered 15 of 35 document questions from memory
+    # and, told to look things up, apologised instead. The search no longer depends on the model.
     model = ScriptedModel(
         AIMessage("بنتلوك هو Bentyl."),  # answered from memory: no tool call
-        call("search_drugs", {"query": "بنتلوك"}, "a"),
         AIMessage("بنتلوك فيه بانتوبرازول [1]."),
     )
 
@@ -298,9 +299,75 @@ async def test_an_answer_about_a_drug_without_any_lookup_gets_one_verification_t
     )
 
     assert run.text == "بنتلوك فيه بانتوبرازول [1]."
-    assert run.tools_used == ("search_drugs",)
-    nudge = [m for m in model.seen[1] if type(m).__name__ == "HumanMessage"][-1]
-    assert "search_drugs" in nudge.content
+    assert run.tools_used == ("search_documents",)
+    assert [c.source_id for c in run.citations] == ["document:c9"]
+    second = model.seen[1]
+    assert "Bentyl" not in "".join(str(m.content) for m in second)
+    # it reads as the model's own lookup, not as something the person said
+    assert [type(m).__name__ for m in second[1:]] == ["HumanMessage", "AIMessage", "ToolMessage"]
+
+
+async def test_an_empty_reply_without_any_lookup_is_looked_up_too() -> None:
+    model = ScriptedModel(AIMessage(""), AIMessage("فيه تداخل مسجّل [1]."))
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "هل فيه تداخل؟", Level.PATIENT, None, review=answer_review(None)
+    )
+
+    assert run.text == "فيه تداخل مسجّل [1]."
+    assert run.tools_used == ("search_documents",)
+
+
+async def test_the_lookup_made_for_the_model_reads_the_product_on_the_screen() -> None:
+    model = ScriptedModel(AIMessage("آمن."), AIMessage("هو بانادول [1]."))
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "ينفع للحامل؟", Level.PATIENT, "1-1", review=answer_review(None)
+    )
+
+    assert run.tools_used == ("drug_details", "search_documents")
+    assert '"register_number": "1-1"' in run.tool_calls[1].arguments
+
+
+async def test_the_lookup_made_for_the_model_knows_the_question_before() -> None:
+    model = ScriptedModel(AIMessage("نعم."), AIMessage("تمام [1]."))
+    history = (Turn("user", "ايه هو بنتلوك؟"), Turn("assistant", "دواء للمعدة."))
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "وينفع للحامل؟ " + "س" * 300,
+        Level.PATIENT,
+        None,
+        history=history,
+        review=answer_review(None),
+    )
+
+    (looked_up,) = run.tool_calls
+    assert looked_up.ok  # a long question is cut to what the tool accepts
+    assert "بنتلوك" in looked_up.arguments
+    assert "وينفع للحامل" in looked_up.arguments
+
+
+async def test_the_lookup_is_made_for_the_model_once() -> None:
+    model = ScriptedModel(AIMessage("من ذاكرتي."), AIMessage("من ذاكرتي."), AIMessage("[1]."))
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run(
+        "سؤال", Level.PATIENT, None, review=answer_review(None)
+    )
+
+    assert run.tools_used == ("search_documents",)
+    assert len(model.seen) == 3  # the answer, the answer after the lookup, the one asked to cite
+
+
+async def test_the_run_names_the_model_that_wrote_the_answer() -> None:
+    # the chain's first model was named even when a backup answered, which hid the cause above
+    model = ScriptedModel(
+        AIMessage("هو بانادول.", response_metadata={"model_name": "backup-model"})
+    )
+    model.model_name = "first-model"
+
+    run = await LangGraphAgentRunner(model, FakeFacts()).run("سؤال", Level.PATIENT, None)
+
+    assert run.model == "backup-model"
 
 
 async def test_citation_marks_with_a_line_range_are_normalized() -> None:

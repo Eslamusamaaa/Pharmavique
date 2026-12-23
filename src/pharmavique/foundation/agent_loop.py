@@ -5,6 +5,10 @@ answer goes to an optional review step, which may add one instruction and send t
 back to the model (never a run from zero). After `max_rounds` rounds of tool calls the model is
 given `last_word` and called once without tools, so a model that keeps searching still answers.
 
+A model that answers before any tool ran can be given a lookup (`first_lookup`): its answer is
+dropped and the loop makes those tool calls itself. Asking it to look things up was not enough: a
+small backup model apologised instead of searching (evaluation 2026-12-12).
+
 The assistant, the scan identifier and the smart-search resolver run on it, each with its own
 prompt, tools, limits and review. Callers that must start without the model libraries import this
 module inside the function that needs it.
@@ -13,7 +17,7 @@ module inside the function that needs it.
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any, TypedDict
 
-from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, ToolCall
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
@@ -53,10 +57,12 @@ def build_tool_loop(
     review: Review | None = None,
     max_reviews: int = MAX_REVIEWS,
     handle_tool_errors: bool = True,
+    first_lookup: Sequence[ToolCall] = (),
 ) -> Any:
     """The compiled graph. `prompt`: messages put before the conversation on every model call
     (the system prompt), never stored in the state. `max_rounds` None: no limit of its own (the
-    caller's recursion limit and tool budget stop it)."""
+    caller's recursion limit and tool budget stop it). `first_lookup`: the tool calls made for a
+    model that answers without having called any; the answer they replace is not kept."""
     bound = model.bind_tools(list(tools))
 
     async def call_model(state: LoopState) -> dict[str, Any]:
@@ -74,6 +80,14 @@ def build_tool_loop(
         reply = await model.ainvoke([*prompt, *state["messages"], asked])
         return {"messages": [asked, reply]}
 
+    def look_up(state: LoopState) -> dict[str, Any]:
+        # The same id: this message takes the place of the answer. Read as the model's own calls,
+        # not as something the person said.
+        draft = state["messages"][-1]
+        usage = getattr(draft, "usage_metadata", None)
+        calls = AIMessage("", id=draft.id, tool_calls=list(first_lookup), usage_metadata=usage)
+        return {"messages": [calls]}
+
     def review_answer(state: LoopState) -> dict[str, Any]:
         if review is None or state["reviews"] >= max_reviews:
             return {}
@@ -86,6 +100,8 @@ def build_tool_loop(
         last = state["messages"][-1]
         if isinstance(last, AIMessage) and last.tool_calls:
             return "tools"
+        if first_lookup and state["rounds"] == 0:
+            return "look_up"
         return "review" if review is not None else END
 
     def after_tools(state: LoopState) -> str:
@@ -100,9 +116,11 @@ def build_tool_loop(
     graph.add_node("model", call_model)
     graph.add_node("tools", call_tools)
     graph.add_node("answer_now", answer_now)
+    graph.add_node("look_up", look_up)
     graph.add_node("review", review_answer)
     graph.add_edge(START, "model")
-    graph.add_conditional_edges("model", after_model, ["tools", "review", END])
+    graph.add_conditional_edges("model", after_model, ["tools", "look_up", "review", END])
+    graph.add_edge("look_up", "tools")
     graph.add_conditional_edges("tools", after_tools, ["model", "answer_now"])
     graph.add_edge("answer_now", "review" if review is not None else END)
     graph.add_conditional_edges("review", after_review, ["model", END])

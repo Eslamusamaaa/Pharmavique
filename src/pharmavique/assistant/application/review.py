@@ -4,6 +4,7 @@ Each answer the model writes is read here before it leaves the graph. When it la
 rules need, the model gets one instruction and continues on the same conversation, its tool
 results included: nothing is looked up twice. Each instruction is given at most once per question.
 This replaces the three runs from zero `ask` used to make and the runner's own extra turns.
+An answer written before any lookup never gets here: the runner looks the question up itself.
 """
 
 from pharmavique.assistant.application.ports import Draft, Review
@@ -13,12 +14,6 @@ from pharmavique.assistant.domain.triage import Intent, Triage
 NUDGE = (
     "Write the final answer to my question now, from the tool results above, "
     "citing each fact with its [n]. If they do not answer it, say it is not in our sources."
-)
-# It answered without consulting the registry: brand names differ between countries.
-VERIFY = (
-    "Before answering, look up every medicine named in my question or in our conversation with "
-    "search_drugs, then answer from what the registry returns. Never identify a medicine from "
-    "memory: brand names in Saudi Arabia can differ from other countries."
 )
 # It answered a need without a page or a leaflet (2026-12: asked for an acidity medicine, it named
 # a class and its use from memory, citing only registry rows).
@@ -58,8 +53,6 @@ def _wanted(draft: Draft, triage: Triage | None) -> tuple[str, ...]:
     """The instructions this draft calls for, most important first."""
     if not draft.text.strip():
         return (NUDGE,)
-    if not draft.tool_calls:
-        return (VERIFY,)
     wanted: list[str] = []
     intent = triage.intent if triage is not None else None
     if intent in (Intent.SYMPTOM_TREATMENT, Intent.DRUG_INFO) and not (
