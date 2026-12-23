@@ -14,6 +14,8 @@ import {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HomeCard } from '@/components/HomeCard';
+import { CompanyCards, PharmacistCards } from '@/components/RoleCards';
 import { DisclaimerBar, Row, T } from '@/components/ui';
 import { useWide } from '@/lib/layout';
 import { useRecentActions, useRecents, type Recent } from '@/state/recents';
@@ -97,36 +99,24 @@ export default function Home() {
             </Pressable>
           </Row>
           <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 14 }}>
-          <Pressable
-            onPress={() => router.push('/assistant')}
-            style={[styles.assistant, tile, { backgroundColor: c.sf, borderColor: c.ln }]}
-            accessibilityRole="button"
-          >
-            <ChatCircleDotsIcon size={26} color={c.pr} />
-            <View style={{ flex: 1 }}>
-              <T weight={700}>اسأل المساعد عن أي دواء</T>
-              <T size={13} color={c.ink2}>
-                إجابات من بيانات الهيئة الرسمية، ومعها صوت باللهجة السعودية
-              </T>
-            </View>
-          </Pressable>
-          {role === 'pharmacist' || role === 'patient' ? (
-            <Pressable
-              onPress={() => router.push(role === 'pharmacist' ? '/interactions' : '/medicines')}
-              style={[styles.assistant, tile, { backgroundColor: c.sf, borderColor: c.ln }]}
-              accessibilityRole="button"
-            >
-              <WarningIcon size={26} color={c.pr} />
-              <View style={{ flex: 1 }}>
-                <T weight={700}>{role === 'pharmacist' ? 'فحص التداخل بين الأدوية' : 'أدويتي والتداخل بينها'}</T>
-                <T size={13} color={c.ink2}>
-                  {role === 'pharmacist'
-                    ? 'أضف دوائين أو أكثر لترى التداخلات المسجّلة'
-                    : 'أضف أدويتك لتعرف إن كان بينها تداخل مسجّل'}
-                </T>
-              </View>
-            </Pressable>
-          ) : null}
+            <HomeCard
+              style={tile}
+              icon={<ChatCircleDotsIcon size={26} color={c.pr} />}
+              title="اسأل المساعد عن أي دواء"
+              detail="إجابات من بيانات الهيئة الرسمية، ومعها صوت باللهجة السعودية"
+              onPress={() => router.push('/assistant')}
+            />
+            {role === 'patient' ? (
+              <HomeCard
+                style={tile}
+                icon={<WarningIcon size={26} color={c.pr} />}
+                title="أدويتي والتداخل بينها"
+                detail="أضف أدويتك لتعرف إن كان بينها تداخل مسجّل"
+                onPress={() => router.push('/medicines')}
+              />
+            ) : null}
+            {role === 'pharmacist' ? <PharmacistCards tile={tile} /> : null}
+            {role === 'company' ? <CompanyCards tile={tile} /> : null}
           </View>
         </View>
         {recents.length > 0 ? (
@@ -181,15 +171,5 @@ const styles = StyleSheet.create({
   searchBox: { minHeight: 60, borderRadius: radius.lg, flexDirection: 'row-reverse', alignItems: 'center' },
   action: { flex: 1, minHeight: 76, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
   clear: { minHeight: 44, justifyContent: 'center' },
-  assistant: {
-    minHeight: 64,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
   recent: { minHeight: 52, flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
 });

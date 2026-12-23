@@ -48,10 +48,10 @@ export default function Account() {
 
   const tools: { label: string; hint: string; path: '/company' | '/shelf' | '/operator' }[] = [];
   if (account?.role === 'company' || account?.role === 'operator') {
-    tools.push({ label: 'شاشة الشركات', hint: 'خريطة السوق والفجوات والرادار', path: '/company' });
+    tools.push({ label: 'شاشة الشركات', hint: 'منتجاتك ومنافسينك ووش تغيّر في السوق', path: '/company' });
   }
   if (account?.role === 'pharmacist' || account?.role === 'operator') {
-    tools.push({ label: 'مسح الرف', hint: 'صوّر رف الصيدلية وأضف أدويته', path: '/shelf' });
+    tools.push({ label: 'رف الصيدلية', hint: 'صوّر الرف وشوف تنبيهات أدويته', path: '/shelf' });
   }
   if (account?.role === 'operator') {
     tools.push({ label: 'جودة البيانات', hint: 'حالة التحديث والسجل', path: '/operator' });
