@@ -462,6 +462,17 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
               onPick={(cand) => setPicked((all) => all.map((p, j) => (j === i ? cand : p)))}
             />
             <Pressable
+              onPress={() => router.push({ pathname: '/search', params: { q: names[i].trim() } })}
+              disabled={!names[i].trim()}
+              accessibilityRole="link"
+              style={styles.searchName}
+            >
+              <MagnifyingGlassIcon size={16} color={c.pr} />
+              <T size={13.5} weight={600} color={c.pr}>
+                الدواء مو هنا؟ ابحث بالاسم
+              </T>
+            </Pressable>
+            <Pressable
               onPress={() => {
                 // unless one product is left, the person picks it first: "Augmentin" alone is a sure
                 // name of nine products
@@ -565,6 +576,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, padding: 16, gap: 10 },
   field: { flex: 1, minWidth: 0, fontSize: 18, textAlign: 'right', writingDirection: 'rtl', paddingVertical: 4 },
   candidate: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: radius.md, padding: 10 },
+  searchName: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, minHeight: 44 },
   confirm: { minHeight: 44, borderWidth: 1.5, borderRadius: radius.md, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 },
   primary: { minHeight: 52, borderRadius: radius.md, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
