@@ -68,7 +68,14 @@ function didYouMean(hits: SearchHit[], query: string): string | null {
 
 export default function Search() {
   const { c } = useTheme();
-  const params = useLocalSearchParams<{ q?: string; focus?: string; voice?: string; compareWith?: string }>();
+  // `compare` asks for the first drug of a comparison, `compareWith` holds it and asks for the second
+  const params = useLocalSearchParams<{
+    q?: string;
+    focus?: string;
+    voice?: string;
+    compare?: string;
+    compareWith?: string;
+  }>();
   const [text, setText] = useState(params.q ?? '');
   const [submitted, setSubmitted] = useState(params.q ?? '');
   const [focused, setFocused] = useState(!params.q);
@@ -151,12 +158,28 @@ export default function Search() {
     add({ ar: query, en: null, register: null, query });
   };
 
-  const openDrug = (hit: Product) => {
+  const comparing = Boolean(params.compare || params.compareWith);
+  const endCompare = () => router.setParams({ compare: undefined, compareWith: undefined });
+
+  /** Takes the drug into the comparison being made; false when there is none. */
+  const pickForCompare = (register: string): boolean => {
     if (params.compareWith) {
-      if (params.compareWith === hit.register_number) return; // a drug is not compared with itself
-      router.replace({ pathname: '/compare', params: { a: params.compareWith, b: hit.register_number } });
-      return;
+      if (params.compareWith === register) return true; // a drug is not compared with itself
+      endCompare(); // this tab stays mounted: the next search opens drugs again
+      router.push({ pathname: '/compare', params: { a: params.compareWith, b: register } });
+      return true;
     }
+    if (!params.compare) return false;
+    router.setParams({ compare: undefined, compareWith: register });
+    setText('');
+    setSubmitted('');
+    input.current?.focus();
+    setFocused(true);
+    return true;
+  };
+
+  const openDrug = (hit: Product) => {
+    if (pickForCompare(hit.register_number)) return;
     add({ ar: displayName(hit), en: hit.trade_name_en, register: hit.register_number, query: text });
     router.push({ pathname: '/drug/[register]', params: { register: hit.register_number } });
   };
@@ -220,12 +243,17 @@ export default function Search() {
         </View>
       </View>
       <DisclaimerBar />
-      {params.compareWith ? (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+      {comparing ? (
+        <Row style={{ paddingHorizontal: 16, justifyContent: 'space-between' }}>
           <T size={13.5} weight={600} color={c.pr}>
-            اختر الدواء الثاني للمقارنة
+            {params.compareWith ? 'اختر الدواء الثاني للمقارنة' : 'اختر الدواء الأول للمقارنة'}
           </T>
-        </View>
+          <Pressable onPress={endCompare} style={styles.cancel} accessibilityRole="button">
+            <T size={13.5} weight={600} color={c.ink2}>
+              إلغاء المقارنة
+            </T>
+          </Pressable>
+        </Row>
       ) : null}
 
       {typing ? (
@@ -418,11 +446,11 @@ export default function Search() {
         {recents.map((r) => (
           <View key={r.register ?? r.query} style={styles.suggestRow}>
             <Pressable
-              onPress={() =>
-                r.register
-                  ? router.push({ pathname: '/drug/[register]', params: { register: r.register } })
-                  : onPick(r.query)
-              }
+              onPress={() => {
+                if (!r.register) onPick(r.query);
+                else if (!pickForCompare(r.register))
+                  router.push({ pathname: '/drug/[register]', params: { register: r.register } });
+              }}
               style={{ flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}
             >
               <ClockCounterClockwiseIcon size={18} color={c.ink2} />
@@ -504,6 +532,7 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
   notice: { paddingHorizontal: 16, paddingTop: 10 },
   noteBox: { marginHorizontal: 16, padding: 12, borderRadius: radius.md },
+  cancel: { minHeight: 44, justifyContent: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, padding: 20, gap: 8, paddingBottom: 34 },
   sheetRow: { minHeight: 48, justifyContent: 'center' },
