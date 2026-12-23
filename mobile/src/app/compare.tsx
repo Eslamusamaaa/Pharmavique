@@ -5,25 +5,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { displayName, friendlyError, getCompare, type Compare, type CompareSide } from '@/api/client';
+import { displayName, friendlyError, getCompare, ingredientsText, type Compare, type CompareSide } from '@/api/client';
 import { Card, DisclaimerBar, H2, Loading, Message, Pill, Row, T } from '@/components/ui';
 import { radius, useTheme } from '@/theme';
 
 type State = { kind: 'loading' } | { kind: 'done'; data: Compare } | { kind: 'error'; detail: string };
-
-const UNIT_AR: Record<string, string> = { mg: 'ملجم', mcg: 'ميكروجرام', g: 'جم', ml: 'مل', iu: 'وحدة دولية' };
-
-function unitAr(unit: string | null): string {
-  if (!unit) return '';
-  return unit
-    .split('/')
-    .map((u) => UNIT_AR[u.trim().toLowerCase()] ?? u)
-    .join(' / ');
-}
-
-function ingredientsText(side: CompareSide): string {
-  return side.ingredients.map((i) => `${i.name}${i.strength ? ` ${i.strength} ${unitAr(i.unit)}` : ''}`).join('\n');
-}
 
 function priceText(side: CompareSide): string {
   if (!side.price) return 'غير مسجّل';
@@ -85,7 +71,7 @@ export default function CompareScreen() {
         : { label: 'مادة فعالة أو تركيز أو شكل مختلف', tone: 'muted' as const, icon: null };
 
   const rows: { key: string; label: string; a: string | null; b: string | null }[] = [
-    { key: 'ingredients', label: 'المادة الفعالة والتركيز', a: ingredientsText(left), b: ingredientsText(right) },
+    { key: 'ingredients', label: 'المادة الفعالة والتركيز', a: ingredientsText(left.ingredients), b: ingredientsText(right.ingredients) },
     { key: 'dosage_form', label: 'الشكل الدوائي', a: left.dosage_form_ar ?? left.dosage_form_en, b: right.dosage_form_ar ?? right.dosage_form_en },
     { key: 'route', label: 'طريقة الاستخدام', a: left.route_en, b: right.route_en },
     { key: 'marketing_company', label: 'الشركة المسوّقة', a: left.marketing_company, b: right.marketing_company },

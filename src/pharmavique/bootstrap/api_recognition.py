@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from pharmavique.bootstrap.api_auth import signed_in_for_ai
-from pharmavique.bootstrap.api_drugs import DISCLAIMER
+from pharmavique.bootstrap.api_drugs import DISCLAIMER, IngredientOut
 from pharmavique.recognition.application.scan import MAX_IMAGE_BYTES, ScanImage
 from pharmavique.recognition.domain.scans import ScanKind, ScanResult
 from pharmavique.recognition.infrastructure.openai_vision import VisionError
@@ -24,6 +24,10 @@ class CandidateOut(BaseModel):
     trade_name_ar: str | None
     trade_name_en: str | None
     score: float
+    # what tells apart the products that share a name
+    ingredients: list[IngredientOut]
+    dosage_form_ar: str | None
+    dosage_form_en: str | None
 
 
 class LineOut(BaseModel):
@@ -113,6 +117,12 @@ def scan_out(result: ScanResult) -> ScanOut:
                         trade_name_ar=c.trade_name_ar,
                         trade_name_en=c.trade_name_en,
                         score=round(c.score, 3),
+                        ingredients=[
+                            IngredientOut(name=i.name, strength=i.strength, unit=i.unit)
+                            for i in c.ingredients
+                        ],
+                        dosage_form_ar=c.dosage_form_ar,
+                        dosage_form_en=c.dosage_form_en,
                     )
                     for c in r.candidates
                 ],

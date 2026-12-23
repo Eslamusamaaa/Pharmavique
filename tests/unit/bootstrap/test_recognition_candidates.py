@@ -8,6 +8,7 @@ import pytest
 
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.catalog.contracts.queries import IngredientDetail, ProductCard
+from pharmavique.recognition.domain.scans import CandidateIngredient
 from pharmavique.search.contracts.queries import MatchReason, SearchMatch, SearchResult
 from pharmavique.shared_kernel.market import Market
 
@@ -403,6 +404,46 @@ async def test_a_unit_that_was_read_is_never_taken_for_another() -> None:
 
 async def test_a_gram_written_without_its_unit_is_still_a_gram() -> None:
     assert await twins("Clavodar 1", "0801256563", "0402256820") == ["0402256820", "0801256563"]
+
+
+async def test_products_that_share_a_name_come_with_what_tells_them_apart() -> None:
+    # six listed products are called ZOVIRAX: without its strength and form no one can choose one
+    def zovirax(number: str, strength: str, unit: str, form: tuple[str, str]) -> ProductCard:
+        return replace(
+            card("1"),
+            register_number=number,
+            trade_name_en="ZOVIRAX",
+            trade_name_ar="زوفيراكس",
+            ingredients=(IngredientDetail("ACICLOVIR", strength, unit),),
+            dosage_form_en=form[0],
+            dosage_form_ar=form[1],
+        )
+
+    cards = {
+        "t": zovirax("t", "400", "mg", ("Tablet", "قرص")),
+        "c": zovirax("c", "5", "%", ("Cream", "كريم")),
+    }
+
+    class Shelf:
+        async def search(self, query: Any) -> SearchResult:
+            tie = (MatchReason("fuzzy_first", 1, 1.0),)
+            return SearchResult(
+                tuple(SearchMatch(Market.SA, number, 1.0, False, tie) for number in cards)
+            )
+
+        async def get_cards(
+            self, market: Market, register_numbers: Sequence[str]
+        ) -> tuple[ProductCard, ...]:
+            return tuple(cards[number] for number in register_numbers)
+
+    found = await SearchCandidateFinder(Shelf(), cast(Any, Shelf())).find("Zovirax", 3)
+
+    assert [
+        (c.trade_name_en, c.dosage_form_ar, c.dosage_form_en, c.ingredients) for c in found
+    ] == [
+        ("ZOVIRAX", "قرص", "Tablet", (CandidateIngredient("ACICLOVIR", "400", "mg"),)),
+        ("ZOVIRAX", "كريم", "Cream", (CandidateIngredient("ACICLOVIR", "5", "%"),)),
+    ]
 
 
 async def test_a_candidate_says_whether_it_has_the_strength_that_was_written() -> None:

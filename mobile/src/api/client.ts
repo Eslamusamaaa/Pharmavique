@@ -250,6 +250,20 @@ export function displayName(p: { trade_name_ar: string | null; trade_name_en: st
   return p.trade_name_ar || p.trade_name_en || p.register_number;
 }
 
+const UNIT_AR: Record<string, string> = { mg: 'ملجم', mcg: 'ميكروجرام', g: 'جم', ml: 'مل', iu: 'وحدة دولية' };
+
+export function unitAr(unit: string | null): string {
+  if (!unit) return '';
+  return unit
+    .split('/')
+    .map((u) => UNIT_AR[u.trim().toLowerCase()] ?? u)
+    .join(' / ');
+}
+
+export function ingredientsText(ingredients: Ingredient[], between = '\n'): string {
+  return ingredients.map((i) => `${i.name}${i.strength ? ` ${i.strength} ${unitAr(i.unit)}` : ''}`).join(between);
+}
+
 /** Plain lowercase text without Arabic diacritics or tatweel, for factual "matched on" hints. */
 export function fold(text: string): string {
   return text
@@ -317,7 +331,15 @@ export type ScanCandidate = {
   trade_name_ar: string | null;
   trade_name_en: string | null;
   score: number;
+  ingredients: Ingredient[];
+  dosage_form_ar: string | null;
+  dosage_form_en: string | null;
 };
+
+/** What tells apart the products that share a name (six are called ZOVIRAX): strength and form. */
+export function candidateDetails(cand: ScanCandidate): string {
+  return [ingredientsText(cand.ingredients, ' + '), cand.dosage_form_ar ?? cand.dosage_form_en].filter(Boolean).join(' · ');
+}
 
 export type ScanLine = {
   raw_text: string;

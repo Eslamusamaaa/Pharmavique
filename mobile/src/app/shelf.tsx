@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { displayName, friendlyError, isUncertain, type ScanLine, type ScanResult } from '@/api/client';
+import { candidateDetails, displayName, friendlyError, isUncertain, type ScanLine, type ScanResult } from '@/api/client';
 import {
   arabicMeError,
   confirmShelf,
@@ -241,6 +241,9 @@ function Review({
                   <View style={{ flex: 1 }}>
                     <T size={14} latin align="left">
                       {cand.trade_name_en ?? cand.trade_name_ar ?? cand.register_number}
+                    </T>
+                    <T size={12.5} color={c.ink2}>
+                      {candidateDetails(cand)}
                     </T>
                     <T size={12} color={c.ink2}>
                       درجة التطابق {Math.round(cand.score * 100)}٪

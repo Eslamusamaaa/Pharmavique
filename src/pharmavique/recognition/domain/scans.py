@@ -226,6 +226,13 @@ def one_list(readings: Sequence[str]) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class CandidateIngredient:
+    name: str
+    strength: str | None  # as the registry states it
+    unit: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class MatchCandidate:
     register_number: str
     trade_name_ar: str | None
@@ -242,6 +249,11 @@ class MatchCandidate:
     form_differs: bool = False
     # it has every amount of the strength written: what shows that a number is no dose
     same_strength: bool = False
+    # What tells apart the products that share a name, for the person who picks one: 2,600 of the
+    # 9,291 listed products share theirs with one of another strength or form (six are "ZOVIRAX")
+    ingredients: tuple[CandidateIngredient, ...] = ()
+    dosage_form_ar: str | None = None
+    dosage_form_en: str | None = None
 
 
 class LineConfidence(StrEnum):

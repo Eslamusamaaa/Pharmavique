@@ -5,7 +5,12 @@ import pytest
 
 from pharmavique.bootstrap.api import create_app
 from pharmavique.recognition.application.scan import ScanImage
-from pharmavique.recognition.domain.scans import ExtractedLine, MatchCandidate, ScanKind
+from pharmavique.recognition.domain.scans import (
+    CandidateIngredient,
+    ExtractedLine,
+    MatchCandidate,
+    ScanKind,
+)
 
 pytestmark = pytest.mark.usefixtures("ai_open_to_guests")
 
@@ -17,7 +22,20 @@ class FakeReader:
 
 class FakeFinder:
     async def find(self, query: str, limit: int) -> list[MatchCandidate]:
-        return [MatchCandidate("1-1", "بانادول اكسترا", "PANADOL EXTRA TAB", 0.8123)]
+        return [
+            MatchCandidate(
+                "1-1",
+                "بانادول اكسترا",
+                "PANADOL EXTRA TAB",
+                0.8123,
+                ingredients=(
+                    CandidateIngredient("PARACETAMOL", "500", "mg"),
+                    CandidateIngredient("CAFFEINE", "65", "mg"),
+                ),
+                dosage_form_ar="قرص",
+                dosage_form_en="Tablet",
+            )
+        ]
 
 
 def client(app: object) -> httpx.AsyncClient:
@@ -46,6 +64,13 @@ async def test_a_prescription_photo_returns_lines_to_review() -> None:
         "trade_name_ar": "بانادول اكسترا",
         "trade_name_en": "PANADOL EXTRA TAB",
         "score": 0.812,
+        # what tells apart the products that share a name
+        "ingredients": [
+            {"name": "PARACETAMOL", "strength": "500", "unit": "mg"},
+            {"name": "CAFFEINE", "strength": "65", "unit": "mg"},
+        ],
+        "dosage_form_ar": "قرص",
+        "dosage_form_en": "Tablet",
     }
 
 

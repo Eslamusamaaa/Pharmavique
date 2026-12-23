@@ -21,6 +21,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  candidateDetails,
   displayName,
   friendlyError,
   isUncertain,
@@ -261,6 +262,9 @@ function Candidates({ line }: { line: ScanLine }) {
                 {cand.trade_name_en}
               </T>
             ) : null}
+            <T size={12.5} color={c.ink2}>
+              {candidateDetails(cand)}
+            </T>
           </View>
           <ArrowRightIcon size={18} color={c.ink2} style={{ transform: [{ scaleX: -1 }] }} />
         </Pressable>
@@ -308,6 +312,9 @@ function PickCandidates({
                   {cand.trade_name_en}
                 </T>
               ) : null}
+              <T size={12.5} color={c.ink2}>
+                {candidateDetails(cand)}
+              </T>
             </View>
             {on ? <CheckIcon size={18} color={c.pr} weight="bold" /> : null}
           </Pressable>

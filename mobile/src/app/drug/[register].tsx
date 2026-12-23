@@ -28,6 +28,7 @@ import {
   getSameIngredient,
   getShortage,
   getSimilarNames,
+  unitAr,
   type Contraindications,
   type DrugPage,
   type Ingredient,
@@ -45,7 +46,6 @@ import { cardShadow, radius, useTheme } from '@/theme';
 
 type State = { kind: 'loading' } | { kind: 'done'; drug: DrugPage } | { kind: 'error'; detail: string };
 
-const UNIT_AR: Record<string, string> = { mg: 'ملجم', mcg: 'ميكروجرام', g: 'جم', ml: 'مل', iu: 'وحدة دولية' };
 const LEGAL_AR: Record<string, string> = { OTC: 'بدون روشتة طبية', Prescription: 'بروشتة طبية' };
 const DIST_AR: Record<string, string> = { Pharmacy: 'صيدلية', Hospital: 'مستشفى' };
 const PACKAGE_AR: Record<string, string> = { Blister: 'شريط', Bottle: 'زجاجة', Vial: 'فيال', Ampoule: 'أمبولة', Tube: 'أنبوب' };
@@ -55,14 +55,6 @@ function arabicDate(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-function unitAr(unit: string | null): string {
-  if (!unit) return '';
-  return unit
-    .split('/')
-    .map((u) => UNIT_AR[u.trim().toLowerCase()] ?? u)
-    .join(' / ');
 }
 
 function currencyLabel(price: Price): string {

@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
-from pharmavique.recognition.domain.scans import MatchCandidate
+from pharmavique.recognition.domain.scans import CandidateIngredient, MatchCandidate
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import brand_words
@@ -191,6 +191,11 @@ class SearchCandidateFinder:
                 strength_differs=_read_strength(query, card) == "other",
                 form_differs=_form_differs(query, card),
                 same_strength=_read_strength(query, card) in ("same", "part"),
+                ingredients=tuple(
+                    CandidateIngredient(i.name, i.strength, i.unit) for i in card.ingredients
+                ),
+                dosage_form_ar=card.dosage_form_ar,
+                dosage_form_en=card.dosage_form_en,
             )
             for _, _, card, score in ranked[:limit]
         ]
