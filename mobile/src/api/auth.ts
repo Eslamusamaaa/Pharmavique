@@ -158,6 +158,21 @@ export async function signIn(email: string, password: string): Promise<Account> 
   return adopt(await post('/v1/auth/login', { email, password }));
 }
 
+let renewing: Promise<Account | null> | null = null;
+
+/** Renews the session with the stored refresh token; null when there is none. One renewal at a time,
+ * shared by every caller: a refresh token works once, and the server takes a second use for a stolen
+ * token and ends every session of the account. */
+function renew(): Promise<Account | null> {
+  renewing ??= (async () => {
+    const refresh = await readRefresh();
+    return refresh ? await adopt(await post('/v1/auth/refresh', { refresh_token: refresh })) : null;
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
 /** Restore the account from the stored refresh token when the app opens. */
 export async function restore(): Promise<Account | null> {
   if (current !== undefined) return current;
@@ -167,7 +182,7 @@ export async function restore(): Promise<Account | null> {
     return null;
   }
   try {
-    return await adopt(await post('/v1/auth/refresh', { refresh_token: refresh }));
+    return await renew();
   } catch (error) {
     if (error instanceof AuthError && error.kind === 'network') {
       current = null; // offline: stay signed out for now, keep the stored token for the next start
@@ -190,10 +205,8 @@ export async function signOut(): Promise<void> {
 /** A valid access token, renewed first when it is about to expire. Null when signed out. */
 export async function accessToken(): Promise<string | null> {
   if (access && Date.now() < access.expiresAt) return access.token;
-  const refresh = await readRefresh();
-  if (!refresh) return null;
   try {
-    await adopt(await post('/v1/auth/refresh', { refresh_token: refresh }));
+    if (!(await renew())) return null;
   } catch {
     return null;
   }
