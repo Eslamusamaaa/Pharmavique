@@ -14,10 +14,13 @@ import {
   confirmShelf,
   getFeatures,
   getShelf,
+  getShelfAlerts,
   removeFromShelf,
   scanShelfPhoto,
   type Shelf,
+  type ShelfAlerts as ShelfAlertsData,
 } from '@/api/me';
+import { ShelfAlerts } from '@/components/ShelfAlerts';
 import { Card, DisclaimerBar, H2, Loading, Message, Pill, PrimaryButton, Row, T } from '@/components/ui';
 import { useAccount } from '@/state/auth';
 import { radius, useTheme } from '@/theme';
@@ -34,6 +37,7 @@ export default function ShelfScan() {
   const [stage, setStage] = useState<Stage>({ kind: 'start' });
   const [chosen, setChosen] = useState<Record<number, string | null>>({}); // line index -> register number
   const [shelf, setShelf] = useState<Shelf | null>(null);
+  const [alerts, setAlerts] = useState<ShelfAlertsData | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const loadShelf = useCallback(async () => {
@@ -42,6 +46,8 @@ export default function ShelfScan() {
     } catch {
       setShelf(null);
     }
+    // the list stays usable when the alerts cannot be read
+    setAlerts(await getShelfAlerts().catch(() => null));
   }, []);
 
   useEffect(() => {
@@ -97,7 +103,7 @@ export default function ShelfScan() {
         <ArrowRightIcon size={24} color={c.ink} />
       </Pressable>
       <T size={17} weight={700} style={{ flex: 1 }}>
-        مسح الرف
+        رف الصيدلية
       </T>
     </View>
   );
@@ -133,6 +139,8 @@ export default function ShelfScan() {
           </T>
         ) : null}
 
+        {stage.kind === 'start' && alerts?.count ? <ShelfAlerts data={alerts} /> : null}
+
         {stage.kind === 'start' ? (
           <>
             <PrimaryButton label="صوّر الرف" icon={<CameraIcon size={20} color={c.prt} />} onPress={shoot} />
@@ -155,9 +163,11 @@ export default function ShelfScan() {
           <Review result={stage.result} chosen={chosen} setChosen={setChosen} onConfirm={confirm} />
         ) : null}
 
+        {stage.kind === 'start' && alerts?.count === 0 ? <ShelfAlerts data={alerts} /> : null}
+
         {stage.kind === 'start' && shelf ? (
           <View style={{ gap: 8 }}>
-            <H2>رف الصيدلية ({shelf.count})</H2>
+            <H2>أدوية الرف ({shelf.count})</H2>
             {shelf.items.map((i) => (
               <Row key={i.register_number} style={{ justifyContent: 'space-between' }}>
                 <T size={14} latin style={{ flex: 1 }} align="left">

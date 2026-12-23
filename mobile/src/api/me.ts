@@ -171,6 +171,31 @@ export const confirmShelf = (registerNumbers: string[]) =>
 export const removeFromShelf = (register: string) =>
   authed<void>('DELETE', `/v1/me/shelf/${encodeURIComponent(register)}`);
 
+export type ShelfNotice = {
+  list_name: string;
+  about: 'product' | 'substance';
+  title: string | null;
+  published: string;
+  source_url: string;
+};
+export type ShelfAlert = {
+  register_number: string;
+  product: Product;
+  withdrawn: boolean;
+  shortage: 'listed_in_shortage' | 'possibly_listed' | null;
+  notices: ShelfNotice[];
+  price_change: {
+    old: string;
+    new: string;
+    currency_code: string | null;
+    currency_basis: string;
+    changed_at: string;
+  } | null;
+};
+export type ShelfAlerts = { shelf_count: number; count: number; days: number; items: ShelfAlert[] };
+export const getShelfAlerts = (signal?: AbortSignal) =>
+  authed<ShelfAlerts>('GET', '/v1/me/shelf/alerts', undefined, signal);
+
 export const getAlerts = (signal?: AbortSignal) => authed<Alerts>('GET', '/v1/me/alerts', undefined, signal);
 export const markAlertsRead = (alertId?: string) =>
   authed<{ marked: number }>('POST', '/v1/me/alerts/read', alertId ? { alert_id: alertId } : {});
