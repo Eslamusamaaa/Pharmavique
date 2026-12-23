@@ -15,6 +15,7 @@ from pharmavique.recognition.domain.scans import (
     ScanKind,
     ScanResult,
     assess,
+    without_a_doubtful_number,
 )
 from pharmavique.shared_kernel.text import normalize_text
 
@@ -42,10 +43,14 @@ class ScanImage:
         results = []
         limit = MAX_SHELF_LINES if kind is ScanKind.SHELF else MAX_LINES
         for line in lines[:limit]:
-            candidates = await self._finder.find(line.query(), CANDIDATES_PER_LINE)
-            dose = UNCLEAR_DOSE if kind is ScanKind.PRESCRIPTION else None
-            found = tuple(candidates)
-            results.append(LineResult(line, found, dose, confidence=assess(found, self._min_score)))
+            found = tuple(await self._finder.find(line.query(), CANDIDATES_PER_LINE))
+            confidence = assess(found, self._min_score)
+            shown, dose = line, None
+            if kind is ScanKind.PRESCRIPTION:
+                # the number still ranked the candidates above; it is only not told as a strength
+                shown = without_a_doubtful_number(line, found, self._min_score)
+                dose = UNCLEAR_DOSE
+            results.append(LineResult(shown, found, dose, confidence=confidence))
         return ScanResult(kind, tuple(results))
 
 

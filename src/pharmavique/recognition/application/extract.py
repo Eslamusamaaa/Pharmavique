@@ -1,22 +1,27 @@
 """`VisionReader` in two stages: extract all the text, then identify the medicines in it.
 
 Stage 1 (`TextReader`) only transcribes. Stage 2 (`MedicineIdentifier`, a language model) reads that
-text, looks names up with the registry search and says how the registry spells each medicine. Its
-answer is checked here, whatever the medicine:
+text and picks the medicines out of it. Its answer is checked here, whatever the medicine:
 
 - a medicine whose source line is not in the extracted text is dropped (never added by the model);
-- a name the model changed is kept only when the registry search returned that name during the
-  run (a misread letter corrected by the registry) and it carries no other strength than the one
-  written; otherwise the name stays as it was read, up to its strength;
+- a name keeps every letter and number of the written line, and only spaces and marks may differ.
+  The model was once allowed a name its registry search had returned, to correct a misread letter.
+  The search always returns the closest names, however far, so on real shelves (2026-12-23) it
+  turned "Musidin" into Fucidin and "Mirabet" into Betmiga, and corrected nothing. The registry's
+  closest names are the line's candidates, for a person to confirm;
+- a strength or a form that is not in the text is dropped, and so is a dose it took for one
+  ("Nodosis 1BD" came back with the strength "1BD");
 - a prescription line shows the name, strength and form only: never the written line, which can
   hold a dose (CLAUDE.md: no dosing).
 
+A shelf skips stage 2: its reader answers with the names alone, one box per line.
+
 When the identifier is missing or fails, each extracted line is searched by its name and strength
-(without its list number and dose), and only lines whose best registry match is strong are kept, so
-the scan still answers without a language model.
+(without its list number and dose), and only lines whose best registry match is strong are kept, as
+written, so the scan still answers without a language model.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import replace
 
 from pharmavique.recognition.application.ports import (
     CandidateFinder,
@@ -27,37 +32,17 @@ from pharmavique.recognition.domain.scans import (
     DEFAULT_MIN_SCORE,
     ExtractedLine,
     IdentifiedMedicine,
-    MatchCandidate,
     ScanKind,
     appears_in,
+    brand_letters,
+    is_strength,
     name_part,
-    other_strength,
+    split_strength,
+    states_unit,
     text_lines,
+    written_in,
 )
 from pharmavique.shared_kernel.text import normalize_text
-
-
-@dataclass
-class _RecordingFinder:
-    """The registry search given to the identifier; remembers every name it returned."""
-
-    inner: CandidateFinder
-    names: set[str] = field(default_factory=set)
-
-    async def find(self, query: str, limit: int) -> list[MatchCandidate]:
-        found = await self.inner.find(query, limit)
-        for candidate in found:
-            for name in (candidate.trade_name_en, candidate.trade_name_ar):
-                if name:
-                    self.names.add(normalize_text(name))
-        return found
-
-    def returned(self, name: str) -> bool:
-        """The name is how a returned product is spelled (its words start that product's name)."""
-        wanted = normalize_text(name)
-        return bool(wanted) and any(
-            known == wanted or known.startswith(f"{wanted} ") for known in self.names
-        )
 
 
 class ExtractThenIdentify:
@@ -76,64 +61,91 @@ class ExtractThenIdentify:
 
     async def read(self, image: bytes, media_type: str, kind: ScanKind) -> list[ExtractedLine]:
         text = await self._reader.read_text(image, media_type, kind)
+        return _listed(text) if kind is ScanKind.SHELF else await self._medicines(text, kind)
+
+    async def _medicines(self, text: str, kind: ScanKind) -> list[ExtractedLine]:
         if not text_lines(text):
             return []
         if self._identifier is not None:
-            search = _RecordingFinder(self._finder)
             try:
-                found = await self._identifier.identify(text, kind, search)
+                found = await self._identifier.identify(text, kind, self._finder)
             except Exception:  # any failure of the model: the plain search below still answers
                 found = None
             if found is not None:
-                lines = [line for m in found if (line := self._checked(m, text, kind, search))]
+                lines = [line for m in found if (line := _checked(m, text, kind))]
                 if lines:
                     return lines
                 # nothing usable (no medicine named, or none on the image): the text was read, so
                 # the plain search still looks (a photographed prescription came back empty)
         return await self._searched_lines(text, kind)
 
-    def _checked(
-        self, medicine: IdentifiedMedicine, text: str, kind: ScanKind, search: _RecordingFinder
-    ) -> ExtractedLine | None:
-        if not medicine.name.strip() or not appears_in(medicine.source_text, text):
-            return None  # not on the image: the model added it
-        name = medicine.name.strip()
-        if search.returned(name) and not other_strength(name, medicine.source_text):
-            pass  # how the registry spells what was written
-        elif appears_in(name, text):
-            name = name_part(name)  # as written, up to its strength: never the dose after it
-        else:
-            # a change the registry did not confirm, or a product of another strength than the
-            # one written: the name as written
-            name = name_part(medicine.source_text)
-        strength = _kept(medicine.strength, text)
-        form = medicine.form.strip() if medicine.form and medicine.form.strip() else None
-        raw = (
-            " ".join(part for part in (name, strength, form) if part)
-            if kind is ScanKind.PRESCRIPTION
-            else medicine.source_text.strip()
-        )
-        return ExtractedLine(raw, name, strength, form)
-
     async def _searched_lines(self, text: str, kind: ScanKind) -> list[ExtractedLine]:
         lines = []
         for line in text_lines(text):
             # the whole line with its number and dose matches a clear name only weakly (a printed
             # prescription was "nothing read" when the identifier was busy, QA 2026-12-02)
-            written = name_part(line)
+            written = name_part(line, kind)
             best = await self._finder.find(written, 1)
-            if not best or best[0].score < self._min_score or best[0].strength_differs:
-                continue  # never the name of a product of another strength than the one written
-            if kind is ScanKind.PRESCRIPTION:
-                name = best[0].trade_name_en or best[0].trade_name_ar or written
-                lines.append(ExtractedLine(name, name, None, None))
-            else:
-                lines.append(ExtractedLine(line, written, None, None))
+            if best and best[0].score >= self._min_score:
+                lines.append(_line(line, *split_strength(written), None, kind))
         return lines
 
 
-def _kept(strength: str | None, text: str) -> str | None:
-    """A strength only when it was in the text (a model must not make one up)."""
-    if not strength or not strength.strip():
-        return None
-    return strength.strip() if appears_in(strength, text) else None
+def _listed(text: str) -> list[ExtractedLine]:
+    """The boxes of a shelf as its reader listed them: the name up to its strength, then what is
+    printed after it (its form). A strength without a name ("312.5mg/5ml") is no box."""
+    lines = []
+    for line in text_lines(text):
+        written = name_part(line, ScanKind.SHELF)
+        if brand_letters(written):
+            form = line.partition(written)[2].strip() or None
+            lines.append(ExtractedLine(line, *split_strength(written), form))
+    return lines
+
+
+def _checked(medicine: IdentifiedMedicine, text: str, kind: ScanKind) -> ExtractedLine | None:
+    """What the model answered, held to what is written (see the module docstring)."""
+    source, name = medicine.source_text, medicine.name
+    if not name.strip() or not appears_in(source, text):
+        return None  # not on the image: the model added it
+    # up to the strength: never the dose after it
+    written = name if written_in(source, name, None) else source
+    name, strength = split_strength(name_part(written, kind))
+    if strength is None and (strength := _kept_strength(medicine.strength, source, text, kind)):
+        name = _without_end(name, strength)  # "Euthyrox 50" and "50"
+    if form := _kept_form(medicine.form, text, kind):
+        name = _without_end(name, form)
+    return _line(source, name, strength, form, kind)
+
+
+def _line(
+    source: str, name: str, strength: str | None, form: str | None, kind: ScanKind
+) -> ExtractedLine:
+    line = ExtractedLine(source.strip(), name, strength, form)
+    return replace(line, raw_text=line.query()) if kind is ScanKind.PRESCRIPTION else line
+
+
+def _kept_strength(strength: str | None, source: str, text: str, kind: ScanKind) -> str | None:
+    """A strength that was written, and is no dose. Without its unit it must stand on the line of
+    the name on a prescription; on a box it often has a line of its own."""
+    strength = (strength or "").strip()
+    whole = states_unit(strength) or kind is not ScanKind.PRESCRIPTION
+    lines = text_lines(text) if whole else [source]
+    return strength if any(is_strength(strength, line) for line in lines) else None
+
+
+def _kept_form(form: str | None, text: str, kind: ScanKind) -> str | None:
+    """The form when one of its words is in the text, maybe shortened ("tab", "inh", "susp"),
+    without any number the model left in it ("Tab 1x2")."""
+    starts = {word[:3] for word in normalize_text(text).split() if len(word) > 2}
+    words = name_part(form or "", kind).split()
+    kept = " ".join(word for word in words if not any(char.isdigit() for char in word))
+    return kept if any(word[:3] in starts for word in normalize_text(kept).split()) else None
+
+
+def _without_end(name: str, part: str) -> str:
+    """The name without a strength or form that is told apart from it."""
+    words, count = name.split(), len(part.split())
+    if len(words) > count and normalize_text(" ".join(words[-count:])) == normalize_text(part):
+        return " ".join(words[:-count])
+    return name

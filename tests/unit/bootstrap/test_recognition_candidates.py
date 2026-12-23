@@ -403,3 +403,13 @@ async def test_a_unit_that_was_read_is_never_taken_for_another() -> None:
 
 async def test_a_gram_written_without_its_unit_is_still_a_gram() -> None:
     assert await twins("Clavodar 1", "0801256563", "0402256820") == ["0402256820", "0801256563"]
+
+
+async def test_a_candidate_says_whether_it_has_the_strength_that_was_written() -> None:
+    finder = SearchCandidateFinder(TiedSearch(), cast(Any, Catalog()))
+
+    found = {c.trade_name_en: c.same_strength for c in await finder.find("Augmentin 625", 6)}
+    without = await finder.find("Augmentin", 6)
+
+    assert [name for name, same in found.items() if same] == ["AUGMENTIN 625 MG TAB"]
+    assert not any(c.same_strength for c in without)  # nothing was written to compare

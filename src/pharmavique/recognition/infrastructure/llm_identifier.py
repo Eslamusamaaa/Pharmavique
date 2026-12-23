@@ -1,9 +1,9 @@
 """`MedicineIdentifier` with a chat model that calls the registry search as a tool.
 
 The model gets only the text the first stage read (never the image). It decides which lines name
-medicines, searches them (several names per call), may correct a misread letter when the search
-shows the registry's spelling, and answers JSON. The use case checks that answer against the text
-and the search results; this adapter only runs the conversation and parses the reply strictly.
+medicines, searches them when it is not sure (several names per call), and answers JSON with the
+names as read. The use case checks that answer against the text; this adapter only runs the
+conversation and parses the reply strictly.
 """
 
 import asyncio
@@ -28,16 +28,17 @@ The text may hold misread letters, split or joined words, and lines that are not
 (company names, addresses, batch numbers, prices, instructions).
 
 1. Find the lines that name a medicine (a trade name or an active ingredient).
-2. Call search_registry with those names (add the strength when it is written) to see how the
-   Saudi registry spells them. If a read name is clearly a misreading of a registry name, use the
-   registry spelling; otherwise keep the name exactly as read.
+2. Call search_registry with those names (add the strength when it is written) to see whether the
+   Saudi registry has such a medicine. Its results are only the closest names it has, and they may
+   be other medicines.
 3. Answer with JSON only:
 {{"medicines": [{{"source_text": "<the line copied exactly from the text>",
-  "name": "<registry spelling, or the name as read>", "strength": "<as written, or null>",
+  "name": "<the name exactly as read>", "strength": "<as written, or null>",
   "form": "<tablet, syrup... as written, or null>"}}]}}
 
-Rules: never add a medicine that is not in the text; never read or repeat doses, frequencies,
-durations or instructions; {{"medicines": []}} when there is none."""
+Rules: never add a medicine that is not in the text; never correct a name or replace it with one
+from the registry, even when it looks misread: a person does that; never read or repeat doses,
+frequencies, durations or instructions; {{"medicines": []}} when there is none."""
 _JSON = re.compile(r"\{.*\}", re.DOTALL)
 
 

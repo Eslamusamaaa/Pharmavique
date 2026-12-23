@@ -1,5 +1,7 @@
 """Scanning a box or a prescription: read lines, find registry candidates, never guess a dose."""
 
+import re
+
 import pytest
 
 from pharmavique.recognition.application.scan import MAX_IMAGE_BYTES, ScanImage
@@ -11,8 +13,9 @@ from pharmavique.recognition.domain.scans import (
     MatchCandidate,
     ScanKind,
     assess,
+    is_strength,
     name_part,
-    other_strength,
+    written_in,
 )
 
 
@@ -208,25 +211,6 @@ def test_a_candidate_of_another_strength_than_the_one_written_never_makes_a_line
     assert assess((other, written), 0.9) is LineConfidence.CONFIDENT
 
 
-@pytest.mark.parametrize(
-    ("name", "written", "differs"),
-    [
-        ("AMOXIL ... 125MG-5ML", "Amoxil 250mg/5ml", True),  # the volume is shared, not the dose
-        ("AMOXIL ... FORTE 250MG-5ML", "Amoxil 250mg/5ml", False),
-        ("AUGMENTIN 1 G TAB", "Augmentin 1000 mg", False),
-        ("AUGMENTIN 1 G TAB", "أوجمنتين ١غم", False),
-        ("AUGMENTIN 625 MG TAB", "أوجمنتين ١ غرام", True),  # noqa: RUF001
-        ("PANADOL 500 MG TAB", "بانادول ٥٠٠ ملغ", False),  # noqa: RUF001
-        ("PANADOL EXTRA TAB", "Panadol 500 mg", False),  # no strength in the name: nothing to say
-        ("PANADOL 500 MG TAB", "Panadol", False),
-    ],
-)
-def test_another_strength_is_told_apart_from_the_same_one_written_another_way(
-    name: str, written: str, differs: bool
-) -> None:
-    assert other_strength(name, written) is differs
-
-
 def test_a_candidate_of_another_form_than_the_one_written_never_makes_a_line_confident() -> None:
     injection = MatchCandidate("r1", None, "VENTOLIN 0.5MG/ML INJ", 1.0, form_differs=True)
     inhaler = MatchCandidate("r2", None, "VENTOLIN EVOHALER", 0.95)
@@ -248,13 +232,213 @@ def test_the_registry_is_searched_with_the_form_read_too() -> None:
         ("1. Augmentin 1 g tab 1 x 2 for 7 days", "Augmentin 1 g"),
         ("Ventolin inh 2 puffs prn", "Ventolin inh"),  # no strength: up to the dose
         ("Zyrtec syrup OD", "Zyrtec syrup"),
-        ("Clexane 40 sc daily", "Clexane"),
         ("زيرتك حبة قبل النوم", "زيرتك"),
         ("Panadol Extra", "Panadol Extra"),
         ("Vitamin D3", "Vitamin D3"),
         ("Omega 3", "Omega 3"),  # a number at the end is part of the name or its strength
         ("Panadol 500", "Panadol 500"),
+        ("One-Alpha 0,25 \u03bcg caps 1x1", "One-Alpha 0,25 \u03bcg"),
+        # every amount of a combination, however it is written
+        ("Losanta Diu 50mg + 12.5mg Tablet", "Losanta Diu 50mg + 12.5mg"),
+        ("Co-Diovan 160/12.5 mg tab 1x1", "Co-Diovan 160/12.5 mg"),
+        ("Augmentin 875/125 mg 1x2", "Augmentin 875/125 mg"),
+        ("Dorofen 500-50 mg cap od", "Dorofen 500-50 mg"),
+        ("Exforge HCT 5mg/160mg/12.5mg od", "Exforge HCT 5mg/160mg/12.5mg"),
+        ("Seretide 50/250 mcg 1x2", "Seretide 50/250 mcg"),
+        ("Zantac 50 mg/2 ml amp", "Zantac 50 mg/2 ml"),
+        # a strength whose unit was left out, then the dose
+        ("Nexium 40 1x1", "Nexium 40"),
+        ("Clexane 40 sc daily", "Clexane 40"),
+        ("Dolo 650 SOS", "Dolo 650"),
+        ("Amaryl 2 1x1", "Amaryl 2"),
+        ("Concor 2.5 od", "Concor 2.5"),
+        ("Seretide 50/250 1x2", "Seretide 50/250"),
+        ("Coversyl 5/1.25 od", "Coversyl 5/1.25"),
+        ("Vitamin B 12 1000 mcg amp", "Vitamin B 12 1000 mcg"),
+        # doses as doctors write them, most of them from real handwritten prescriptions
+        ("Nodosis 1BD", "Nodosis"),
+        ("Autrin 10D", "Autrin"),  # "1 OD" as the reader wrote it
+        ("Flagyl 1x3", "Flagyl"),
+        ("Flagyl 1\u00d73", "Flagyl"),
+        ("Pan-D 1-0-1 x 5 days", "Pan-D"),
+        ("Zinnat x 5 days", "Zinnat"),
+        ("Brufen \u00bd tab", "Brufen"),
+        ("زيثروماكس \u0662+\u0661 مرتين", "زيثروماكس"),
+        ("Panadol 2 tabs 500 mg", "Panadol"),  # the count comes first
+        ("Amoxil susp 5 ml tds", "Amoxil susp"),  # a volume is no strength
+        ("Lantus 20 units at night", "Lantus"),
+        ("500 mg Panadol 1x3", "500 mg Panadol"),  # the strength comes first
     ],
 )
-def test_the_name_part_of_a_written_line_never_holds_its_dose(line: str, name: str) -> None:
-    assert name_part(line) == name
+def test_the_name_part_of_a_prescribed_line_never_holds_its_dose(line: str, name: str) -> None:
+    assert name_part(line, ScanKind.PRESCRIPTION) == name
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("Omega 3 Fish Oil", "Omega 3 Fish Oil"),
+        ("Vitamin B 12 tablets", "Vitamin B 12 tablets"),
+        ("Centrum Silver 50 Plus", "Centrum Silver 50 Plus"),
+        ("0.9% Sodium Chloride", "0.9% Sodium Chloride"),  # "0." is no list number
+        ("Nurofen 200mg 16 tablets", "Nurofen 200mg"),  # what follows is the form and the pack
+    ],
+)
+def test_a_box_holds_no_dose_so_its_name_keeps_its_numbers(line: str, name: str) -> None:
+    assert name_part(line, ScanKind.BOX) == name
+    assert name_part(line, ScanKind.SHELF) == name
+
+
+@pytest.mark.parametrize(
+    ("amount", "line", "strength"),
+    [
+        ("625mg", "Tab. Augmentin 625mg", True),
+        ("5%", "Zovirax 5% cream", True),
+        ("250mg/5ml", "Amoxil 250mg/5ml susp 5ml tds", True),
+        ("160/12.5 mg", "Co-Diovan 160/12.5 mg od", True),
+        ("50", "Euthyrox 50 1x1", True),
+        ("40", "Lasix 40 OD", True),
+        ("400", "Novirus 400 T", True),
+        ("50/250", "Seretide 50/250 1x2", True),
+        ("5/1.25", "Coversyl 5/1.25 od", True),
+        ("0.25", "One-Alpha 0.25 caps", True),
+        ("0,25", "One-Alpha 0,25 caps", True),
+        ("2.5", "Concor 2.5 tab od", True),
+        ("2", "Amaryl 2 1x1", True),
+        ("5", "Concor 5", True),
+        ("\u0665\u0660\u0660", "زيثروماكس \u0665\u0660\u0660 حبة يوميا", True),
+        # what follows says how many or how often
+        ("1BD", "Nodosis 1BD", False),
+        ("1", "Nodosis 1BD", False),
+        ("10D", "Autrin 10D", False),
+        ("10", "Autrin 10D", False),
+        ("1", "Amoxicillin 1 cap 3x a day", False),
+        ("3x", "Amoxicillin 1 cap 3x a day", False),
+        ("1.5", "Panadol 1.5 tab", False),
+        ("2 puffs", "Ventolin inh 2 puffs prn", False),
+        ("2", "Ventolin inh 2 puffs prn", False),
+        ("5 ml", "Amoxil susp 5 ml tds", False),
+        ("5", "Amoxil susp 5 ml tds", False),
+        ("1-0-1", "Pan-D 1-0-1", False),
+        ("1", "Flagyl 1x3", False),
+        ("3", "Flagyl 1x3", False),
+        ("7", "Zinnat for 7 days", False),
+        ("5/7", "Zinnat x 5/7", False),
+        ("20", "Lantus 20 units at night", False),
+        ("\u0662", "زيرتك \u0662 حبة", False),
+        ("40", "Lasix", False),  # not on the line at all
+    ],
+)
+def test_a_dose_is_never_taken_for_a_strength(amount: str, line: str, strength: bool) -> None:
+    assert is_strength(amount, line) is strength
+
+
+# ---- a prescribed number that may be a dose is shown only when the registry has that strength ----
+
+
+class Registry:
+    """Products by name, each with the amounts its strength states."""
+
+    def __init__(self, products: dict[str, set[str]], score: float = 0.95) -> None:
+        self.products = products
+        self.score = score
+
+    async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+        numbers = set(re.findall(r"\d+", query))
+        return [
+            MatchCandidate(
+                name,
+                None,
+                name,
+                self.score,
+                strength_differs=not numbers <= stated,
+                same_strength=numbers <= stated,
+            )
+            for name, stated in self.products.items()
+        ]
+
+
+def prescribed(name: str, strength: str | None = None, form: str | None = None) -> ExtractedLine:
+    raw = " ".join(part for part in (name, strength, form) if part)
+    return ExtractedLine(raw, name, strength, form)
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        # insulin is written with its dose, never with its strength (100 units in every ml)
+        (prescribed("Lantus", "20"), "Lantus"),
+        (prescribed("Lantus", "20 IU"), "Lantus"),
+        (prescribed("Lantus", "20 وحدة", "pen"), "Lantus pen"),
+        (prescribed("Lantus 20"), "Lantus"),
+        (prescribed("Lantus", "100 IU"), "Lantus 100 IU"),
+        (prescribed("Lantus", "15 mg"), "Lantus 15 mg"),  # a weight is a strength as written
+        (prescribed("Lantus"), "Lantus"),
+        (prescribed("Vitamin B 12"), "Vitamin B 12"),  # part of the name
+    ],
+)
+async def test_a_number_that_may_be_a_dose_is_not_shown(line: ExtractedLine, shown: str) -> None:
+    scan = ScanImage(FakeReader([line]), Registry({"LANTUS 100 IU/ML": {"100"}}))
+
+    (result,) = (await scan.run(PNG, "image/png", ScanKind.PRESCRIPTION)).lines
+
+    assert result.line.raw_text == shown
+    assert " ".join(p for p in (result.line.name, result.line.strength) if p) in shown
+
+
+async def test_a_strength_without_its_unit_is_shown_when_the_registry_has_it() -> None:
+    line = prescribed("Euthyrox", "50")
+
+    async def strength(registry: Registry) -> str | None:
+        scan = ScanImage(FakeReader([line]), registry)
+        return (await scan.run(PNG, "image/png", ScanKind.PRESCRIPTION)).lines[0].line.strength
+
+    assert (
+        await strength(Registry({"EUTHYROX 50 MCG": {"50"}, "EUTHYROX 100 MCG": {"100"}})) == "50"
+    )
+    assert await strength(Registry({"EUTHYROX 100 MCG": {"100"}})) is None
+    # another product that only looks like it proves nothing
+    assert await strength(Registry({"EUTHANOL 50 MG": {"50"}}, score=0.6)) is None
+
+
+async def test_a_box_keeps_its_strength_whatever_the_registry_has() -> None:
+    line = ExtractedLine("LANTUS 20", "LANTUS", "20", None)
+
+    for kind in (ScanKind.BOX, ScanKind.SHELF):
+        scan = ScanImage(FakeReader([line]), Registry({"LANTUS 100 IU/ML": {"100"}}))
+        assert (await scan.run(PNG, "image/png", kind)).lines[0].line == line
+
+
+# ---- one press may confirm a product only when nothing is left to choose ------------------------
+
+
+# ---- a name only one of two readers read -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "strength", "line", "written"),
+    [
+        ("Lamictal 50", None, "Lamictal 50", True),
+        ("Lamictal 50", None, "Lamictal 100", False),  # another strength of the brand
+        ("LESCOL", "40 mg", "LES COL 40 mg Capsules", True),  # the space is the reader's
+        ("Pan-D", "40mg", "Tab. PanD 40mg", True),
+        ("Omesar", "10 mg", "Omesar 10 mg film-coated tablets", True),
+        ("Omesar Plus", None, "Omesar 20 mg", False),  # another product of the family
+        ("Panadol", None, "Panadol ActiFast", True),  # the name is there; which one is asked
+        ("Lapravis", "50mg", "Lapravis", False),  # nobody else read the 50
+        ("Mykast", "10 mg", "Mykast 8 mg", False),
+        ("Quinoflox", None, "Quinoflax", False),
+        ("Zithromax", None, "By Zithromax tabs 500mg By Augmentin 625mg", True),
+        ("بنادول", "٥٠٠ ملجم", "بنادول 500 ملجم أقراص", True),  # noqa: RUF001
+        ("One-Alpha", "0,25 \u00b5g", "One-Alpha 0,25 \u03bcg", True),  # two signs for micro
+        ("500 mg", None, "Panadol 500 mg", False),  # no name in it: nothing was confirmed
+    ],
+)
+def test_a_name_counts_as_written_when_one_line_holds_it_and_its_strength(
+    name: str, strength: str | None, line: str, written: bool
+) -> None:
+    assert written_in(f"Some Pharma Co\n{line}\nBatch 77", name, strength) is written
+
+
+def test_a_strength_on_another_line_does_not_count() -> None:
+    assert written_in("Moor\nMykast 10 mg", "Moor", "10 mg") is False

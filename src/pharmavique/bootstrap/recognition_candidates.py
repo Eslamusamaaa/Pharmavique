@@ -190,6 +190,7 @@ class SearchCandidateFinder:
                 by_ingredient=_by_ingredient(query, card),
                 strength_differs=_read_strength(query, card) == "other",
                 form_differs=_form_differs(query, card),
+                same_strength=_read_strength(query, card) in ("same", "part"),
             )
             for _, _, card, score in ranked[:limit]
         ]

@@ -4,6 +4,8 @@ registry search, and the identifier's answer is checked against the text and the
 from collections.abc import Sequence
 from typing import ClassVar
 
+import pytest
+
 from pharmavique.recognition.application.extract import ExtractThenIdentify
 from pharmavique.recognition.application.ports import CandidateFinder
 from pharmavique.recognition.domain.scans import (
@@ -65,10 +67,9 @@ async def read(identifier: Identifier | None, kind: ScanKind = ScanKind.BOX) -> 
     return await scan.read(b"IMG", "image/png", kind)
 
 
-async def test_the_identifier_gets_the_whole_text_and_its_registry_spelling_is_kept() -> None:
+async def test_the_identifier_gets_the_whole_text_and_picks_the_medicine_out_of_it() -> None:
     identifier = Identifier(
-        [IdentifiedMedicine("Augmentn", "AUGMENTIN", "1 g", "film-coated tablets")],
-        search_for="Augmentin 1 g",
+        [IdentifiedMedicine("Augmentn", "Augmentn", "1 g", "film-coated tablets")]
     )
 
     (line,) = await read(identifier)
@@ -76,16 +77,135 @@ async def test_the_identifier_gets_the_whole_text_and_its_registry_spelling_is_k
     assert identifier.seen_text == TEXT
     assert (line.raw_text, line.name, line.strength, line.form) == (
         "Augmentn",
-        "AUGMENTIN",
+        "Augmentn",
         "1 g",
         "film-coated tablets",
     )
 
 
+@pytest.mark.parametrize(
+    ("written", "answered"),
+    [
+        # What the model answered for the boxes of real shelves (2026-12-23). The search had
+        # returned each of these names, as the closest it has, and each is another medicine.
+        ("Musidin", "FUCIDIN 2% CREAM"),
+        ("Mecogen", "MEBAGEN"),
+        ("Loster", "Losapil"),
+        ("CALAMOX 156.25mg/5mL", "CURAM 156.25MG-5ML POWDER FOR SUSP"),
+        # the same ingredient under another company's name, which the model knew by itself
+        ("Mirabet 25 mg", "BETMIGA 25 mg Prolonged Release Film Coted Tablet"),
+        ("Evastin", "AVASTIN 100 solution for infusion"),  # one letter apart: two medicines
+        ("Augmentn", "AUGMENTIN"),  # a misread letter too: it is a candidate to confirm
+        ("Nexium", "NEXIUM 40MG TAB"),  # a strength nobody wrote
+        ("Panadol", "PANADOL EXTRA TAB"),  # a word nobody wrote
+    ],
+)
+@pytest.mark.parametrize("kind", [ScanKind.BOX, ScanKind.PRESCRIPTION])
+async def test_the_identifier_never_changes_a_letter_or_a_number_of_the_name(
+    kind: ScanKind, written: str, answered: str
+) -> None:
+    class Nearest:
+        """As the registry search: it always has a closest product, however far it is."""
+
+        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+            return [MatchCandidate("r1", None, answered, 0.3)]
+
+    identifier = Identifier([IdentifiedMedicine(written, answered, None, None)], search_for=written)
+    scan = ExtractThenIdentify(Reader(f"Rx\n{written}"), identifier, Nearest())
+
+    (line,) = await scan.read(b"IMG", "image/png", kind)
+
+    assert line.query() == written
+
+
+@pytest.mark.parametrize(
+    ("written", "answered"),
+    [
+        ("Tab. PanD 40mg 1x1", "PAN-D 40 MG"),
+        ("LES COL XL 80 mg", "LESCOL XL 80 MG"),
+        ("By Zithromax tabs 500mg By Augmentin 625mg", "AUGMENTIN 625 MG TAB"),
+        ("بانادول اكسترا", "بَانادول إكسترا"),
+    ],
+)
+async def test_the_registrys_marks_and_spaces_are_kept_when_the_letters_are_the_same(
+    written: str, answered: str
+) -> None:
+    identifier = Identifier([IdentifiedMedicine(written, answered, None, None)])
+    scan = ExtractThenIdentify(Reader(f"Rx\n{written}"), identifier, Finder())
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert line.query() == answered.removesuffix(" TAB")
+
+
+@pytest.mark.parametrize(
+    ("written", "answered", "kept"),
+    [
+        ("Cosome-E", "EYE DROPS", None),  # the form of the product the model took it for
+        ("Augmentin 625", "Tablet", None),
+        ("Tab. Augmentin 625", "Tablet", "Tablet"),  # shortened, as doctors write it
+        ("Ventolin inh", "inhaler", "inhaler"),
+        ("بنادول شراب", "شراب", "شراب"),
+    ],
+)
+async def test_a_form_that_is_not_in_the_text_is_not_kept(
+    written: str, answered: str, kept: str | None
+) -> None:
+    identifier = Identifier([IdentifiedMedicine(written, written, None, answered)])
+    scan = ExtractThenIdentify(Reader(f"Rx\n{written}"), identifier, Finder())
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.BOX)
+
+    assert line.form == kept
+
+
+@pytest.mark.parametrize(
+    ("name", "strength"),
+    [("Euthyrox 50", "50"), ("Euthyrox", "50"), ("EUTHYROX 50 mcg", "50 mcg"), ("Euthyrox", None)],
+)
+async def test_the_strength_is_told_once_and_apart_from_the_name(
+    name: str, strength: str | None
+) -> None:
+    # the app shows it on its own line, and "not read" when there is none
+    line = "Euthyrox 50 mcg 1x1" if "mcg" in name else "Euthyrox 50 1x1"
+    identifier = Identifier([IdentifiedMedicine(line, name, strength, None)])
+    scan = ExtractThenIdentify(Reader(f"Rx\n{line}"), identifier, Finder())
+
+    (found,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert found.name.lower() == "euthyrox"
+    assert found.strength == strength
+
+
+async def test_a_dose_the_model_took_for_a_strength_or_a_form_is_never_shown() -> None:
+    # real answers for a handwritten prescription (2026-12-23)
+    text = "Rx\nNodarin 1BD\nAubini 10D\nPantac 150 bs\nGluphage XR Tab 1x2"
+    identifier = Identifier(
+        [
+            IdentifiedMedicine("Nodarin 1BD", "Nodarin", "1BD", None),
+            IdentifiedMedicine("Aubini 10D", "Aubini 10D", None, None),
+            IdentifiedMedicine("Pantac 150 bs", "Pantac", "150", None),
+            IdentifiedMedicine("Gluphage XR Tab 1x2", "Gluphage XR Tab", None, "Tab 1x2"),
+            IdentifiedMedicine("Gluphage XR Tab 1x2", "Gluphage XR Tab", None, "Tab"),
+        ]
+    )
+    scan = ExtractThenIdentify(Reader(text), identifier, Finder())
+
+    lines = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert [(line.raw_text, line.strength, line.form) for line in lines] == [
+        ("Nodarin", None, None),
+        ("Aubini", None, None),
+        ("Pantac 150", "150", None),
+        ("Gluphage XR Tab", None, "Tab"),  # the form is told once
+        ("Gluphage XR Tab", None, "Tab"),
+    ]
+
+
 async def test_a_medicine_that_is_not_in_the_text_is_dropped() -> None:
     identifier = Identifier(
         [
-            IdentifiedMedicine("Augmentn", "AUGMENTIN", None, None),
+            IdentifiedMedicine("Augmentn", "Augmentn", None, None),
             IdentifiedMedicine("Panadol Extra", "PANADOL EXTRA", None, None),  # never on the photo
         ],
         search_for="Augmentin",
@@ -93,18 +213,7 @@ async def test_a_medicine_that_is_not_in_the_text_is_dropped() -> None:
 
     lines = await read(identifier)
 
-    assert [line.name for line in lines] == ["AUGMENTIN"]
-
-
-async def test_a_name_change_the_registry_search_did_not_return_falls_back_to_the_read_name() -> (
-    None
-):
-    # no search was made, so "AUGMENTIN" is the model's guess: the read text is kept
-    identifier = Identifier([IdentifiedMedicine("Augmentn", "AUGMENTIN", None, None)])
-
-    (line,) = await read(identifier)
-
-    assert line.name == "Augmentn"
+    assert [line.name for line in lines] == ["Augmentn"]
 
 
 async def test_a_strength_that_is_not_in_the_text_is_not_kept() -> None:
@@ -129,7 +238,7 @@ async def test_a_prescription_line_never_shows_the_written_line_which_can_hold_a
 
     (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
 
-    assert line.raw_text == "AUGMENTIN 1 g"
+    assert line.raw_text == "Augmentn 1 g"
     assert "1x2" not in line.raw_text
 
 
@@ -196,10 +305,11 @@ async def test_a_failing_identifier_still_finds_numbered_prescription_lines_with
 
     lines = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
 
-    assert [line.name for line in lines] == [
-        "AUGMENTIN 1 G TAB",
-        "PANADOL 500 MG TAB",
-        "PANADOL 500 MG TAB",
+    # as written: a registry name would state a form and maybe a strength nobody wrote
+    assert [(line.raw_text, line.name, line.strength) for line in lines] == [
+        ("Augmentin 1 g", "Augmentin", "1 g"),
+        ("Panadol 500 mg", "Panadol", "500 mg"),
+        ("بنادول ٥٠٠ ملغ", "بنادول", "٥٠٠ ملغ"),  # noqa: RUF001
     ]
     # what follows the strength is the dose: it is never what the registry is searched with
     assert not any("days" in q or "needed" in q or "اللزوم" in q for q in finder.queries)
@@ -213,7 +323,7 @@ async def test_without_an_identifier_a_box_line_is_searched_up_to_its_strength()
     (line,) = await scan.read(b"IMG", "image/png", ScanKind.BOX)
 
     assert line.raw_text == "Panadol 500 mg film-coated tablets 24 tablets"
-    assert line.name == "Panadol 500 mg"
+    assert (line.name, line.strength) == ("Panadol", "500 mg")
 
 
 AMOXIL_125 = "AMOXIL POWDER FOR ORAL SUSPENSION 125MG-5ML"
@@ -232,9 +342,8 @@ async def test_a_registry_name_with_another_strength_than_the_one_written_is_not
 
     (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
 
-    assert "125" not in line.name
-    assert line.name == "Amoxil 250mg/5ml"
-    assert "tds" not in line.raw_text  # never the written line, which holds the dose
+    assert (line.name, line.strength) == ("Amoxil", "250mg/5ml")
+    assert line.raw_text == "Amoxil 250mg/5ml suspension"  # never the line that holds the dose
 
 
 async def test_a_name_change_the_registry_did_not_return_keeps_only_the_written_name_part() -> None:
@@ -246,8 +355,7 @@ async def test_a_name_change_the_registry_did_not_return_keeps_only_the_written_
 
     (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
 
-    assert line.name == "Amoxil 250mg/5ml"
-    assert "tds" not in line.raw_text
+    assert line.raw_text == "Amoxil 250mg/5ml"
 
 
 async def test_without_a_usable_answer_from_the_identifier_the_plain_search_still_answers() -> None:
@@ -258,16 +366,54 @@ async def test_without_a_usable_answer_from_the_identifier_the_plain_search_stil
 
         lines = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
 
-        assert [line.name for line in lines] == ["AUGMENTIN 1 G TAB"]
+        assert [line.raw_text for line in lines] == ["Augmentin 1 g"]
 
 
-async def test_the_plain_search_never_names_a_product_of_another_strength() -> None:
+async def test_the_plain_search_names_what_was_written_not_a_product_of_another_strength() -> None:
     other = MatchCandidate("r1", None, AMOXIL_125, 0.95, strength_differs=True)
 
     class OtherStrength:
         async def find(self, query: str, limit: int) -> list[MatchCandidate]:
-            return [other]
+            return [other] if "Amoxil" in query else []
 
     scan = ExtractThenIdentify(Reader(f"Rx\n{AMOXIL_LINE}"), None, OtherStrength())
 
-    assert await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION) == []
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.PRESCRIPTION)
+
+    assert (line.raw_text, line.name, line.strength) == ("Amoxil 250mg/5ml", "Amoxil", "250mg/5ml")
+
+
+# ---- two readers on a prescription or a shelf: a name only one of them read is never sure -------
+
+
+class EachLine:
+    """An identifier that takes every line it gets for a medicine, as written."""
+
+    def __init__(self) -> None:
+        self.seen_text = ""
+
+    async def identify(
+        self, text: str, kind: ScanKind, search: CandidateFinder
+    ) -> list[IdentifiedMedicine]:
+        self.seen_text = text
+        return [IdentifiedMedicine(line, line, None, None) for line in text.splitlines()]
+
+
+async def test_the_list_of_a_shelf_is_taken_as_it_was_read_and_no_model_goes_over_it() -> None:
+    # The model dropped 8 of 20 names of one shelf and renamed the other 12. The reader answers a
+    # shelf with names only, so there is nothing left to pick out.
+    class NeverAsked:
+        async def identify(
+            self, text: str, kind: ScanKind, search: CandidateFinder
+        ) -> list[IdentifiedMedicine]:
+            raise AssertionError("asked about a shelf")
+
+    text = "Musidin\n312.5mg/5ml\nLodopin-V 5mg/60 mg Tablets"  # a strength alone names nothing
+    finder = Finder()
+    scan = ExtractThenIdentify(Reader(text), NeverAsked(), finder)
+
+    assert await scan.read(b"IMG", "image/png", ScanKind.SHELF) == [
+        ExtractedLine("Musidin", "Musidin", None, None),
+        ExtractedLine("Lodopin-V 5mg/60 mg Tablets", "Lodopin-V", "5mg/60 mg", "Tablets"),
+    ]
+    assert finder.queries == []

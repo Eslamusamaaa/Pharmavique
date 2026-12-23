@@ -8,10 +8,11 @@ to confirm among the closest names or to retake the photo, instead of guessing.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 
+from pharmavique.shared_kernel.names import brand_words
 from pharmavique.shared_kernel.text import normalize_text
 
 UNCLEAR_DOSE = "غير واضح"
@@ -48,7 +49,7 @@ class ExtractedLine:
 @dataclass(frozen=True, slots=True)
 class IdentifiedMedicine:
     """What the identifying model says about one medicine in the extracted text: the line it came
-    from (copied from the text) and the name as the registry spells it, with strength and form."""
+    from (copied from the text) and the name, strength and form it picked out of that line."""
 
     source_text: str
     name: str
@@ -61,64 +62,95 @@ _MIN_SHARED = 0.8  # share of a fragment's words that must be in the text
 
 
 _DIGIT = r"[0-9\u0660-\u0669]"
-# a list number before a written line: "1.", "2)", "3-" (also in Arabic-Indic digits)
-_NUMBERING = re.compile(rf"^\s*[(\[]?{_DIGIT}{{1,2}}\s*[.)\]\-:]\s*")
-# a strength as written: a number and a unit, maybe per a volume ("250mg/5ml", "0.05%", "500 ملغ")
-_UNIT = r"(?:mg|mcg|µg|g|gm|ml|iu|%|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام|مل|وحدة)"
+_NUMBER = rf"{_DIGIT}+(?:[.,\u066b]{_DIGIT}+)?"
+# a list number before a written line: "1.", "2)", "3-" (also in Arabic-Indic digits), and not the
+# start of an amount ("0.9% Sodium Chloride")
+_NUMBERING = re.compile(rf"^\s*[(\[]?{_DIGIT}{{1,2}}\s*[.)\]\-:](?!{_DIGIT})\s*")
+# An amount by weight is a strength. One in units may be a strength ("Miacalcic 100 IU") or a dose
+# ("Lantus 20 IU"), and a volume alone ("5 ml") is a dose or a pack.
+_WEIGHT = r"(?:mg|mcg|\u00b5g|\u03bcg|g|gm|%|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام)"
+_UNIT = rf"(?:{_WEIGHT}|iu|وحدة)"
+# a strength as written: its amounts with their unit, maybe per a volume ("250mg/5ml", "0.05%",
+# "500 ملغ", "50mg + 12.5mg", "160/12.5 mg")
 _WRITTEN_STRENGTH = re.compile(
-    rf"{_DIGIT}+(?:[.,\u066b]{_DIGIT}+)?\s*{_UNIT}(?:\s*/\s*{_DIGIT}*(?:[.,]{_DIGIT}+)?\s*{_UNIT})?"
+    rf"(?:{_NUMBER}\s*{_UNIT}?\s*[/+\-]\s*)*{_NUMBER}\s*{_UNIT}"
+    rf"(?:\s*[/\-]\s*(?:{_NUMBER})?\s*(?:ml|مل))?"
     r"(?![A-Za-z\u0600-\u06ff])",
     re.IGNORECASE,
 )
+_WEIGHED = re.compile(rf"{_DIGIT}\s*{_WEIGHT}(?![A-Za-z\u0600-\u06ff])", re.IGNORECASE)
+_BARE_AMOUNT = re.compile(rf"\s*({_NUMBER}(?:\s*/\s*{_NUMBER})*)(?=\s|$)")  # "50", "50/250"
 
 
-# where a dose starts on a line with no strength: a lone number with words after it ("2 puffs";
-# "Omega 3" ends with its number), a frequency ("od", "prn") or an Arabic dose word ("حبة")
+# where a dose starts: a number that does not end the line ("2 puffs", "1x3", "1BD"; "Omega 3" ends
+# with its own), "x 5 days", a frequency or a way of taking it ("od", "sc"), an Arabic dose word
 _DOSE_START = re.compile(
-    rf"\s(?:{_DIGIT}+(?:[.,]{_DIGIT}+)?(?=\s)"
-    r"|(?:od|bd|bid|tds|tid|qid|qds|prn|stat|nocte|mane|daily|sos)(?![A-Za-z])"
+    rf"\s(?:(?!{_NUMBER}(?:\s*/\s*{_NUMBER})*$){_DIGIT}|[½¼¾]|[x\u00d7*]\s*{_DIGIT}"
+    r"|(?:od|bd|bid|tds|tid|qid|qds|prn|stat|nocte|mane|daily|weekly|once|twice|sos|hs|qhs|po|sc"
+    r"|im|iv)(?![A-Za-z])"
     r"|(?:حبة|حبه|حبتين|ملعقة|ملعقه|مرة|مره|مرتين|قبل|بعد|عند|كل)(?![؀-ۿ]))",
     re.IGNORECASE,
 )
 
 
-def name_part(line: str) -> str:
+def name_part(line: str, kind: ScanKind) -> str:
     """The part of a written line that names the medicine: without the list number before it, and
-    up to the end of its first strength, since what follows is the form and the dose ("1 x 2 for
-    7 days"). A line with no strength ends before its dose ("Ventolin inh 2 puffs prn" gives
-    "Ventolin inh")."""
-    text = _NUMBERING.sub("", line, count=1).strip()
+    up to the end of its first strength, since what follows is the form and the pack. On a
+    prescription the dose follows too, so a line with no strength ends before it ("Ventolin inh 2
+    puffs prn" gives "Ventolin inh"); a strength may have lost its unit ("Nexium 40 1x1")."""
+    text = name = _NUMBERING.sub("", line, count=1).strip()
     strength = _WRITTEN_STRENGTH.search(text)
     if strength and strength.start() > 0:
-        return text[: strength.end()].strip()
-    dose = _DOSE_START.search(text)
-    return text[: dose.start()].strip() if dose else text
+        text, name = text[: strength.end()], text[: strength.start()].rstrip()
+    dose = _DOSE_START.search(name) if kind is ScanKind.PRESCRIPTION else None
+    if dose is None:
+        return text
+    bare = _BARE_AMOUNT.match(name, dose.start())
+    if bare is None or not is_strength(bare.group(1), name):
+        return name[: dose.start()].strip()
+    return name[: bare.end()] if text == name else text
 
 
-# an amount of active ingredient: a number and a mass unit (a volume such as "5 ml" is not one)
-_AMOUNT = re.compile(
-    r"(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|g|gm|iu|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام)(?![A-Za-z؀-ۿ])",
-    re.IGNORECASE,
+def split_strength(name: str) -> tuple[str, str | None]:
+    """A name and the strength written after it: "Augmentin 1 g" gives "Augmentin" and "1 g"."""
+    strength = _WRITTEN_STRENGTH.search(name)
+    if strength is None or strength.start() == 0:
+        return name, None
+    return name[: strength.start()].strip(), strength.group()
+
+
+# what makes the number before or after it a dose or a duration, whatever its size
+_BEFORE_DOSE = frozenset({"x", "q", "for", "every", "كل", "لمده"})
+_AFTER_DOSE = re.compile(
+    r"ml|cc|puffs?|drops?|units?|u|spoons?|tsp|tbsp|d|days?|h|hrs?|hours?|weeks?|months?|times?"
+    r"|مل|نقطه?|ملعقه|ملاعق|بخه|بخات|وحده|وحدات|يوم|ايام|ساعه|ساعات|مره|مرات|اسبوع|اسابيع|شهر|شهور"
 )
-_TO_MG = {"mcg": Decimal("0.001"), "µg": Decimal("0.001"), "g": Decimal(1000), "gm": Decimal(1000)}
-_TO_MG.update(dict.fromkeys(("جم", "جرام", "غم", "غرام"), Decimal(1000)))
-_DIGITS = str.maketrans({0x0660 + n: str(n) for n in range(10)} | {0x066B: "."})  # Arabic-Indic
+_COUNTS = frozenset(map(Decimal, ("0.5", "1", "1.5", "2", "3", "4")))  # tablets taken at once
 
 
-def strengths_in(text: str) -> frozenset[Decimal]:
-    """The amounts of active ingredient written in a text, in mg (or IU): "250mg/5ml" gives 250,
-    "1 g" gives 1000. A volume is not a strength: two suspensions both "per 5 ml" differ."""
-    found = set()
-    for number, unit in _AMOUNT.findall(text.translate(_DIGITS)):
-        value = Decimal(number.replace(",", "."))
-        found.add((value * _TO_MG.get(unit.lower(), Decimal(1))).normalize())
-    return frozenset(found)
+def states_unit(amount: str) -> bool:
+    """An amount with its unit ("625 mg", "5%", "250mg/5ml"), wherever it is written."""
+    return _WRITTEN_STRENGTH.fullmatch(amount.strip()) is not None
 
 
-def other_strength(name: str, written: str) -> bool:
-    """`name` carries a strength, the written line another one and not that."""
-    named, read = strengths_in(name), strengths_in(written)
-    return bool(named and read and not named & read)
+def is_strength(amount: str, line: str) -> bool:
+    """Whether an amount is written on a line as a strength, not as a dose. Doctors leave the unit
+    out, so "Euthyrox 50 1x1" is 50 and "Lasix 40 OD" is 40, but the 1 of "Nodosis 1BD" and the 2 of
+    "Ventolin 2 puffs" say how much to take: a prescription's dose is never read into a value."""
+    words, part = normalize_text(line).split(), normalize_text(amount).split()
+    places = [i for i in range(len(words)) if part and words[i : i + len(part)] == part]
+    if states_unit(amount):
+        return bool(places)
+    if not _BARE_AMOUNT.fullmatch(amount.strip()):
+        return False  # "1BD", "1-0-1", "2 puffs"
+    for place in places:
+        before = words[place - 1] if place else ""
+        after = next(iter(words[place + len(part) :]), "")
+        if before in _BEFORE_DOSE or _AFTER_DOSE.fullmatch(after):
+            continue
+        if Decimal(part[-1]) not in _COUNTS or not after or after[0].isdigit():
+            return True
+    return False
 
 
 def text_lines(text: str) -> list[str]:
@@ -139,6 +171,40 @@ def appears_in(fragment: str, text: str) -> bool:
     return sum(word in present for word in words) / len(words) >= _MIN_SHARED
 
 
+def brand_letters(name: str) -> str:
+    """The letters of the brand in a name, whatever its spaces, marks and strength ("Pan-D 40mg"
+    gives "pand"); empty when the text names none ("312.5mg/5ml")."""
+    return "".join(word for word in brand_words(name) if not word[0].isdigit())
+
+
+def _numbers(text: str) -> frozenset[str]:
+    return frozenset(word for word in normalize_text(text).split() if word[0].isdigit())
+
+
+def _holds(words: list[str], name: str) -> bool:
+    """Some words in a row make `name`, wherever its spaces are ("LES COL" is "LESCOL")."""
+    for start in range(len(words)):
+        run = ""
+        for word in words[start:]:
+            run += word
+            if run == name:
+                return True
+            if not name.startswith(run):
+                break
+    return False
+
+
+def written_in(text: str, name: str, strength: str | None) -> bool:
+    """One line of `text` holds this name and every number of its strength. The numbers are
+    looked for on the line of the name, because another medicine's line may hold the same one."""
+    brand = brand_letters(name)
+    numbers = _numbers(f"{name} {strength or ''}")
+    return bool(brand) and any(
+        numbers <= _numbers(line) and _holds(normalize_text(line).split(), brand)
+        for line in text_lines(text)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class MatchCandidate:
     register_number: str
@@ -154,6 +220,8 @@ class MatchCandidate:
     # a form was read, and this product has another one (an injection for "Ventolin inh", a
     # capsule for "250mg/5ml")
     form_differs: bool = False
+    # it has every amount of the strength written: what shows that a number is no dose
+    same_strength: bool = False
 
 
 class LineConfidence(StrEnum):
@@ -172,6 +240,27 @@ def assess(candidates: tuple[MatchCandidate, ...], min_score: float) -> LineConf
     if not named:
         return LineConfidence.UNCERTAIN
     return LineConfidence.CONFIDENT if max(named) >= min_score else LineConfidence.UNCERTAIN
+
+
+# a number that ends a name, unless it belongs to the letter before it ("Vitamin B 12")
+_LAST_NUMBER = re.compile(rf"(?<!\s\w)\s+{_NUMBER}(?:\s*/\s*{_NUMBER})*$")
+
+
+def without_a_doubtful_number(
+    line: ExtractedLine, candidates: tuple[MatchCandidate, ...], min_score: float
+) -> ExtractedLine:
+    """A prescription's line without a number that may be its dose. Insulin is prescribed as
+    "Lantus 20" or "Lantus 20 IU", never with its strength, so a number without a weight is shown
+    only when a registered product of that name has that strength ("Euthyrox 50")."""
+    if line.strength and _WEIGHED.search(line.strength):
+        return line
+    name = _LAST_NUMBER.sub("", line.name)
+    if (name, None) == (line.name, line.strength):
+        return line  # no number at all
+    if any(c.same_strength and not c.by_ingredient and c.score >= min_score for c in candidates):
+        return line
+    cut = replace(line, name=name, strength=None)
+    return replace(cut, raw_text=cut.query())
 
 
 @dataclass(frozen=True, slots=True)
