@@ -4,6 +4,7 @@ never carries what a person typed or sent (health data is sensitive, CLAUDE.md).
 from typing import Any
 
 import pytest
+import sentry_sdk
 from pydantic import SecretStr
 
 from pharmavique.bootstrap.monitoring import init_monitoring, scrub_event
@@ -41,6 +42,16 @@ def test_with_a_dsn_it_starts_once_with_privacy_switches_on() -> None:
     assert call["before_send"] is scrub_event
     assert call["before_send_transaction"] is scrub_event
     assert 0 <= call["traces_sample_rate"] <= 1
+
+
+def test_the_installed_sentry_accepts_every_option() -> None:
+    # sentry-sdk 3 removed `send_default_pii`: the app would not start; only a real client shows it
+    started = init_monitoring(
+        settings("https://key@o1.ingest.sentry.io/2"),
+        init=lambda **kw: sentry_sdk.Client(**kw, default_integrations=False).close(timeout=0),
+    )
+
+    assert started is True
 
 
 def test_the_sampling_rate_comes_from_settings() -> None:
