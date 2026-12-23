@@ -10,11 +10,12 @@ alerts are the exception, because SFDA writes them about a substance: the event 
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Protocol
 from urllib.parse import urljoin
 
 from pharmavique.catalog.contracts.events import ProductNoticePublished
+from pharmavique.catalog.domain.list_dates import published_on
 from pharmavique.catalog.domain.list_facets import facets_for
 from pharmavique.catalog.domain.list_linking import (
     LinkableProduct,
@@ -60,20 +61,14 @@ class SourceListRow:
 
 
 def _is_old(cells: Mapping[str, str], now: datetime) -> bool:
-    """True when the row says when it was published and that is long ago. The site writes the day
-    ("2026-11-04") or the month ("Sep,2022"); a row without a readable date is not called old."""
-    for label, form in (("Date", "%Y-%m-%d"), ("Month", "%b,%Y")):
-        try:
-            published = datetime.strptime(cells.get(label, "").strip(), form).replace(tzinfo=UTC)
-        except ValueError:
-            continue
-        return published < now - timedelta(days=NEWS_DAYS)
-    return False
+    """True when the row says when it was published and that is long ago; a row without a readable
+    date is not called old."""
+    published = published_on(cells)
+    return published is not None and published < (now - timedelta(days=NEWS_DAYS)).date()
 
 
-def _about(list_name: str, link: RowLink) -> str | None:
+def notice_about(list_name: str, scope: str) -> str | None:
     """What the row says about the product, or None when that is not sure enough to tell people."""
-    scope = link_scope(link.confidence, link.reason)
     if scope == "product" or (scope == "substance" and list_name == "safety-alert"):
         return scope
     return None
@@ -147,7 +142,7 @@ class LoadSourceList:
         seen = {
             (entity, link.register_number)
             for entity, link in stored
-            if _about(list_name, link) is not None
+            if notice_about(list_name, link_scope(link.confidence, link.reason)) is not None
         }
         title_column = NOTICE_TITLES[list_name]
         now = self._clock.now()
@@ -159,7 +154,7 @@ class LoadSourceList:
             title = cells.get(title_column, "").strip() if title_column else ""
             for link in links[row.key]:
                 pair = (row.entity_key, link.register_number)
-                about = _about(list_name, link)
+                about = notice_about(list_name, link_scope(link.confidence, link.reason))
                 if about is None or pair in seen:
                     continue
                 seen.add(pair)

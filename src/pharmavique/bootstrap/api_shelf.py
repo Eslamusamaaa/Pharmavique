@@ -4,14 +4,26 @@ The shelf scan only proposes boxes; a medicine joins the list when the pharmacis
 list says which medicines they shelve: no counts, nothing about stock. For pharmacist accounts only.
 """
 
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Annotated
+from urllib.parse import urljoin
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from pharmavique.bootstrap.api_auth import require_roles
 from pharmavique.bootstrap.api_drugs import DISCLAIMER, ProductOut, _product, get_catalog
-from pharmavique.catalog.contracts.queries import CatalogQueries
+from pharmavique.bootstrap.api_shortage import CURRENT, shortage_status
+from pharmavique.catalog.application.list_loading import NOTICE_TITLES, notice_about
+from pharmavique.catalog.contracts.queries import (
+    CatalogQueries,
+    CatalogShelfFacts,
+    ListItem,
+    PriceChange,
+    ProductCard,
+)
+from pharmavique.catalog.domain.list_dates import published_on
 from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.principal import Principal, Role
@@ -30,7 +42,17 @@ def get_shelf(request: Request) -> ShelfService:
     return service
 
 
+def get_shelf_facts(request: Request) -> CatalogShelfFacts:
+    facts: CatalogShelfFacts | None = request.app.state.shelf_facts
+    if facts is None:
+        raise HTTPException(status_code=503, detail="the shelf alerts are not configured")
+    return facts
+
+
 Shelf = Annotated[ShelfService, Depends(get_shelf)]
+
+SAFETY_LISTS = ("safety-alert", "dhpc", "drugs-circulars", "safety-labeling")
+SHORT = ("listed_in_shortage", "possibly_listed")
 
 
 class ConfirmIn(BaseModel):
@@ -57,6 +79,130 @@ class ShelfOut(BaseModel):
         "nothing about stock."
     )
     disclaimer: str = DISCLAIMER
+
+
+class ShelfNoticeOut(BaseModel):
+    list_name: str
+    about: str  # "product", or "substance" when SFDA names the active ingredient
+    title: str | None  # as SFDA writes it
+    published: date
+    source_url: str
+
+
+class ShelfPriceChangeOut(BaseModel):
+    old: Decimal
+    new: Decimal
+    currency_code: str | None
+    currency_basis: str
+    changed_at: datetime
+
+
+class ShelfAlertOut(BaseModel):
+    register_number: str
+    product: ProductOut
+    withdrawn: bool
+    # "listed_in_shortage", "possibly_listed" (SFDA names the brand with no strength), or none
+    shortage: str | None
+    notices: list[ShelfNoticeOut]
+    price_change: ShelfPriceChangeOut | None
+
+
+class ShelfAlertsOut(BaseModel):
+    shelf_count: int
+    count: int
+    days: int
+    items: list[ShelfAlertOut]
+    note: str = (
+        "What SFDA lists or published about the medicines on your shelf list, and changes of "
+        "their registered price. A medicine that is not here has no such record in our data; "
+        "that is not a statement about its stock or safety."
+    )
+    disclaimer: str = DISCLAIMER
+
+
+def _notices(items: tuple[ListItem, ...], since: date) -> list[ShelfNoticeOut]:
+    """Notices SFDA dated since then, linked surely enough to tell people, newest first."""
+    found: list[ShelfNoticeOut] = []
+    for item in items:
+        about = notice_about(item.list_name, item.scope) if item.list_name != CURRENT else None
+        cells = dict(item.cells)
+        published = published_on(cells)
+        if about is None or published is None or published < since:
+            continue
+        notice = ShelfNoticeOut(
+            list_name=item.list_name,
+            about=about,
+            title=cells.get(NOTICE_TITLES.get(item.list_name) or "") or None,
+            published=published,
+            source_url=urljoin(item.source_ref, item.link or ""),
+        )
+        if notice not in found:
+            found.append(notice)
+    return sorted(found, key=lambda n: n.published, reverse=True)
+
+
+def _alert(
+    card: ProductCard, items: tuple[ListItem, ...], change: PriceChange | None, since: date
+) -> ShelfAlertOut | None:
+    status = shortage_status(i for i in items if i.list_name == CURRENT)
+    alert = ShelfAlertOut(
+        register_number=card.register_number,
+        product=_product(card),
+        withdrawn=card.listing_status == "withdrawn",
+        shortage=status if status in SHORT else None,
+        notices=_notices(items, since),
+        price_change=ShelfPriceChangeOut(
+            old=change.old.amount,
+            new=change.new.amount,
+            currency_code=change.new.currency_code,
+            currency_basis=change.new.currency_basis,
+            changed_at=change.changed_at,
+        )
+        if change
+        else None,
+    )
+    told = alert.withdrawn or alert.shortage or alert.notices or alert.price_change
+    return alert if told else None
+
+
+def _urgency(alert: ShelfAlertOut) -> tuple[bool, bool, bool, bool, str]:
+    return (
+        alert.shortage != "listed_in_shortage",
+        not alert.withdrawn,
+        not alert.notices,
+        alert.shortage is None,
+        alert.register_number,
+    )
+
+
+@router.get(
+    "/v1/me/shelf/alerts",
+    response_model=ShelfAlertsOut,
+    summary="Shortages, SFDA notices and price changes on my shelf (pharmacists)",
+)
+async def my_shelf_alerts(
+    me: Pharmacist,
+    shelf: Shelf,
+    catalog: Annotated[CatalogQueries, Depends(get_catalog)],
+    facts: Annotated[CatalogShelfFacts, Depends(get_shelf_facts)],
+    days: Annotated[int, Query(ge=1, le=365)] = 90,
+) -> ShelfAlertsOut:
+    numbers = [i.register_number for i in await shelf.items(me.user_id)]
+    since = datetime.now(UTC) - timedelta(days=days)
+    cards = await catalog.get_cards(Market.SA, numbers) if numbers else ()
+    listed = await facts.list_items_by_product(Market.SA, numbers, (CURRENT, *SAFETY_LISTS))
+    changes = await facts.price_changes(Market.SA, numbers, since)
+    alerts = [
+        _alert(
+            card,
+            listed.get(card.register_number, ()),
+            changes.get(card.register_number),
+            since.date(),
+        )
+        for card in cards
+    ]
+    items = sorted((a for a in alerts if a is not None), key=_urgency)
+    return ShelfAlertsOut(shelf_count=len(numbers), count=len(items), days=days, items=items)
 
 
 @router.get("/v1/me/shelf", response_model=ShelfOut, summary="My shelf list (pharmacists)")

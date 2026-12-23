@@ -177,6 +177,22 @@ class CatalogListItems(Protocol):
         ...
 
 
+class CatalogShelfFacts(Protocol):
+    """What changed or was published about many products at once (a pharmacist's shelf)."""
+
+    async def list_items_by_product(
+        self, market: Market, register_numbers: Sequence[str], list_names: Sequence[str]
+    ) -> dict[str, tuple[ListItem, ...]]:
+        """As `CatalogListItems.list_items`, for each product that has any."""
+        ...
+
+    async def price_changes(
+        self, market: Market, register_numbers: Sequence[str], since: datetime
+    ) -> dict[str, PriceChange]:
+        """The last price change of each product whose price changed since then."""
+        ...
+
+
 class CatalogListRowProducts(Protocol):
     """Which products the rows of one official list concern."""
 

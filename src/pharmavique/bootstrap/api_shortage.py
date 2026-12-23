@@ -5,6 +5,7 @@ sits in the composition root next to the other drug endpoints. It reports what S
 and what our rules computed. It never says "switch": the pharmacist or doctor decides.
 """
 
+from collections.abc import Iterable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -146,6 +147,11 @@ def _status(items: list[ShortageItemOut]) -> str:
     if any(i.confidence == "matched" for i in items):
         return "resolved"
     return "not_listed"
+
+
+def shortage_status(listed: Iterable[ListItem]) -> str:
+    """The status of one product from the shortage rows linked to it."""
+    return _status(_unique([_item(i) for i in listed if shown(i)]))
 
 
 @router.get(

@@ -19,6 +19,22 @@ def _pairs(items: Sequence[Any]) -> tuple[tuple[str, str], ...]:
     return tuple((str(i.get("label", "")), str(i.get("value", ""))) for i in items)
 
 
+def list_item(row: SourceListRowRow, link: SourceListLinkRow) -> ListItem:
+    return ListItem(
+        list_name=row.list_name,
+        confidence=link.confidence,
+        reason=link.reason,
+        cells=_pairs(row.cells),
+        detail=_pairs(row.detail),
+        facets=tuple(sorted((str(k), str(v)) for k, v in row.facets.items())),
+        link=row.link,
+        source_ref=row.provenance_source_ref,
+        fetched_at=row.provenance_fetched_at,
+        trust=row.provenance_trust,
+        scope=link_scope(link.confidence, link.reason),
+    )
+
+
 class SqlAlchemyListItemReader:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -48,22 +64,7 @@ class SqlAlchemyListItemReader:
         )
         async with self._session_factory() as session:
             found = (await session.execute(statement)).all()
-        return tuple(
-            ListItem(
-                list_name=row.list_name,
-                confidence=link.confidence,
-                reason=link.reason,
-                cells=_pairs(row.cells),
-                detail=_pairs(row.detail),
-                facets=tuple(sorted((str(k), str(v)) for k, v in row.facets.items())),
-                link=row.link,
-                source_ref=row.provenance_source_ref,
-                fetched_at=row.provenance_fetched_at,
-                trust=row.provenance_trust,
-                scope=link_scope(link.confidence, link.reason),
-            )
-            for row, link in found
-        )
+        return tuple(list_item(row, link) for row, link in found)
 
     async def products_by_row(self, market: Market, list_name: str) -> dict[str, tuple[str, ...]]:
         statement = (

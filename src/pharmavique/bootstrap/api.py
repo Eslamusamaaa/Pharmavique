@@ -67,6 +67,7 @@ from pharmavique.catalog.contracts.queries import (
     CatalogListItems,
     CatalogQuality,
     CatalogQueries,
+    CatalogShelfFacts,
 )
 from pharmavique.catalog.infrastructure.persistence.list_items import SqlAlchemyListItemReader
 from pharmavique.catalog.infrastructure.persistence.pictures import SqlAlchemyPictureStore
@@ -76,6 +77,7 @@ from pharmavique.catalog.infrastructure.persistence.price_changes import (
 )
 from pharmavique.catalog.infrastructure.persistence.quality import SqlAlchemyQualityReader
 from pharmavique.catalog.infrastructure.persistence.reader import SqlAlchemyProductReader
+from pharmavique.catalog.infrastructure.persistence.shelf_facts import SqlAlchemyShelfFactsReader
 from pharmavique.foundation.clock import SystemClock
 from pharmavique.foundation.db.engine import create_engine, create_session_factory, ping_database
 from pharmavique.foundation.kv import KeyValueStore, RedisStore, redis_client
@@ -200,6 +202,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
             app.state.pictures = SqlAlchemyPictureStore(session_factory)
             app.state.list_items = SqlAlchemyListItemReader(session_factory)
+            app.state.shelf_facts = SqlAlchemyShelfFactsReader(session_factory)
             app.state.ingredients = SqlAlchemyIngredientReader(session_factory)
             app.state.watchlist = WatchlistService(
                 PostgresWatchlistStore(session_factory), SystemClock()
@@ -256,6 +259,7 @@ def create_app(
     interactions: InteractionChecks | None = None,
     contraindications: ContraindicationChecks | None = None,
     list_items: CatalogListItems | None = None,
+    shelf_facts: CatalogShelfFacts | None = None,
     identity: IdentityService | None = None,
     email_sender: EmailSender | None = None,
     unsubscribe_secret: str | None = None,
@@ -297,6 +301,7 @@ def create_app(
     app.state.smart_search = smart_search
     app.state.pictures = pictures
     app.state.list_items = list_items
+    app.state.shelf_facts = shelf_facts
     app.state.lasa = None
     app.state.catalog_names = None
     app.state.similar_names = None

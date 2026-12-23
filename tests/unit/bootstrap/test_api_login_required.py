@@ -76,6 +76,7 @@ ROLE_ONLY = {
     ("GET", "/v1/operator/accounts/pending"): Role.OPERATOR,
     ("POST", "/v1/operator/accounts/{user_id}/review"): Role.OPERATOR,
     ("GET", "/v1/me/shelf"): Role.PHARMACIST,
+    ("GET", "/v1/me/shelf/alerts"): Role.PHARMACIST,
     ("POST", "/v1/me/shelf"): Role.PHARMACIST,
     ("DELETE", "/v1/me/shelf/{register_number}"): Role.PHARMACIST,
 }
