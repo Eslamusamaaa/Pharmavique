@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any, ClassVar, cast
 
+import pytest
+
 from pharmavique.bootstrap.recognition_candidates import SearchCandidateFinder
 from pharmavique.catalog.contracts.queries import IngredientDetail, ProductCard
 from pharmavique.search.contracts.queries import MatchReason, SearchMatch, SearchResult
@@ -287,6 +289,21 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
         None,
         (("AMOXICILLIN", "500", "mg"), ("CLAVULANIC ACID", "125", "mg")),
     ),
+    # SFDA writes micrograms as "µg", as a part of a mg, and in names as "MICROGM"
+    "3010258524": ("EUTHYROX", "إثيروكس", (("LEVOTHYROXINE SODIUM", "0.05", "mg"),)),
+    "3010258522": ("EUTHYROX", "إثيروكس", (("LEVOTHYROXINE SODIUM", "0.1", "mg"),)),
+    "1609260527": ("ONE-ALPHA CAPS 1.0 MICROGM", None, (("ALFACALCIDOL", "1", "µg"),)),
+    "1609260528": ("ONE-ALPHA CAPS 0.25 MICROGM", None, (("ALFACALCIDOL", "0.25", "µg"),)),
+    "0603233326": (
+        "SERETIDE EVOHALER",
+        None,
+        (("FLUTICASONE PROPIONATE", "250", "µg"), ("SALMETEROL", "25", "µg")),
+    ),
+    "0603233327": (
+        "SERETIDE EVOHALER",
+        None,
+        (("FLUTICASONE PROPIONATE", "125", "µg"), ("SALMETEROL", "25", "µg")),
+    ),
 }
 
 
@@ -354,3 +371,35 @@ async def test_the_ingredient_strength_tells_apart_products_whose_names_carry_no
 async def test_a_total_written_on_the_box_matches_the_sum_of_the_ingredients() -> None:
     # "Clavodar 1g" is 875 mg plus 125 mg; the 625 is 500 plus 125
     assert await twins("Clavodar 1g", "0801256563", "0402256820") == ["0402256820", "0801256563"]
+
+
+@pytest.mark.parametrize(
+    ("written", "wrong", "right"),
+    [
+        ("Euthyrox 50 \u00b5g", "3010258522", "3010258524"),  # the micro sign
+        ("Euthyrox 50 \u03bcg", "3010258522", "3010258524"),  # the Greek letter
+        ("Euthyrox 50 mcg", "3010258522", "3010258524"),
+        ("Euthyrox 0.05 mg", "3010258522", "3010258524"),
+        ("Euthyrox 50", "3010258522", "3010258524"),  # how doctors write it
+        ("One-Alpha 0,25 \u00b5g", "1609260527", "1609260528"),
+        ("One-Alpha 0.25 mcg", "1609260527", "1609260528"),
+        ("Seretide 125 Evohaler", "0603233326", "0603233327"),  # one of its two amounts
+        ("Seretide 25/125 mcg Evohaler", "0603233326", "0603233327"),
+    ],
+)
+async def test_a_strength_in_micrograms_finds_its_product_however_it_is_written(
+    written: str, wrong: str, right: str
+) -> None:
+    assert await twins(written, wrong, right) == [right, wrong]
+
+
+async def test_a_unit_that_was_read_is_never_taken_for_another() -> None:
+    finder = SearchCandidateFinder(
+        TwinSearch(["3010258522", "3010258524"]), cast(Any, TwinCatalog())
+    )
+
+    assert all(c.strength_differs for c in await finder.find("Euthyrox 50 mg", 2))
+
+
+async def test_a_gram_written_without_its_unit_is_still_a_gram() -> None:
+    assert await twins("Clavodar 1", "0801256563", "0402256820") == ["0402256820", "0801256563"]
