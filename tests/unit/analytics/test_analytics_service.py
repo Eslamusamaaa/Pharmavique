@@ -1,5 +1,6 @@
 """The analytics service: rebuilding, idempotent events, and the cutoff at the first rebuild."""
 
+from collections import Counter
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -7,7 +8,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from pharmavique.analytics.application.service import AnalyticsService
+from pharmavique.analytics.application.service import AnalyticsService, UnknownCompany
+from pharmavique.analytics.domain.company import CompanyCount
 from pharmavique.analytics.domain.market import IngredientLine, MarketProduct
 from pharmavique.analytics.domain.radar import MarketEvent, ProjectionStatus, RadarItem
 from pharmavique.shared_kernel.errors import InvariantViolation
@@ -22,10 +24,10 @@ class Clock:
         return NOW
 
 
-def row(number: str, name: str = "Paracetamol") -> MarketProduct:
+def row(number: str, name: str = "Paracetamol", company: str = "Acme") -> MarketProduct:
     return MarketProduct(
         "SA", number, f"T{number}", None, (IngredientLine(name, "500", "MG"),),
-        "TABLET", "Acme", "listed", Decimal("10"), "SAR", "source_stated",
+        "TABLET", company, "listed", Decimal("10"), "SAR", "source_stated",
     )  # fmt: skip
 
 
@@ -44,6 +46,7 @@ class Store:
         self.built: datetime | None = None
         self.first: datetime | None = None
         self.events: dict[UUID, MarketEvent] = {}
+        self.radar_companies: Sequence[str] | None = None
 
     async def replace_products(
         self, market: str, products: Sequence[MarketProduct], built_at: datetime
@@ -63,9 +66,25 @@ class Store:
         self.events[event.event_id] = event
         return True
 
+    async def company_counts(self, market: str) -> list[CompanyCount]:
+        names = Counter(p.marketing_company or "" for p in self.products)
+        return [CompanyCount(name, count, 0) for name, count in names.items()]
+
+    async def products_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        return [p for p in self.products if p.marketing_company in companies]
+
+    async def rivals_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        return [p for p in self.products if p.marketing_company not in companies]
+
     async def radar(
-        self, market: str, ingredient: str | None, since: datetime, limit: int
+        self,
+        market: str,
+        ingredient: str | None,
+        since: datetime,
+        limit: int,
+        companies: Sequence[str] | None = None,
     ) -> list[RadarItem]:
+        self.radar_companies = companies
         return []
 
     async def first_built_at(self, market: str) -> datetime | None:
@@ -159,3 +178,23 @@ async def test_radar_days_are_bounded(service: AnalyticsService) -> None:
         await service.radar(Market.SA, None, 0, 10)
     with pytest.raises(InvariantViolation):
         await service.radar(Market.SA, None, 4000, 10)
+
+
+async def test_every_spelling_of_a_company_is_read_and_none_is_its_own_rival(store: Store) -> None:
+    store.products = [row("1"), row("2", company="ACME."), row("3", company="Beta")]
+    service = AnalyticsService(store, Source([]), Clock())
+
+    overview = await service.overview(Market.SA, "acme")
+    company, view = await service.rivals(Market.SA, "Acme")
+    await service.radar(Market.SA, None, 30, 10, company="Acme")
+
+    assert overview.listed == 2
+    assert company.spellings == ("ACME.", "Acme")
+    assert [p.register_number for p in view.cells[0].rivals] == ["3"]
+    assert store.radar_companies == ("ACME.", "Acme")
+
+
+async def test_a_company_the_registry_does_not_have_is_refused(service: AnalyticsService) -> None:
+    await service.rebuild(Market.SA)
+    with pytest.raises(UnknownCompany):
+        await service.overview(Market.SA, "Nobody")

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from pharmavique.analytics.domain.company import CompanyCount
 from pharmavique.analytics.domain.market import IngredientLine, MarketProduct
 from pharmavique.analytics.domain.radar import (
     ChangeKind,
@@ -141,6 +142,61 @@ class PostgresAnalyticsStore:
             ).all()
         return [_product(row) for row in rows]
 
+    async def company_counts(self, market: str) -> list[CompanyCount]:
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                text(
+                    """
+                    SELECT marketing_company AS name,
+                           count(*) FILTER (WHERE listing_status = 'listed') AS listed,
+                           count(*) FILTER (WHERE listing_status <> 'listed') AS withdrawn
+                    FROM analytics.market_products
+                    WHERE market = :market AND marketing_company IS NOT NULL
+                    GROUP BY marketing_company
+                    ORDER BY marketing_company
+                    """
+                ),
+                {"market": market},
+            )
+            return [CompanyCount(r.name, r.listed, r.withdrawn) for r in rows]
+
+    async def products_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                text(
+                    """
+                    SELECT * FROM analytics.market_products
+                    WHERE market = :market
+                      AND marketing_company = ANY(CAST(:companies AS text[]))
+                    ORDER BY register_number
+                    """
+                ),
+                {"market": market, "companies": list(companies)},
+            )
+            return [_product(row) for row in rows]
+
+    async def rivals_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                text(
+                    """
+                    WITH mine AS (
+                      SELECT DISTINCT ingredient_names FROM analytics.market_products
+                      WHERE market = :market AND listing_status = 'listed'
+                        AND marketing_company = ANY(CAST(:companies AS text[]))
+                    )
+                    SELECT p.* FROM analytics.market_products p
+                    JOIN mine USING (ingredient_names)
+                    WHERE p.market = :market AND p.listing_status = 'listed'
+                      AND p.marketing_company IS NOT NULL
+                      AND p.marketing_company <> ALL(CAST(:companies AS text[]))
+                    ORDER BY p.register_number
+                    """
+                ),
+                {"market": market, "companies": list(companies)},
+            )
+            return [_product(row) for row in rows]
+
     async def add_event(self, event: MarketEvent) -> bool:
         async with self._session_factory() as session, session.begin():
             result = await session.execute(
@@ -170,7 +226,12 @@ class PostgresAnalyticsStore:
             return result.first() is not None
 
     async def radar(
-        self, market: str, ingredient: str | None, since: datetime, limit: int
+        self,
+        market: str,
+        ingredient: str | None,
+        since: datetime,
+        limit: int,
+        companies: Sequence[str] | None = None,
     ) -> list[RadarItem]:
         names = None if ingredient is None else [ingredient]
         async with self._session_factory() as session:
@@ -186,11 +247,19 @@ class PostgresAnalyticsStore:
                         WHERE e.market = :market AND e.occurred_at >= :since
                           AND (CAST(:names AS text[]) IS NULL
                                OR p.ingredient_names @> CAST(:names AS text[]))
+                          AND (CAST(:companies AS text[]) IS NULL
+                               OR p.marketing_company = ANY(CAST(:companies AS text[])))
                         ORDER BY e.occurred_at DESC, e.event_id
                         LIMIT :limit
                         """
                     ),
-                    {"market": market, "since": since, "names": names, "limit": limit},
+                    {
+                        "market": market,
+                        "since": since,
+                        "names": names,
+                        "companies": None if companies is None else list(companies),
+                        "limit": limit,
+                    },
                 )
             ).all()
         return [

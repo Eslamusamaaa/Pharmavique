@@ -10,6 +10,16 @@ from decimal import Decimal
 from typing import Any
 
 from pharmavique.analytics.application.ports import AnalyticsStore, MarketSource
+from pharmavique.analytics.domain.company import (
+    Company,
+    CompanyOverview,
+    RivalView,
+    build_overview,
+    company_key,
+    compare_with_rivals,
+    find_companies,
+    merge_spellings,
+)
 from pharmavique.analytics.domain.market import (
     Gaps,
     MarketMap,
@@ -23,7 +33,7 @@ from pharmavique.analytics.domain.radar import (
     ProjectionStatus,
     RadarItem,
 )
-from pharmavique.shared_kernel.errors import InvariantViolation
+from pharmavique.shared_kernel.errors import DomainError, InvariantViolation
 from pharmavique.shared_kernel.events import StoredEvent
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.ports import Clock
@@ -37,6 +47,10 @@ _KINDS = {
     "catalog.ProductWithdrawn": ChangeKind.WITHDRAWN,
     "catalog.PriceChanged": ChangeKind.PRICE_CHANGED,
 }
+
+
+class UnknownCompany(DomainError):
+    """The registry has no marketing company with this name."""
 
 
 def _amount(price: Any) -> str | None:
@@ -105,14 +119,43 @@ class AnalyticsService:
         rows = await self._store.products_with_ingredient(market.value, name.upper(), MAX_PRODUCTS)
         return find_gaps(name, rows, thin_at)
 
+    # ---- one company ----------------------------------------------------------------------
+    async def companies(self, market: Market, query: str | None, limit: int) -> tuple[Company, ...]:
+        merged = merge_spellings(await self._store.company_counts(market.value))
+        return find_companies(merged, query, limit)
+
+    async def _company(self, market: Market, name: str) -> Company:
+        wanted = company_key(name)
+        for company in merge_spellings(await self._store.company_counts(market.value)):
+            if company_key(company.name) == wanted:
+                return company
+        raise UnknownCompany("no such marketing company in the registry")
+
+    async def overview(self, market: Market, name: str) -> CompanyOverview:
+        company = await self._company(market, name)
+        rows = await self._store.products_of(market.value, company.spellings)
+        return build_overview(company.name, rows)
+
+    async def rivals(self, market: Market, name: str) -> tuple[Company, RivalView]:
+        company = await self._company(market, name)
+        mine = await self._store.products_of(market.value, company.spellings)
+        others = await self._store.rivals_of(market.value, company.spellings)
+        return company, compare_with_rivals(mine, others)
+
     async def radar(
-        self, market: Market, ingredient: str | None, days: int, limit: int
+        self,
+        market: Market,
+        ingredient: str | None,
+        days: int,
+        limit: int,
+        company: str | None = None,
     ) -> list[RadarItem]:
         if not 1 <= days <= MAX_DAYS:
             raise InvariantViolation(f"days must be between 1 and {MAX_DAYS}")
         name = self._name(ingredient).upper() if ingredient else None
         since = self._clock.now() - timedelta(days=days)
-        return await self._store.radar(market.value, name, since, limit)
+        companies = (await self._company(market, company)).spellings if company else None
+        return await self._store.radar(market.value, name, since, limit, companies)
 
     async def status(self, market: Market) -> ProjectionStatus:
         return await self._store.status(market.value, self._clock.now())

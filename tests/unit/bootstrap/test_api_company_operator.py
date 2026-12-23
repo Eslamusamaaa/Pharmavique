@@ -1,5 +1,6 @@
 """Company views and the operator board: who may call them, and what they answer."""
 
+from collections import Counter
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -10,6 +11,7 @@ import httpx
 import pytest
 
 from pharmavique.analytics.application.service import AnalyticsService
+from pharmavique.analytics.domain.company import CompanyCount
 from pharmavique.analytics.domain.market import IngredientLine, MarketProduct
 from pharmavique.analytics.domain.radar import (
     ChangeKind,
@@ -61,9 +63,26 @@ class Store:
     async def add_event(self, event: MarketEvent) -> bool:
         return True
 
+    async def company_counts(self, market: str) -> list[CompanyCount]:
+        names = Counter(p.marketing_company or "" for p in ROWS)
+        return [CompanyCount(name, count, 0) for name, count in names.items()]
+
+    async def products_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        return [p for p in ROWS if p.marketing_company in companies]
+
+    async def rivals_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        return [p for p in ROWS if p.marketing_company not in companies]
+
     async def radar(
-        self, market: str, ingredient: str | None, since: datetime, limit: int
+        self,
+        market: str,
+        ingredient: str | None,
+        since: datetime,
+        limit: int,
+        companies: Sequence[str] | None = None,
     ) -> list[RadarItem]:
+        if companies is not None and "A" not in companies:
+            return []
         event = MarketEvent(
             UUID(int=1), "SA", ChangeKind.PRICE_CHANGED, "1", NOW - timedelta(days=1),
             "10", "12", "SAR", "source_stated",
@@ -135,6 +154,9 @@ COMPANY_PATHS = (
     "/v1/company/market?ingredient=paracetamol",
     "/v1/company/gaps?ingredient=paracetamol",
     "/v1/company/radar",
+    "/v1/company/companies",
+    "/v1/company/overview?company=A",
+    "/v1/company/rivals?company=A",
 )
 
 
@@ -179,6 +201,55 @@ async def test_the_radar_lists_changes(client: httpx.AsyncClient) -> None:
     )
     item = response.json()["items"][0]
     assert (item["kind"], item["old_price"], item["new_price"]) == ("price_changed", "10", "12")
+
+
+async def test_companies_are_offered_before_anything_is_typed(client: httpx.AsyncClient) -> None:
+    mine = headers(Role.COMPANY)
+    body = (await client.get("/v1/company/companies", headers=mine)).json()
+    assert body["items"][0] == {"name": "A", "listed": 3, "withdrawn": 0}
+    assert body["count"] == 3
+    found = (await client.get("/v1/company/companies?q=b", headers=mine)).json()
+    assert [c["name"] for c in found["items"]] == ["B"]
+
+
+async def test_a_companys_own_products_with_totals_and_pages(client: httpx.AsyncClient) -> None:
+    path = "/v1/company/overview?company=a&limit=2"
+    body = (await client.get(path, headers=headers(Role.COMPANY))).json()
+    assert (body["company"], body["listed"], body["matching"]) == ("A", 3, 3)
+    assert [i["register_number"] for i in body["items"]] == ["1", "4"]
+    assert body["items"][0]["strength"] == "PARACETAMOL 500 MG"
+    assert body["items"][0]["currency_basis"] == "source_stated"
+    rest = (await client.get(path + "&offset=2", headers=headers(Role.COMPANY))).json()
+    assert [i["register_number"] for i in rest["items"]] == ["5"]
+    one = (await client.get(path + "&q=drug%204", headers=headers(Role.COMPANY))).json()
+    assert (one["listed"], one["matching"]) == (3, 1)  # the totals stay the company's
+    assert "not sales" in " ".join(body["note"].split())
+
+
+async def test_rivals_sell_the_same_strength_and_form(client: httpx.AsyncClient) -> None:
+    body = (await client.get("/v1/company/rivals?company=A", headers=headers(Role.COMPANY))).json()
+    assert (body["count"], body["alone"], body["not_compared"]) == (3, 2, 0)
+    first = body["items"][0]
+    assert first["strength"] == "PARACETAMOL 500 MG"
+    assert [r["marketing_company"] for r in first["rivals"]] == ["B", "C"]
+    assert (first["companies"], first["rivals_total"]) == (2, 2)
+    assert body["top_rivals"] == [{"name": "B", "count": 1}, {"name": "C", "count": 1}]
+    assert "not a statement that one can replace" in body["note"]
+
+
+async def test_the_radar_can_show_one_company_only(client: httpx.AsyncClient) -> None:
+    mine = headers(Role.COMPANY)
+    own = (await client.get("/v1/company/radar?company=A", headers=mine)).json()
+    other = (await client.get("/v1/company/radar?company=B", headers=mine)).json()
+    assert (own["company"], own["count"], other["count"]) == ("A", 1, 0)
+
+
+async def test_a_company_the_registry_does_not_have_is_404(client: httpx.AsyncClient) -> None:
+    for view in ("overview", "rivals", "radar"):
+        response = await client.get(
+            f"/v1/company/{view}?company=Nobody", headers=headers(Role.COMPANY)
+        )
+        assert response.status_code == 404
 
 
 async def test_a_one_letter_ingredient_is_refused(client: httpx.AsyncClient) -> None:

@@ -96,7 +96,7 @@ class MarketMap:
     groups: tuple[Group, ...]
 
 
-def _price_ranges(products: Iterable[MarketProduct]) -> tuple[PriceRange, ...]:
+def price_ranges(products: Iterable[MarketProduct]) -> tuple[PriceRange, ...]:
     buckets: dict[tuple[str | None, str], list[Decimal]] = defaultdict(list)
     for product in products:
         if product.price_amount is not None:
@@ -110,7 +110,7 @@ def _price_ranges(products: Iterable[MarketProduct]) -> tuple[PriceRange, ...]:
     )
 
 
-def _ranked(counter: Counter[str]) -> tuple[tuple[str, int], ...]:
+def ranked(counter: Counter[str]) -> tuple[tuple[str, int], ...]:
     return tuple(sorted(counter.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
@@ -130,9 +130,9 @@ def build_market_map(ingredient: str, products: Sequence[MarketProduct]) -> Mark
                 listed=len(listed),
                 withdrawn=len(rows) - len(listed),
                 makers=len({p.marketing_company for p in listed if p.marketing_company}),
-                forms=_ranked(Counter(p.form_key for p in listed)),
-                strengths=_ranked(Counter(p.strength_key for p in listed)),
-                price_ranges=_price_ranges(listed),
+                forms=ranked(Counter(p.form_key for p in listed)),
+                strengths=ranked(Counter(p.strength_key for p in listed)),
+                price_ranges=price_ranges(listed),
             )
         )
     groups.sort(key=lambda g: (-g.listed, g.ingredients))
@@ -143,7 +143,7 @@ def build_market_map(ingredient: str, products: Sequence[MarketProduct]) -> Mark
         listed=len(listed_all),
         withdrawn=len(mine) - len(listed_all),
         makers=len(makers),
-        top_makers=_ranked(Counter(makers))[:10],
+        top_makers=ranked(Counter(makers))[:10],
         groups=tuple(groups),
     )
 

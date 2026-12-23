@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
 from typing import Protocol
 
+from pharmavique.analytics.domain.company import CompanyCount
 from pharmavique.analytics.domain.market import MarketProduct
 from pharmavique.analytics.domain.radar import MarketEvent, ProjectionStatus, RadarItem
 from pharmavique.shared_kernel.market import Market
@@ -30,8 +31,25 @@ class AnalyticsStore(Protocol):
         """Keep the event; False when this event id was already kept (re-delivery)."""
         ...
 
+    async def company_counts(self, market: str) -> list[CompanyCount]:
+        """Every marketing company name of the market, as the registry writes it."""
+        ...
+
+    async def products_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        """Every product of these marketing company names."""
+        ...
+
+    async def rivals_of(self, market: str, companies: Sequence[str]) -> list[MarketProduct]:
+        """Listed products of everyone else whose ingredient set one of these companies sells."""
+        ...
+
     async def radar(
-        self, market: str, ingredient: str | None, since: datetime, limit: int
+        self,
+        market: str,
+        ingredient: str | None,
+        since: datetime,
+        limit: int,
+        companies: Sequence[str] | None = None,
     ) -> list[RadarItem]: ...
 
     async def first_built_at(self, market: str) -> datetime | None: ...

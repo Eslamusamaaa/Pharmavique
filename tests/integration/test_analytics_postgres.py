@@ -18,6 +18,7 @@ from pharmavique.catalog.application.queries import ReadProductCardsHandler
 from pharmavique.catalog.contracts.commands import (
     ApplyCatalogChanges,
     IngredientLineDto,
+    PartyDto,
     ProductSnapshot,
 )
 from pharmavique.catalog.infrastructure.persistence.outbox import SqlAlchemyOutboxPublisher
@@ -46,7 +47,9 @@ class Clock:
         return self.current
 
 
-def snapshot(number: str, price: str, *ingredients: str) -> ProductSnapshot:
+def snapshot(
+    number: str, price: str, *ingredients: str, company: str | None = None
+) -> ProductSnapshot:
     lines = ingredients or ("PARACETAMOL",)
     return ProductSnapshot(
         market=Market.SA,
@@ -57,6 +60,7 @@ def snapshot(number: str, price: str, *ingredients: str) -> ProductSnapshot:
         dosage_form_en="Tablet",
         dosage_form_ar="اقراص",
         price=Money(Decimal(price), SAR),
+        marketing_company=PartyDto(company, None) if company else None,
     )
 
 
@@ -166,3 +170,31 @@ async def test_the_analytics_migration_is_reversible(
     config = make_alembic_config(migrated_url)  # type: ignore[operator]
     await asyncio.to_thread(command.downgrade, config, "analytics@base")
     await asyncio.to_thread(command.upgrade, config, "analytics@head")
+
+
+async def test_a_companys_products_rivals_and_changes(rig: Rig) -> None:
+    def rows(price: str) -> list[ProductSnapshot]:
+        return [
+            snapshot("a", price, company="AbbVie Inc"),
+            snapshot("b", "7", "CAFFEINE", company="ABBVIE Inc."),
+            snapshot("c", "4", company="Beta"),
+            snapshot("d", "9", "IBUPROFEN", company="Beta"),  # nothing the company sells
+            snapshot("e", "3"),  # no company stated
+        ]
+
+    await rig.load("run-1", *rows("5"))
+    await rig.relay.run_until_empty()
+    rig.clock.current = NOW + timedelta(hours=12)
+    await rig.service.rebuild(Market.SA)
+    rig.clock.current = NOW + timedelta(days=1)
+    await rig.load("run-2", *rows("6"))
+    await rig.relay.run_until_empty()
+
+    companies = await rig.service.companies(Market.SA, None, 10)
+    assert [(c.name, c.listed) for c in companies] == [("ABBVIE Inc.", 2), ("Beta", 2)]
+    overview = await rig.service.overview(Market.SA, "abbvie inc")
+    assert [p.register_number for p in overview.products] == ["a", "b"]
+    _, view = await rig.service.rivals(Market.SA, "AbbVie Inc")
+    assert [[p.register_number for p in c.rivals] for c in view.cells] == [["c"], []]
+    assert len(await rig.service.radar(Market.SA, None, 7, 20, company="ABBVIE INC")) == 1
+    assert await rig.service.radar(Market.SA, None, 7, 20, company="Beta") == []
