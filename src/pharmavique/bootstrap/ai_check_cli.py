@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from pharmavique.bootstrap.settings import Settings, get_settings
+from pharmavique.recognition.domain.scans import ScanKind
 
 EXIT_OK = 0
 EXIT_SOME_DEAD = 6  # at least one model failed; the others still answered
@@ -153,7 +154,7 @@ def probes_for(settings: Settings) -> list[Probe]:
     for reader in ai.text_readers(settings):
 
         async def read(reader: Any = reader) -> object:
-            return await reader.read_text(picture, "image/png")
+            return await reader.read_text(picture, "image/png", ScanKind.BOX)
 
         found.append(Probe("reader", reader.name, read))
     voices = ai.build_tts(settings)

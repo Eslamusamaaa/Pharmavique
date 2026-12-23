@@ -22,7 +22,7 @@ class Reader:
     def __init__(self, text: str) -> None:
         self.text = text
 
-    async def read_text(self, image: bytes, media_type: str) -> str:
+    async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
         return self.text
 
 

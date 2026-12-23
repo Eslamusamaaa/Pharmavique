@@ -75,7 +75,7 @@ class ExtractThenIdentify:
         self._min_score = min_score
 
     async def read(self, image: bytes, media_type: str, kind: ScanKind) -> list[ExtractedLine]:
-        text = await self._reader.read_text(image, media_type)
+        text = await self._reader.read_text(image, media_type, kind)
         if not text_lines(text):
             return []
         if self._identifier is not None:

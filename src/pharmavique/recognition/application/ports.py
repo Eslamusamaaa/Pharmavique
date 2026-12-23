@@ -2,7 +2,8 @@
 
 A scan has two stages with separate jobs (AI audit 2026-12):
 
-1. `TextReader` (a vision model or an OCR engine) only extracts: every piece of text on the image.
+1. `TextReader` (a vision model or an OCR engine) only extracts: every piece of text on the image,
+   or the names printed on the boxes of a shelf.
 2. `MedicineIdentifier` (a language model with the registry search as its tool) decides which of
    that text names medicines, searches them, and says how the registry spells them.
 
@@ -32,12 +33,13 @@ class CandidateFinder(Protocol):
 
 
 class TextReader(Protocol):
-    """Extraction only: all the text on the image, line by line, as printed or written."""
+    """Extraction only: all the text on the image, line by line, as printed or written. On a shelf
+    only the names on the boxes, each once: all the text of forty boxes takes too long to write."""
 
     @property
     def name(self) -> str: ...
 
-    async def read_text(self, image: bytes, media_type: str) -> str: ...
+    async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str: ...
 
 
 class MedicineIdentifier(Protocol):

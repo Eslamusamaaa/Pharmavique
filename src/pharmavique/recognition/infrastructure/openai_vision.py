@@ -1,10 +1,11 @@
 """`TextReader` over an OpenAI-compatible chat endpoint with image input (Cloudflare Workers AI or
 OpenRouter): the first stage of a scan, extraction only.
 
-The model only transcribes every piece of text it sees, line by line, as printed or written. It does
-not decide what is a medicine, does not correct, translate or search: that is the second stage's
-job (`MedicineIdentifier`). The image is sent as a data URL in memory; it is never written to disk
-or logs, and the key goes only in the header. The transcription is never stored or logged either.
+The model only transcribes every piece of text it sees, line by line, as printed or written (on a
+shelf, only the names on the boxes). It does not decide what is a medicine, does not correct,
+translate or search: that is the second stage's job (`MedicineIdentifier`). The image is sent as a
+data URL in memory; it is never written to disk or logs, and the key goes only in the header. The
+transcription is never stored or logged either.
 """
 
 import asyncio
@@ -13,6 +14,7 @@ import io
 import re
 import time
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import httpx
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -20,8 +22,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pharmavique.foundation.http.client import async_client
 from pharmavique.foundation.ocr import TRANSCRIBE
 from pharmavique.recognition.application.ports import TextReader
+from pharmavique.recognition.domain.scans import ScanKind
 
 __all__ = [
+    "SHELF_NAMES",
     "TRANSCRIBE",
     "FallbackTextReader",
     "OpenAICompatibleTextReader",
@@ -34,6 +38,20 @@ _KEEP_AS_IS_BYTES = 1_500_000
 # The longest answer asked for: the provider's own default (a few hundred tokens on Cloudflare) cut
 # a crowded box or a long prescription off mid-text (AI audit 2026-12).
 MAX_TOKENS = 2048
+# Asked for all the text of a shelf, the reader wrote every word on forty boxes and ran out of its
+# 20 seconds on 5 of 6 close photos (2026-12-23). The names alone take 2 to 10 seconds.
+SHELF_NAMES = (
+    "This is a photo of medicine boxes on a pharmacy shelf. Write the product name printed on each "
+    "box you can read, with its strength when it is printed next to it, one box per line, exactly "
+    "as printed, in its own language and script. Write each different name once only, even when "
+    "many boxes carry it. Boxes may be tilted, upside down or partly hidden. Leave out what you "
+    "cannot read; never guess and never add a name that is not printed. No descriptions, no "
+    "numbering. If no name can be read, answer with nothing."
+)
+_ALL_TEXT: dict[str, Any] = {"max_tokens": MAX_TOKENS}
+# The longest list read from 21 shelves was 120 tokens. The penalty stops a model that writes the
+# same names again and again: Mistral did on 5 of them, until its limit, and on none with it.
+_NAMES_ONLY: dict[str, Any] = {"max_tokens": 500, "frequency_penalty": 0.5}
 GONE_SECONDS = 3600.0  # a model the provider no longer serves (HTTP 404) is set aside this long
 
 
@@ -55,6 +73,18 @@ def shrink(image: bytes, media_type: str) -> tuple[bytes, str]:
 
 
 _FENCE = re.compile(r"^```[a-zA-Z]*\n?|\n?```$")
+# what a model says instead of answering with nothing
+_NOTHING_READ = re.compile(
+    r"(?:no (?:readable |legible |visible )?(?:text|names?)\b|there (?:is|are) no\b|unfortunately\b"
+    r"|(?:i am|i'm|i\u2019m) unable\b|i (?:cannot|can't|can\u2019t)\b)[^\n]*",
+    re.IGNORECASE,
+)
+
+
+def _repeats_itself(text: str) -> bool:
+    """A model caught in a loop: many lines, and hardly any of them different."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return len(lines) >= 12 and 3 * len(set(lines)) <= len(lines)
 
 
 class VisionError(RuntimeError):
@@ -83,18 +113,19 @@ class OpenAICompatibleTextReader:
     def name(self) -> str:
         return self._model
 
-    async def read_text(self, image: bytes, media_type: str) -> str:
+    async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
+        shelf = kind is ScanKind.SHELF
         image, media_type = shrink(image, media_type)
         data_url = f"data:{media_type};base64,{base64.b64encode(image).decode('ascii')}"
         payload = {
             "model": self._model,
             "temperature": 0,
-            "max_tokens": MAX_TOKENS,
+            **(_NAMES_ONLY if shelf else _ALL_TEXT),
             "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": TRANSCRIBE},
+                        {"type": "text", "text": SHELF_NAMES if shelf else TRANSCRIBE},
                         {"type": "image_url", "image_url": {"url": data_url}},
                     ],
                 }
@@ -122,7 +153,12 @@ class OpenAICompatibleTextReader:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             raise VisionError(f"{self._model}: answered no text")
-        return _FENCE.sub("", content.strip()).strip()
+        text = _FENCE.sub("", content.strip()).strip()
+        if _repeats_itself(text):
+            raise VisionError(f"{self._model}: wrote the same lines again and again")
+        if shelf and choices[0].get("finish_reason") == "length":
+            raise VisionError(f"{self._model}: its list of names went over the limit")
+        return "" if _NOTHING_READ.fullmatch(text) else text
 
 
 class FallbackTextReader:
@@ -154,7 +190,7 @@ class FallbackTextReader:
     def name(self) -> str:
         return " > ".join(reader.name for reader in self._readers)
 
-    async def read_text(self, image: bytes, media_type: str) -> str:
+    async def read_text(self, image: bytes, media_type: str, kind: ScanKind) -> str:
         failures: list[str] = []
         deadline = self._clock() + self._total
         for index, reader in enumerate(self._readers):
@@ -167,7 +203,7 @@ class FallbackTextReader:
                 break
             try:
                 async with asyncio.timeout(min(self._per_reader, left)):
-                    return await reader.read_text(image, media_type)
+                    return await reader.read_text(image, media_type, kind)
             except VisionError as failure:
                 if failure.status == 404:
                     self._gone_until[index] = self._clock() + GONE_SECONDS
