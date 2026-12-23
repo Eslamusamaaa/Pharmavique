@@ -143,6 +143,9 @@ export default function ShelfScan() {
 
         {stage.kind === 'start' ? (
           <>
+            <T size={14}>
+              صوّر رف واحد من قريب، وخلّ أسماء الأدوية واضحة. الصورة البعيدة ما تنقرأ.
+            </T>
             <PrimaryButton label="صوّر الرف" icon={<CameraIcon size={20} color={c.prt} />} onPress={shoot} />
             <PrimaryButton label="اختر صورة" icon={<ImageIcon size={20} color={c.pr} />} onPress={pick} outline />
             <T size={13} color={c.ink2}>
