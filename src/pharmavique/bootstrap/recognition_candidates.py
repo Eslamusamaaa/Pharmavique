@@ -61,6 +61,11 @@ _AMOUNT_PER_VOLUME = re.compile(
     rf"({_NUMBER})\s*({UNIT_PATTERN}|\u00b5)\s*[/\\-]\s*({_NUMBER})?\s*(?:ml|\u0645\u0644)\b",
     re.IGNORECASE,
 )
+# the strengths of a combination ("80/12.5 mg", "10mg/160mg/12.5mg"), or an amount per volume
+_JOINED = re.compile(
+    rf"{_NUMBER}\s*(?:{UNIT_PATTERN})?(?:\s*[/+\-]\s*{_NUMBER}\s*(?:{UNIT_PATTERN})?)+",
+    re.IGNORECASE,
+)
 # "100 mg/ml" says how strong a liquid is, "80mg/0.8ml" also how much one syringe or spoon holds
 _PER_ONE_ML = re.compile(
     rf"{_NUMBER}\s*(?:{UNIT_PATTERN}|\u00b5)\s*[/\\-]\s*(?:ml|\u0645\u0644)\b", re.IGNORECASE
@@ -228,7 +233,11 @@ def _read_strength(query: str, card: ProductCard) -> Strength:
     views = _strength_views(card)
     fits = [_strength(_amounts(query, bare), views) for bare in _BARE]
     order: tuple[Strength, ...] = ("same", "part", "unknown", "other")
-    return next(kind for kind in order if kind in fits)
+    best = next(kind for kind in order if kind in fits)
+    joined = [_amounts(found.group()).total() for found in _JOINED.finditer(plain_amounts(query))]
+    if best == "part" and card.ingredients and max(joined, default=0) > len(card.ingredients):
+        return "other"  # "80/12.5 mg" is not DIOSTAR 80 mg: a second ingredient was read
+    return best
 
 
 _STRENGTH_FIT: dict[Strength, float] = {"same": 0.1, "part": 0.03, "other": -0.4, "unknown": 0.0}

@@ -236,6 +236,17 @@ async def test_a_strength_per_volume_does_not_make_an_injection_another_form() -
     assert not any(c.form_differs for c in found)
 
 
+async def test_two_strengths_read_are_not_a_product_of_one_ingredient() -> None:
+    # "80/12.5 mg" holds the 80 of DIOSTAR 80 mg, which one press would have taken: the product
+    # with the diuretic has a longer name, and only its strength was read
+    registry = RealAnswers()
+
+    found = await SearchCandidateFinder(registry, cast(Any, registry)).find("Diostar 80/12.5 mg", 3)
+
+    assert found[0].register_number == "diostar-plus"
+    assert {c.register_number for c in found if c.strength_differs} == {"diostar-80", "diostar-160"}
+
+
 async def test_the_form_read_is_compared_but_never_searched() -> None:
     # QA 2026-12-02: "Ventolin inh" on a prescription gave the injection first, as confident
     search = FormSearch()
@@ -666,6 +677,7 @@ class RealAnswers:
             "zithromax-200": 0.5,
         },
         "Clexane 40 mg/0.4 ml": {"clexane-40": 0.51, "coguperin": 0.39, "clexane-80": 0.37},
+        "Diostar 80/12.5 mg": {"diostar-80": 0.95, "diostar-160": 0.95, "diostar-plus": 0.58},
     }
     PRODUCTS: ClassVar[dict[str, tuple[str, str, str]]] = {
         "crevast": ("CREVAST 10 mg film-coated tablet", "Film-coated tablet", "ROSUVASTATIN"),
@@ -714,6 +726,15 @@ class RealAnswers:
             "ENOXAPARIN SODIUM",
         ),
         "coguperin": ("Coguperin 40 mg per 0.4 ml", "Solution for injection", "ENOXAPARIN SODIUM"),
+        "diostar-80": ("DIOSTAR 80 mg film-coated tablet", "Film-coated tablet", "VALSARTAN"),
+        "diostar-160": ("DIOSTAR 160 mg film-coated tablet", "Film-coated tablet", "VALSARTAN"),
+        "diostar-plus": ("DIOSTAR PLUS", "Film-coated tablet", "VALSARTAN"),
+    }
+    # the ingredients of those above where they matter, as SFDA states them
+    DETAILS: ClassVar[dict[str, tuple[tuple[str, str, str], ...]]] = {
+        "diostar-80": (("VALSARTAN", "80", "mg"),),
+        "diostar-160": (("VALSARTAN", "160", "mg"),),
+        "diostar-plus": (("VALSARTAN", "80", "mg"), ("HYDROCHLOROTHIAZIDE", "12.5", "mg")),
     }
 
     async def search(self, query: Any) -> SearchResult:
@@ -734,6 +755,7 @@ class RealAnswers:
                 trade_name_en=self.PRODUCTS[n][0],
                 dosage_form_en=self.PRODUCTS[n][1],
                 ingredient_names=(self.PRODUCTS[n][2],),
+                ingredients=tuple(IngredientDetail(*line) for line in self.DETAILS.get(n, ())),
             )
             for n in register_numbers
         )
