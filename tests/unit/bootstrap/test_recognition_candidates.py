@@ -247,6 +247,26 @@ async def test_two_strengths_read_are_not_a_product_of_one_ingredient() -> None:
     assert {c.register_number for c in found if c.strength_differs} == {"diostar-80", "diostar-160"}
 
 
+@pytest.mark.parametrize(
+    ("read", "product"),
+    [
+        # the strength is read once in the name and once beside it, as a box prints it; the hours a
+        # patch lasts are not a second strength
+        ("Neupro 4 mg/24 hrs 4 mg", "neupro-4"),
+        ("Exelon 9.5 mg/24h 9.5 mg", "exelon-9.5"),
+        # a pack of two strengths of one ingredient, as its registered name writes them
+        ("Plegridy 63-94 mcg 63 mcg", "plegridy-start"),
+    ],
+)
+async def test_two_numbers_are_not_always_two_ingredients(read: str, product: str) -> None:
+    registry = RealAnswers()
+
+    found = await SearchCandidateFinder(registry, cast(Any, registry)).find(read, 3)
+
+    assert found[0].register_number == product
+    assert [c.register_number for c in found if not c.strength_differs] == [product]
+
+
 async def test_the_form_read_is_compared_but_never_searched() -> None:
     # QA 2026-12-02: "Ventolin inh" on a prescription gave the injection first, as confident
     search = FormSearch()
@@ -678,6 +698,9 @@ class RealAnswers:
         },
         "Clexane 40 mg/0.4 ml": {"clexane-40": 0.51, "coguperin": 0.39, "clexane-80": 0.37},
         "Diostar 80/12.5 mg": {"diostar-80": 0.95, "diostar-160": 0.95, "diostar-plus": 0.58},
+        "Neupro 4 mg/24 hrs 4 mg": {"neupro-4": 0.49, "neupro-8": 0.41},
+        "Exelon 9.5 mg/24h 9.5 mg": {"exelon-3": 0.74, "exelon-9.5": 0.49, "exelon-4.6": 0.35},
+        "Plegridy 63-94 mcg 63 mcg": {"plegridy-125": 0.95, "plegridy-start": 0.95},
     }
     PRODUCTS: ClassVar[dict[str, tuple[str, str, str]]] = {
         "crevast": ("CREVAST 10 mg film-coated tablet", "Film-coated tablet", "ROSUVASTATIN"),
@@ -729,12 +752,42 @@ class RealAnswers:
         "diostar-80": ("DIOSTAR 80 mg film-coated tablet", "Film-coated tablet", "VALSARTAN"),
         "diostar-160": ("DIOSTAR 160 mg film-coated tablet", "Film-coated tablet", "VALSARTAN"),
         "diostar-plus": ("DIOSTAR PLUS", "Film-coated tablet", "VALSARTAN"),
+        "neupro-4": ("NEUPRO 4 MG/24 HRS TRANSDERMAL PATCHES", "Transdermal patch", "ROTIGOTINE"),
+        "neupro-8": ("NEUPRO 8 mg/24 hrs Transdermal Patches", "Transdermal patch", "ROTIGOTINE"),
+        "exelon-3": ("EXELON 3 mg capsule", "Capsule", "RIVASTIGMINE"),
+        "exelon-9.5": (
+            "EXELON 9.5MG-24H TRANSDERMAL PATCHES",
+            "Transdermal patch",
+            "RIVASTIGMINE",
+        ),
+        "exelon-4.6": (
+            "EXELON 4.6MG-24H TRANSDERMAL PATCHES",
+            "Transdermal patch",
+            "RIVASTIGMINE",
+        ),
+        "plegridy-125": (
+            "PLEGRIDY 125 mcg solution for injection",
+            "Solution for injection in pre-filled pen",
+            "PEGINTERFERON BETA-1A",
+        ),
+        "plegridy-start": (
+            "PLEGRIDY 63-94 mcg solution for injection",
+            "Solution for injection in pre-filled pen",
+            "PEGINTERFERON BETA-1A",
+        ),
     }
     # the ingredients of those above where they matter, as SFDA states them
     DETAILS: ClassVar[dict[str, tuple[tuple[str, str, str], ...]]] = {
         "diostar-80": (("VALSARTAN", "80", "mg"),),
         "diostar-160": (("VALSARTAN", "160", "mg"),),
         "diostar-plus": (("VALSARTAN", "80", "mg"), ("HYDROCHLOROTHIAZIDE", "12.5", "mg")),
+        "neupro-4": (("ROTIGOTINE", "4", "mg"),),
+        "neupro-8": (("ROTIGOTINE", "8", "mg"),),
+        "exelon-3": (("RIVASTIGMINE", "3", "mg"),),
+        "exelon-9.5": (("RIVASTIGMINE", "9.5", "mg"),),
+        "exelon-4.6": (("RIVASTIGMINE", "4.6", "mg"),),
+        "plegridy-125": (("PEGINTERFERON BETA-1A", "125", "µg"),),
+        "plegridy-start": (("PEGINTERFERON BETA-1A", "63", "µg"),),
     }
 
     async def search(self, query: Any) -> SearchResult:

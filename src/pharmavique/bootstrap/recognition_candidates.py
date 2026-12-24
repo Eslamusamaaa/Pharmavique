@@ -72,14 +72,22 @@ _PER_ONE_ML = re.compile(
 )
 
 
+# "9.5 mg/24h", "5 mcg/hour": how long a patch gives it, which is no amount
+_PER_TIME = re.compile(r"\s*(?:[/\\-]|\bper\b)\s*\d*\s*(?:h|hrs?|hours?|days?)\b", re.IGNORECASE)
+
+
 # How often each amount is written: "10/10" is two amounts, and not the 10 of "10/20".
 Amounts = Counter[Decimal]
+
+
+def _plain(text: str) -> str:
+    return _PER_TIME.sub(" ", plain_amounts(text))
 
 
 def _amounts(text: str, bare: Decimal = _BARE[0]) -> Amounts:
     """The amounts written in a text, in mg (or IU); a number without a unit counts as `bare`."""
     found: Amounts = Counter()
-    for number, unit in _AMOUNT.findall(_NUMBER_OF_A_NAME.sub(" ", plain_amounts(text))):
+    for number, unit in _AMOUNT.findall(_NUMBER_OF_A_NAME.sub(" ", _plain(text))):
         try:
             value = Decimal(number.replace(",", "."))
         except InvalidOperation:
@@ -226,6 +234,12 @@ def _same_per_ml(query: str, card: ProductCard) -> bool:
     return _strength(_per_ml(query), views) == "same"
 
 
+def _joined(text: str) -> int:
+    """How many strengths are written together: 2 in "80/12.5 mg"."""
+    counts = (_amounts(found.group()).total() for found in _JOINED.finditer(_plain(text)))
+    return max(counts, default=0)
+
+
 def _read_strength(query: str, card: ProductCard) -> Strength:
     """How the strength of a read line fits a product, whichever unit a number without one has."""
     if _same_per_ml(query, card):
@@ -234,9 +248,11 @@ def _read_strength(query: str, card: ProductCard) -> Strength:
     fits = [_strength(_amounts(query, bare), views) for bare in _BARE]
     order: tuple[Strength, ...] = ("same", "part", "unknown", "other")
     best = next(kind for kind in order if kind in fits)
-    joined = [_amounts(found.group()).total() for found in _JOINED.finditer(plain_amounts(query))]
-    if best == "part" and card.ingredients and max(joined, default=0) > len(card.ingredients):
-        return "other"  # "80/12.5 mg" is not DIOSTAR 80 mg: a second ingredient was read
+    # "80/12.5 mg" is not DIOSTAR 80 mg: a second ingredient was read. A name may itself write more
+    # strengths than it has ingredients ("PLEGRIDY 63-94 mcg", a pack of two)
+    theirs = max(len(card.ingredients), _joined(card.trade_name_en or ""))
+    if best == "part" and card.ingredients and _joined(query) > theirs:
+        return "other"
     return best
 
 
