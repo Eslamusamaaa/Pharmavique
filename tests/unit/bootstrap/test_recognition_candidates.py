@@ -317,6 +317,29 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
     "0101244649": ("FORTEO 20 MCG per 80MCL", None, (("TERIPARATIDE", "250", "µ/ml"),)),
     "2301221622": ("Pulmirema 1 mg", None, (("BUDESONIDE", "0.5", "mg/ml"),)),
     "2301221623": ("Pulmirema 0.5 mg", None, (("BUDESONIDE", "0.25", "mg/ml"),)),
+    # syringes that hold the same per ml, and a suspension whose name has no strength
+    "23-883-19": (
+        "CLEXANE 40MG\\0.4ML PREFILLED SYRINGE",
+        None,
+        (("ENOXAPARIN SODIUM", "4000", "mg"),),
+    ),
+    "2111246319": (
+        "CLEXANE 80MG\\0.8ML PREFILLED SYRINGE",
+        None,
+        (("ENOXAPARIN SODIUM", "8000", "mg"),),
+    ),
+    "2108234010": (
+        "BINOCRIT 1000 I.U/0.5 ml Solution For Injection",
+        None,
+        (("EPOETIN ALFA", "1000", "IU"),),
+    ),
+    "2108234015": (
+        "BINOCRIT 2000 I.U/1.0 ml Solution For Injection",
+        None,
+        (("EPOETIN ALFA", "2000", "IU"),),
+    ),
+    "1910234361": ("PROFINAL Pediatric Suspension", None, (("IBUPROFEN", "20", "mg/ml"),)),
+    "1311222897": ("PROFINAL 400 mg film-coated tablets", None, (("IBUPROFEN", "400", "mg"),)),
     # and two that state per ml what is in 5 ml
     "0809211024": (
         "AUGMENTIN 228 MG-5ML Powder for oral suspension",
@@ -403,6 +426,7 @@ async def test_a_total_written_on_the_box_matches_the_sum_of_the_ingredients() -
         ("Cefix 20 mg/ml", "2009211068", "1011211296"),
         ("Cefix 100 mg/5 ml", "2009211068", "1011211296"),
         ("Forteo 250 micrograms/ml", "2009211068", "0101244649"),
+        ("Profinal 100 mg/5 ml", "1311222897", "1910234361"),
         ("Augmentin 228 mg/5 ml", "0809211026", "0809211024"),
         ("Augmentin 457 mg/5 ml", "0809211024", "0809211026"),
     ],
@@ -411,6 +435,21 @@ async def test_a_strength_per_ml_is_the_product_that_names_its_total(
     written: str, wrong: str, right: str
 ) -> None:
     # 411 products would have been called another strength with their own strength on the box
+    assert await twins(written, wrong, right) == [right, wrong]
+
+
+@pytest.mark.parametrize(
+    ("written", "wrong", "right"),
+    [
+        ("Clexane 80 mg/0.8 ml", "23-883-19", "2111246319"),
+        ("Clexane 40mg/0.4ml", "2111246319", "23-883-19"),
+        ("Binocrit 1000 IU/0.5 ml", "2108234015", "2108234010"),
+        ("Binocrit 2,000 IU/1 ml", "2108234010", "2108234015"),
+    ],
+)
+async def test_syringes_that_hold_the_same_per_ml_are_told_apart_by_the_whole_amount(
+    written: str, wrong: str, right: str
+) -> None:
     assert await twins(written, wrong, right) == [right, wrong]
 
 

@@ -55,6 +55,10 @@ _AMOUNT_PER_VOLUME = re.compile(
     rf"({_NUMBER})\s*({UNIT_PATTERN}|\u00b5)\s*[/\\-]\s*({_NUMBER})?\s*(?:ml|\u0645\u0644)\b",
     re.IGNORECASE,
 )
+# "100 mg/ml" says how strong a liquid is, "80mg/0.8ml" also how much one syringe or spoon holds
+_PER_ONE_ML = re.compile(
+    rf"{_NUMBER}\s*(?:{UNIT_PATTERN}|\u00b5)\s*[/\\-]\s*(?:ml|\u0645\u0644)\b", re.IGNORECASE
+)
 
 
 def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
@@ -192,9 +196,13 @@ def _strength(read: frozenset[Decimal], views: list[frozenset[Decimal]]) -> Stre
 def _same_per_ml(query: str, card: ProductCard) -> bool:
     """Whether a strength read per volume is the product's: "20 mg/ml" is "CEFIX 100MG-5ML". It can
     only confirm. SFDA's details state per ml what is in 5 ml for some suspensions ("200 mg/ml"
-    for AUGMENTIN 228 MG-5ML), so another number there proves nothing."""
+    for AUGMENTIN 228 MG-5ML), so another number there proves nothing. Where both give a whole
+    amount, that is compared instead: CLEXANE syringes of 40 mg and 80 mg hold the same per ml."""
+    name = card.trade_name_en or ""
+    if all(_amounts(_PER_ONE_ML.sub(" ", plain_amounts(text))) for text in (query, name)):
+        return False
     stated = " ".join(f"{line.strength} {line.unit}," for line in card.ingredients)
-    views = [view for view in (_per_ml(card.trade_name_en or ""), _per_ml(stated)) if view]
+    views = [view for view in (_per_ml(name), _per_ml(stated)) if view]
     return _strength(_per_ml(query), views) == "same"
 
 
