@@ -97,7 +97,7 @@ class ExtractThenIdentify:
             return []
         if self._identifier is not None:
             try:
-                found = await self._identifier.identify(text, kind, self._finder)
+                found = await self._identifier.identify(text, kind)
             except Exception:  # any failure of the model: the plain search below still answers
                 found = None
             if found is not None:

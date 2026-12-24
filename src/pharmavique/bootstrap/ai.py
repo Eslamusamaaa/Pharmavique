@@ -56,7 +56,6 @@ from pharmavique.knowledge.infrastructure.postgres import (
     PostgresPassageSearch,
 )
 from pharmavique.recognition.application.extract import ExtractThenIdentify
-from pharmavique.recognition.application.ports import CandidateFinder
 from pharmavique.recognition.application.scan import ScanImage
 from pharmavique.recognition.domain.scans import IdentifiedMedicine, ScanKind
 from pharmavique.recognition.infrastructure.openai_vision import (
@@ -419,9 +418,7 @@ class _LazyIdentifier:
         self._settings = settings
         self._inner: Any | None = None
 
-    async def identify(
-        self, text: str, kind: ScanKind, search: CandidateFinder
-    ) -> list[IdentifiedMedicine]:
+    async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]:
         if self._inner is None:
             from pharmavique.recognition.infrastructure.llm_identifier import (
                 LlmMedicineIdentifier,
@@ -431,7 +428,7 @@ class _LazyIdentifier:
                 build_chat_model(self._settings),
                 timeout=self._settings.scan_identify_timeout_seconds,
             )
-        found: list[IdentifiedMedicine] = await self._inner.identify(text, kind, search)
+        found: list[IdentifiedMedicine] = await self._inner.identify(text, kind)
         return found
 
 
@@ -452,9 +449,9 @@ def build_scanner(
     settings: Settings, *, search: ProductSearch, catalog: ReadProductCardsHandler
 ) -> ScanImage | None:
     """A scan in two stages (AI audit 2026-12): a vision model only reads all the text on the
-    picture, then the chat model finds the medicines in that text with the registry search. Without
-    a chat model, each read line is searched as it is. A box is read by one model, a prescription
-    and a shelf by two at the same time (`reading_pair`)."""
+    picture, then the chat model finds the medicines in that text. Without a chat model, each read
+    line is searched as it is. A box is read by one model, a prescription and a shelf by two at the
+    same time (`reading_pair`)."""
     readers = text_readers(settings)
     if not readers:
         return None

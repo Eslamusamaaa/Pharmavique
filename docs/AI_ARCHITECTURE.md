@@ -20,7 +20,7 @@ Status: **proposal, nothing built.** It follows the owner's decisions in `docs/F
 | Equivalence, price, status | `catalog` and `substitution` | the LLM |
 | Phrase an answer and pick which tool to call | the LLM (`Assistant`) | deciding facts: every fact in an answer must carry a record id |
 
-The vision model is told to **transcribe**, not to identify. Since 2026-12 ([ADR-025](adr/ADR-025-ai-audit-2026-12.md)) a second stage reads that text with a language model and the `search_registry` tool to find which lines are medicines; our code keeps every name as written and drops any line, strength or form that is not in the text, and any dose. (Until 2026-12-24 the model could correct a name to one the search returned, and it renamed boxes to other medicines.) A wrong guess still shows up as a low match score and a confirmation prompt, not as a confident wrong drug. (The `VisionReader` named below is now `TextReader`.)
+The vision model is told to **transcribe**, not to identify. Since 2026-12 ([ADR-025](adr/ADR-025-ai-audit-2026-12.md)) a second stage gives that text to a language model, in one request and with no tools, to find which lines are medicines; our code keeps every name as written and drops any line, strength or form that is not in the text, and any dose. (Until 2026-12-24 the model could correct a name to one the search returned, and it renamed boxes to other medicines.) A wrong guess still shows up as a low match score and a confirmation prompt, not as a confident wrong drug. (The `VisionReader` named below is now `TextReader`.)
 
 ## 3. Contexts (changes to `ARCHITECTURE.md` section 2.1)
 

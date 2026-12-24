@@ -1,5 +1,5 @@
-"""A scan in two stages: the text reader only extracts, the identifier finds the medicines with the
-registry search, and the identifier's answer is checked against the text and the search."""
+"""A scan in two stages: the text reader only extracts, the identifier finds the medicines in that
+text, and its answer is checked against the text."""
 
 from collections.abc import Sequence
 from typing import ClassVar
@@ -7,7 +7,6 @@ from typing import ClassVar
 import pytest
 
 from pharmavique.recognition.application.extract import ExtractThenIdentify
-from pharmavique.recognition.application.ports import CandidateFinder
 from pharmavique.recognition.domain.scans import (
     ExtractedLine,
     IdentifiedMedicine,
@@ -46,17 +45,12 @@ class Finder:
 
 
 class Identifier:
-    def __init__(self, answer: list[IdentifiedMedicine] | Exception, search_for: str = "") -> None:
+    def __init__(self, answer: list[IdentifiedMedicine] | Exception) -> None:
         self.answer = answer
-        self.search_for = search_for
         self.seen_text = ""
 
-    async def identify(
-        self, text: str, kind: ScanKind, search: CandidateFinder
-    ) -> list[IdentifiedMedicine]:
+    async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]:
         self.seen_text = text
-        if self.search_for:
-            await search.find(self.search_for, 5)
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
@@ -104,14 +98,8 @@ async def test_the_identifier_gets_the_whole_text_and_picks_the_medicine_out_of_
 async def test_the_identifier_never_changes_a_letter_or_a_number_of_the_name(
     kind: ScanKind, written: str, answered: str
 ) -> None:
-    class Nearest:
-        """As the registry search: it always has a closest product, however far it is."""
-
-        async def find(self, query: str, limit: int) -> list[MatchCandidate]:
-            return [MatchCandidate("r1", None, answered, 0.3)]
-
-    identifier = Identifier([IdentifiedMedicine(written, answered, None, None)], search_for=written)
-    scan = ExtractThenIdentify(Reader(f"Rx\n{written}"), identifier, Nearest())
+    identifier = Identifier([IdentifiedMedicine(written, answered, None, None)])
+    scan = ExtractThenIdentify(Reader(f"Rx\n{written}"), identifier, Finder())
 
     (line,) = await scan.read(b"IMG", "image/png", kind)
 
@@ -207,8 +195,7 @@ async def test_a_medicine_that_is_not_in_the_text_is_dropped() -> None:
         [
             IdentifiedMedicine("Augmentn", "Augmentn", None, None),
             IdentifiedMedicine("Panadol Extra", "PANADOL EXTRA", None, None),  # never on the photo
-        ],
-        search_for="Augmentin",
+        ]
     )
 
     lines = await read(identifier)
@@ -217,9 +204,7 @@ async def test_a_medicine_that_is_not_in_the_text_is_dropped() -> None:
 
 
 async def test_a_strength_that_is_not_in_the_text_is_not_kept() -> None:
-    identifier = Identifier(
-        [IdentifiedMedicine("Augmentn", "AUGMENTIN", "625 mg", None)], search_for="Augmentin"
-    )
+    identifier = Identifier([IdentifiedMedicine("Augmentn", "AUGMENTIN", "625 mg", None)])
 
     (line,) = await read(identifier)
 
@@ -229,10 +214,7 @@ async def test_a_strength_that_is_not_in_the_text_is_not_kept() -> None:
 async def test_a_prescription_line_never_shows_the_written_line_which_can_hold_a_dose() -> None:
     scan = ExtractThenIdentify(
         Reader("Rx\nAugmentn 1 g 1x2 for 7 days"),
-        Identifier(
-            [IdentifiedMedicine("Augmentn 1 g 1x2 for 7 days", "AUGMENTIN", "1 g", None)],
-            search_for="Augmentin",
-        ),
+        Identifier([IdentifiedMedicine("Augmentn 1 g 1x2 for 7 days", "AUGMENTIN", "1 g", None)]),
         Finder(),
     )
 
@@ -334,9 +316,7 @@ async def test_a_registry_name_with_another_strength_than_the_one_written_is_not
     # QA 2026-12-02: "Amoxil 250mg/5ml" was named as the 125 mg/5 ml suspension, marked confident
     scan = ExtractThenIdentify(
         Reader(f"Rx\n{AMOXIL_LINE}"),
-        Identifier(
-            [IdentifiedMedicine(AMOXIL_LINE, AMOXIL_125, None, "suspension")], search_for="Amoxil"
-        ),
+        Identifier([IdentifiedMedicine(AMOXIL_LINE, AMOXIL_125, None, "suspension")]),
         Finder((AMOXIL_125, "AMOXIL POWDER FOR ORAL SUSPENSION FORTE 250MG-5ML")),
     )
 
@@ -407,9 +387,7 @@ class EachLine:
     def __init__(self) -> None:
         self.seen_text = ""
 
-    async def identify(
-        self, text: str, kind: ScanKind, search: CandidateFinder
-    ) -> list[IdentifiedMedicine]:
+    async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]:
         self.seen_text = text
         return [IdentifiedMedicine(line, line, None, None) for line in text.splitlines()]
 
@@ -471,9 +449,7 @@ async def test_the_list_of_a_shelf_is_taken_as_it_was_read_and_no_model_goes_ove
     # The model dropped 8 of 20 names of one shelf and renamed the other 12. The reader answers a
     # shelf with names only, so there is nothing left to pick out.
     class NeverAsked:
-        async def identify(
-            self, text: str, kind: ScanKind, search: CandidateFinder
-        ) -> list[IdentifiedMedicine]:
+        async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]:
             raise AssertionError("asked about a shelf")
 
     text = "Musidin\n312.5mg/5ml\nLodopin-V 5mg/60 mg Tablets"  # a strength alone names nothing
@@ -562,10 +538,7 @@ async def test_both_readers_are_asked_at_the_same_time() -> None:
 
 async def test_a_name_is_sure_only_when_both_readers_wrote_that_very_name() -> None:
     class Corrects:
-        async def identify(
-            self, text: str, kind: ScanKind, search: CandidateFinder
-        ) -> list[IdentifiedMedicine]:
-            await search.find("Augmentin", 5)
+        async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]:
             return [IdentifiedMedicine(text.splitlines()[0], "AUGMENTIN", None, None)]
 
     async def read(first: str, second: str) -> tuple[str, bool]:

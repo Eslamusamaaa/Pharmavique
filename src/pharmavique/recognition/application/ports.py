@@ -4,9 +4,9 @@ A scan has two stages with separate jobs (AI audit 2026-12):
 
 1. `TextReader` (a vision model or an OCR engine) only extracts: every piece of text on the image,
    or the names printed on the boxes of a shelf.
-2. `MedicineIdentifier` (a language model with the registry search as its tool) decides which of
-   that text names medicines, and picks the name, strength and form out of each line. It never
-   corrects a name. A shelf needs no second stage: its reader answers with names only.
+2. `MedicineIdentifier` (a language model) decides which of that text names medicines, and picks
+   the name, strength and form out of each line. It never corrects a name. A shelf needs no second
+   stage: its reader answers with names only.
 
 `VisionReader` is what the scan use case consumes: an image in, medicine lines out.
 """
@@ -44,9 +44,7 @@ class TextReader(Protocol):
 
 
 class MedicineIdentifier(Protocol):
-    """Finds the medicines in extracted text, using `search` to look names up in the registry.
-    Raises when it cannot answer (the use case then falls back to a plain search per line)."""
+    """Finds the medicines in extracted text. Raises when it cannot answer (the use case then falls
+    back to a plain search per line)."""
 
-    async def identify(
-        self, text: str, kind: ScanKind, search: CandidateFinder
-    ) -> list[IdentifiedMedicine]: ...
+    async def identify(self, text: str, kind: ScanKind) -> list[IdentifiedMedicine]: ...

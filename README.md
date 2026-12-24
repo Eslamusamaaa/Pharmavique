@@ -194,8 +194,8 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
    search. A box is read by one model, with others behind it when it fails (Cloudflare Llama 4 Scout,
    Mistral Small 3.1, then free OpenRouter models). A prescription and a shelf are read by
    Scout and Mistral at the same time: a name that only one of them wrote is never called sure.
-3. **Identification.** A language model reads that text, searches the registry (`search_registry`) and
-   says which lines are medicines. Our code checks its answer: the line must be in the text, the name
+3. **Identification.** A language model gets that text, in one request and with no tools, and says
+   which lines are medicines. Our code checks its answer: the line must be in the text, the name
    stays as written, a strength must be in the text and must not be a dose
    ([ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md)). On a shelf, or without a language model, each line is
    searched directly.
@@ -255,7 +255,7 @@ the text cut into cited chunks for the assistant.
 | Reranking | `Reranker` | `CloudflareReranker` | Cloudflare `bge-reranker-base` (the search order stays when it fails) |
 | Web search | `WebSearch` | `TavilyWebSearch` | Tavily, limited to 13 health sites |
 | Scan, stage 1: read the text | `TextReader` | `OpenAICompatibleTextReader`, `FallbackTextReader` | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct` and `@cf/mistralai/mistral-small-3.1-24b-instruct` (together on a prescription and a shelf, in that order on a box), then OpenRouter `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free` |
-| Scan, stage 2: find the medicines | `MedicineIdentifier` | `LlmMedicineIdentifier` (tool: `search_registry`) | the assistant's chat model chain |
+| Scan, stage 2: find the medicines | `MedicineIdentifier` | `LlmMedicineIdentifier` (one request, no tools) | the assistant's chat model chain |
 | Claim check of web and document answers | `ClaimChecker` | `ModelClaimChecker` | the assistant's chat model chain |
 | OCR of scanned documents | none (a command-line tool) | `VisionOcr` (`foundation/ocr.py`, PDF pages drawn with PDFium) | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then `@cf/mistralai/mistral-small-3.1-24b-instruct` |
 | Speech to text | `SpeechToText` | `GroqSpeechToText` | Groq `whisper-large-v3-turbo` |

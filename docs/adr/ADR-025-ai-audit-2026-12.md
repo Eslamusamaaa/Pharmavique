@@ -34,7 +34,8 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
     free OpenRouter models.
   - A `MedicineIdentifier` port, an LLM with a `search_registry` tool
     (`LlmMedicineIdentifier`), reads that text, searches the registry as often as it needs, and
-    names the medicines.
+    names the medicines. (Since 2026-12-24 it is asked once and has no tool, see the amendment at
+    the end.)
   - Our code (`ExtractThenIdentify`) checks every answer:
     - the source line must appear in the transcription;
     - a name that differs from the text must be one the search returned (replaced on 2026-12-24: a
@@ -170,6 +171,12 @@ own changes are in [ADR-015](ADR-015-shelf-scan.md).
   Mirabet became Betmiga, Livliv became Livial. It corrected no misread name on seven shelves. Now only
   spaces, marks and case may differ from the written line. A misread name stays as read and
   `uncertain`, with the closest registered names under it for a person to choose from.
+- **So the identifier no longer searches.** The search was its tool for correcting names. Since it may not
+  change one, it searched the names it had read only to answer them as read. Without the tool the same
+  texts gave the same results: 12 of 23 names on 8 prescriptions (11 with it), 7 of 9 on 9 boxes (7), and
+  5 extra lines on those boxes instead of 9. A scan now asks the chat model once instead of twice or more,
+  out of 100 free requests a day for each model. With the tool, `gpt-oss-120b` also failed 23 of 31
+  requests: it called a tool named "JSON", which does not exist.
 - **Two models read a prescription at the same time**: Llama 4 Scout, whose names are taken because it
   reads handwriting better, and Mistral Small 3.1, which only confirms them (or stands in when Scout
   fails). A name that only one of them wrote is never `confident`: alone, Mistral wrote "Motilium" for a
