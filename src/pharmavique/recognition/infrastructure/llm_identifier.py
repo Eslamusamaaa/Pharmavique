@@ -39,6 +39,11 @@ The text may hold misread letters, split or joined words, and lines that are not
 Rules: never add a medicine that is not in the text; never correct a name or replace it with one
 from the registry, even when it looks misread: a person does that; never read or repeat doses,
 frequencies, durations or instructions; {{"medicines": []}} when there is none."""
+# Told for a box only: its strength and form were given to the ingredient, on a line that the app
+# does not show, and the line of the trade name lacked them (8 of 16 real boxes, 2026-12-24).
+_ONE_BOX = """
+On a box, the active ingredient printed with a trade name is the same medicine, not another one:
+answer the trade name once, with the strength and the form written anywhere on the box."""
 _JSON = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -113,11 +118,12 @@ class LlmMedicineIdentifier:
         # the shared tool loop (assistant speed plan D1): same rounds and last word as before
         from pharmavique.foundation.agent_loop import final_text, run_tool_loop
 
+        rule = _ONE_BOX if kind is ScanKind.BOX else ""
         messages = await run_tool_loop(
             self._model,
             [search_registry],
             [HumanMessage(f"TEXT READ FROM THE PHOTO:\n{text}")],
-            prompt=(SystemMessage(_PROMPT.format(what=_WHAT[kind])),),
+            prompt=(SystemMessage(_PROMPT.format(what=_WHAT[kind]) + rule),),
             max_rounds=MAX_ROUNDS,
             last_word="Answer now with the JSON only.",
             recursion_limit=4 * MAX_ROUNDS + 4,

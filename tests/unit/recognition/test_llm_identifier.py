@@ -65,6 +65,23 @@ class Model:
         )
 
 
+async def test_only_for_a_box_the_model_is_told_that_its_ingredient_is_no_other_medicine() -> None:
+    # Real boxes, 2026-12-24: the strength and form of CLARA, a syrup, came back on a second line,
+    # "Loratadine", and the line of the box, the only one the app shows, had none.
+    told = {}
+    for kind in ScanKind:
+        model = Model()
+        await LlmMedicineIdentifier(model).identify("Augmentn 1 g", kind, Finder())
+        told[kind] = model.seen[0][0].content
+
+    rule = "active ingredient printed with a trade name is the same medicine"
+    assert {kind: rule in " ".join(prompt.split()) for kind, prompt in told.items()} == {
+        ScanKind.BOX: True,
+        ScanKind.PRESCRIPTION: False,
+        ScanKind.SHELF: False,
+    }
+
+
 async def test_the_model_searches_the_registry_then_answers() -> None:
     model, finder = Model(), Finder()
 
