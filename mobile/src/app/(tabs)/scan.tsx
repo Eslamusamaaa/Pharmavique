@@ -46,7 +46,8 @@ type Kind = 'box' | 'prescription';
 
 // the square code on Saudi boxes, and the line barcode of older ones
 const CODES = { barcodeTypes: ['datamatrix' as const, 'ean13' as const] };
-const openDrug = (register: string) => router.push({ pathname: '/drug/[register]', params: { register } });
+const openDrug = (register: string, expiry: string | null) =>
+  router.push({ pathname: '/drug/[register]', params: { register, ...(expiry ? { expiry } : {}) } });
 type Stage =
   | { kind: 'camera' }
   | { kind: 'reading'; photo: string }
@@ -103,14 +104,14 @@ function ScanScreen() {
   };
 
   // The person says the box is this product: kept with their account, then the product opens.
-  const link = async (gtin: string, register: string) => {
+  const link = async (box: BoxCode, register: string) => {
     try {
-      await confirmBarcode(gtin, register);
+      await confirmBarcode(box.gtin, register);
     } catch {
       // the product still opens; the next scan of this box asks again
     }
     forgetCode();
-    openDrug(register);
+    openDrug(register, box.expiry);
   };
 
   // The camera runs only while this tab is on screen.
@@ -155,7 +156,7 @@ function ScanScreen() {
         photo={stage.photo}
         result={stage.result}
         code={scanned?.box ?? null}
-        onLink={(register) => scanned && link(scanned.box.gtin, register)}
+        onLink={(register) => scanned && link(scanned.box, register)}
         onBack={reset}
       />
     );
@@ -203,8 +204,8 @@ function ScanScreen() {
         {stage.kind === 'camera' && kind === 'box' && scanned ? (
           <BoxCodeCard
             scanned={scanned}
-            onOpen={openDrug}
-            onConfirm={(register) => link(scanned.box.gtin, register)}
+            onOpen={(register) => openDrug(register, scanned.box.expiry)}
+            onConfirm={(register) => link(scanned.box, register)}
             onReject={() =>
               setScanned({ ...scanned, match: { gtin: scanned.box.gtin, status: 'unknown', product: null } })
             }

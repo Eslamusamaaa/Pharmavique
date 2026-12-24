@@ -1,5 +1,5 @@
 // What SFDA changed or published about MY medicines only: a price, a withdrawal, a return to the list,
-// a shortage, a safety notice.
+// a shortage, a safety notice. Next to it, reminders of the dates I wrote for my own boxes.
 import { router } from 'expo-router';
 import { BellIcon } from '@/components/icons';
 import { Pressable, View } from 'react-native';
@@ -7,6 +7,7 @@ import { Pressable, View } from 'react-native';
 import { displayName } from '@/api/client';
 import { markAlertsRead, type AlertItem, type Alerts } from '@/api/me';
 import { Card, H2, Row, T } from '@/components/ui';
+import { showDay } from '@/scan/dates';
 import { useTheme } from '@/theme';
 
 const KIND_AR: Record<AlertItem['kind'], string> = {
@@ -16,6 +17,8 @@ const KIND_AR: Record<AlertItem['kind'], string> = {
   shortage: 'الهيئة أضافته لقائمة نقص الأدوية',
   shortage_resolved: 'الهيئة تقول إن نقصه انتهى',
   safety_notice: 'الهيئة نشرت تنبيه سلامة يذكره',
+  expiry_soon: 'تاريخ انتهاء علبتك',
+  buy_again_soon: 'تاريخ الشراء اللي سجلته',
 };
 
 function detail(a: AlertItem): string {
@@ -23,6 +26,7 @@ function detail(a: AlertItem): string {
     const { old_price: from, new_price: to } = a.details;
     if (from && to) return `${KIND_AR[a.kind]}: من ${from} إلى ${to}`;
   }
+  if (a.details.date) return `${KIND_AR[a.kind]}: ${showDay(a.details.date).text}`;
   let label = KIND_AR[a.kind] ?? 'فيه تحديث من الهيئة';
   if (a.kind === 'safety_notice' && a.details.about === 'substance') label = 'الهيئة نشرت تنبيه سلامة عن مادة فعالة فيه';
   if (a.details.list_name === 'drugs-circulars') label = 'الهيئة نشرت تعميم سحب أو تحذير يذكره';

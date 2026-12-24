@@ -13,6 +13,7 @@ import {
   getAlerts,
   getAllergies,
   getCurrentInteractions,
+  getFeatures,
   getSaved,
   removeAllergy,
   removeMedicine,
@@ -38,6 +39,7 @@ export default function Medicines() {
   const [allergies, setAllergies] = useState<string[]>([]);
   const [alerts, setAlerts] = useState<Alerts | null>(null);
   const [among, setAmong] = useState<CurrentInteractions | null>(null);
+  const [dates, setDates] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -59,6 +61,10 @@ export default function Medicines() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    getFeatures().then((f) => setDates(f.reminders));
   }, []);
 
   useEffect(() => {
@@ -149,6 +155,8 @@ export default function Medicines() {
               <SavedCard
                 key={m.register_number}
                 item={m}
+                dates={dates}
+                onChanged={load}
                 onToggle={() => run(() => setMedicineStatus(m.register_number, m.status === 'past' ? 'current' : 'past'))}
                 onRemove={() => run(() => removeMedicine(m.register_number))}
               />

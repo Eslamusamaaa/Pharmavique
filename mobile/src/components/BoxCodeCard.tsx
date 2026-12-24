@@ -4,23 +4,16 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { displayName, type BarcodeMatch } from '@/api/client';
 import { Pill, Row, T } from '@/components/ui';
+import { showDay } from '@/scan/dates';
 import type { BoxCode } from '@/scan/gs1';
 import { cardShadow, radius, useTheme } from '@/theme';
 
 export type Scanned = { box: BoxCode; match: BarcodeMatch | null; failed: boolean };
 
-/** "31/03/2027", and whether that day has passed. */
-export function expiryText(expiry: string): { text: string; passed: boolean } {
-  const [year, month, day] = expiry.split('-');
-  const today = new Date();
-  const now = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  return { text: `${day}/${month}/${year}`, passed: expiry < now };
-}
-
 export function ExpiryLine({ expiry }: { expiry: string | null }) {
   const { c } = useTheme();
   if (!expiry) return null;
-  const { text, passed } = expiryText(expiry);
+  const { text, passed } = showDay(expiry);
   return (
     <T size={13.5} weight={600} color={passed ? c.wn : c.ink2}>
       {passed ? `تاريخ الانتهاء على العلبة فات: ${text}. اسأل الصيدلي` : `تاريخ الانتهاء على العلبة: ${text}`}

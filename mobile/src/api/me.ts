@@ -21,6 +21,8 @@ export type SavedMedicine = {
   added_at: string;
   status: MedicineStatus; // the person's own record: taken now, or taken before
   status_changed_at: string | null;
+  expires_on: string | null; // "2027-03-31": the person's own box
+  buy_again_on: string | null;
   product: Product | null;
   allergy_matches: AllergyMatch[];
 };
@@ -29,7 +31,7 @@ export type SavedMedicines = { count: number; items: SavedMedicine[]; allergy_no
 
 export type AlertItem = {
   id: string;
-  kind: 'price_changed' | 'withdrawn' | 'relisted' | 'shortage' | 'shortage_resolved' | 'safety_notice';
+  kind: 'price_changed' | 'withdrawn' | 'relisted' | 'shortage' | 'shortage_resolved' | 'safety_notice' | 'expiry_soon' | 'buy_again_soon';
   register_number: string;
   product: Product | null;
   occurred_at: string;
@@ -91,6 +93,10 @@ export const getAllergyCheck = (register: string, signal?: AbortSignal) =>
 export const setMedicineStatus = (register: string, status: MedicineStatus) =>
   authed<void>('PUT', `/v1/me/medicines/${encodeURIComponent(register)}/status`, { status });
 
+/** Only the dates given change; null clears one. */
+export const setMedicineDates = (register: string, dates: { expires_on?: string | null; buy_again_on?: string | null }) =>
+  authed<void>('PATCH', `/v1/me/medicines/${encodeURIComponent(register)}/dates`, dates);
+
 export type HistoryFinding = {
   kind: 'interaction' | 'duplicate_ingredient';
   severity: string | null; // as the source rates it
@@ -137,11 +143,11 @@ export type ShelfItem = { register_number: string; added_at: string; product: Pr
 export type Shelf = { count: number; items: ShelfItem[]; note: string };
 
 /** Optional features this server has switched on (public). */
-export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean };
+export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean };
 
 // When the server cannot be asked, optional screens stay hidden and a guest is asked to sign in
 // (the server refuses a guest anyway while `login_for_ai` is on).
-const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false };
+const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false };
 
 export async function getFeatures(signal?: AbortSignal): Promise<Features> {
   try {

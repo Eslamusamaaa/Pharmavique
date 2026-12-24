@@ -6,17 +6,22 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { displayName } from '@/api/client';
 import type { SavedMedicine } from '@/api/me';
 import { DrugPicture } from '@/components/DrugPicture';
+import { MedicineDates } from '@/components/medicines/MedicineDates';
 import { Card, Pill, Row, T } from '@/components/ui';
 import { useTheme } from '@/theme';
 
 export function SavedCard({
   item,
+  dates,
   onToggle,
   onRemove,
+  onChanged,
 }: {
   item: SavedMedicine;
+  dates: boolean; // the server keeps expiry and buy-again dates
   onToggle: () => void;
   onRemove: () => void;
+  onChanged: () => void;
 }) {
   const { c } = useTheme();
   const past = item.status === 'past';
@@ -51,6 +56,7 @@ export function SavedCard({
           icon={<WarningIcon size={14} color={c.wn} weight="fill" />}
         />
       ))}
+      {dates && !past ? <MedicineDates item={item} onSaved={onChanged} /> : null}
       <Pressable onPress={onToggle} accessibilityRole="button" style={styles.toggle}>
         <T size={13.5} weight={600} color={c.pr}>
           {past ? 'آخذه الحين' : 'ما آخذه الحين (كنت آخذه قبل)'}

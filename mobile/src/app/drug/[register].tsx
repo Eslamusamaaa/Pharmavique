@@ -37,10 +37,12 @@ import {
   type Shortage,
   type SimilarNames,
 } from '@/api/client';
-import { arabicMeError, getAllergyCheck, getHistoryCheck, saveMedicine, type AllergyCheck, type HistoryCheck } from '@/api/me';
+import { arabicMeError, getAllergyCheck, getFeatures, getHistoryCheck, saveMedicine, type AllergyCheck, type HistoryCheck } from '@/api/me';
 import { HistoryCard } from '@/components/history-card';
+import { SaveExpiry } from '@/components/medicines/MedicineDates';
 import { DrugPicture, type PictureKind } from '@/components/DrugPicture';
 import { Card, DisclaimerBar, H2, Loading, Message, Pill, Row, T, TrustBadge } from '@/components/ui';
+import { parseDay } from '@/scan/dates';
 import { useAccount } from '@/state/auth';
 import { cardShadow, radius, useTheme } from '@/theme';
 
@@ -75,7 +77,7 @@ function possibleBrand(shortage: Shortage): string {
 export default function DrugScreen() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { register } = useLocalSearchParams<{ register: string }>();
+  const { register, expiry } = useLocalSearchParams<{ register: string; expiry?: string }>();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [picture, setPicture] = useState<PictureKind>('exact');
   const [same, setSame] = useState<SameIngredient[] | null>(null);
@@ -86,6 +88,8 @@ export default function DrugScreen() {
   const [allergy, setAllergy] = useState<AllergyCheck | null>(null);
   const [history, setHistory] = useState<HistoryCheck | null>(null);
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [reminders, setReminders] = useState(false);
+  const boxExpiry = expiry && account && reminders ? parseDay(expiry) : null; // read from the scanned box
   const [sort, setSort] = useState<'price' | 'name'>('price');
 
   useEffect(() => {
@@ -134,6 +138,10 @@ export default function DrugScreen() {
       .catch(() => setHistory(null));
     return () => controller.abort();
   }, [register, account]);
+
+  useEffect(() => {
+    if (expiry) getFeatures().then((f) => setReminders(f.reminders));
+  }, [expiry]);
 
   const save = () => {
     if (!account) {
@@ -216,6 +224,8 @@ export default function DrugScreen() {
       {header}
       <DisclaimerBar />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}>
+        {boxExpiry ? <SaveExpiry register={d.register_number} expiry={boxExpiry} /> : null}
+
         {/* name, register number, trust badge, fetched date and source, status chips */}
         <View style={{ gap: 6 }}>
           <View style={{ alignItems: 'center', marginBottom: 8 }}>
