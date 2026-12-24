@@ -314,6 +314,32 @@ async def test_recorded_interactions_among_the_medicines_i_take_now(
     assert body["complete"] is False
 
 
+async def test_the_list_names_what_the_source_cannot_judge_and_what_was_not_compared(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    me = headers(uuid4())
+    await save(client, me, "1", "3", "5")
+    monkeypatch.delitem(CARDS, "3")  # no longer in the registry
+
+    body = (await client.get("/v1/me/history/interactions", headers=me)).json()
+
+    assert body["unmatched"] == [{"register_number": "5", "ingredient": "CAFFEINE"}]
+    assert body["not_compared"] == ["3"]
+
+
+async def test_medicines_beyond_the_limit_are_named_as_not_compared(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    me = headers(uuid4())
+    monkeypatch.setattr("pharmavique.bootstrap.history.MAX_COMPARED", 2)
+    await save(client, me, "1", "2", "3")
+
+    body = (await client.get("/v1/me/history/interactions", headers=me)).json()
+
+    assert [m["register_number"] for m in body["medicines"]] == ["1", "2"]
+    assert body["not_compared"] == ["3"]
+
+
 async def test_with_fewer_than_two_current_medicines_there_is_nothing_to_compare(
     client: httpx.AsyncClient,
 ) -> None:

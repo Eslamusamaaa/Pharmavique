@@ -86,9 +86,16 @@ class HistoryCheckOut(BaseModel):
     disclaimer: str = DISCLAIMER
 
 
+class UnmatchedOut(BaseModel):
+    register_number: str
+    ingredient: str
+
+
 class CurrentInteractionsOut(BaseModel):
     medicines: list[MedicineRefOut]
     findings: list[FindingOut]
+    unmatched: list[UnmatchedOut]  # the source cannot judge these: not "no interaction"
+    not_compared: list[str]  # current medicines left out: beyond the limit or not in the catalog
     complete: bool = False
     note: str = NOTE
     note_en: str = NOTE_EN
@@ -127,6 +134,8 @@ def current_out(result: CurrentInteractions) -> CurrentInteractionsOut:
     return CurrentInteractionsOut(
         medicines=[MedicineRefOut(register_number=r, name=n) for r, n in result.medicines],
         findings=[_finding(f, about) for f, about in result.findings],
+        unmatched=[UnmatchedOut(register_number=r, ingredient=i) for r, i in result.unmatched],
+        not_compared=list(result.not_compared),
     )
 
 

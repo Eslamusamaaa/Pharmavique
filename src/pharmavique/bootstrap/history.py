@@ -113,6 +113,8 @@ async def history_check(
 class CurrentInteractions:
     medicines: tuple[tuple[str, str], ...]
     findings: tuple[tuple[HistoryFinding, str], ...]  # (finding, the register it is about)
+    unmatched: tuple[tuple[str, str], ...] = ()  # (register, ingredient) the source cannot judge
+    not_compared: tuple[str, ...] = ()  # beyond the limit, or no longer in the catalog
 
 
 async def current_interactions(
@@ -126,8 +128,11 @@ async def current_interactions(
     current = [m.register_number for m in await watchlist.current_medicines(who)]
     cards = {c.register_number: c for c in await catalog.get_cards(market, current[:MAX_COMPARED])}
     products = [cards[r] for r in current[:MAX_COMPARED] if r in cards]
+    medicines = tuple((c.register_number, _name(c)) for c in products)
+    compared = {c.register_number for c in products}
+    not_compared = tuple(r for r in current if r not in compared)
     if len(products) < 2:
-        return CurrentInteractions(tuple((c.register_number, _name(c)) for c in products), ())
+        return CurrentInteractions(medicines, (), not_compared=not_compared)
     report = await checks.run([_as_input(c) for c in products])
     findings = []
     for f in report.findings:
@@ -145,6 +150,4 @@ async def current_interactions(
                 first,
             )
         )
-    return CurrentInteractions(
-        tuple((c.register_number, _name(c)) for c in products), tuple(findings)
-    )
+    return CurrentInteractions(medicines, tuple(findings), report.unmatched, not_compared)
