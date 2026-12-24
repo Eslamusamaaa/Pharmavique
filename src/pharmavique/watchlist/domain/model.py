@@ -8,7 +8,7 @@ are not covered because no clinical source is available, and the answer says so.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -28,6 +28,8 @@ class AlertKind(StrEnum):
     SHORTAGE = "shortage"  # SFDA lists the medicine as short
     SHORTAGE_RESOLVED = "shortage_resolved"
     SAFETY_NOTICE = "safety_notice"  # an SFDA alert, letter, recall or label change names it
+    EXPIRY_SOON = "expiry_soon"  # the date the person wrote, not SFDA's
+    BUY_AGAIN_SOON = "buy_again_soon"
 
 
 class MedicineStatus(StrEnum):
@@ -43,6 +45,8 @@ class SavedMedicine:
     added_at: datetime
     status: MedicineStatus = MedicineStatus.CURRENT
     status_changed_at: datetime | None = None
+    expires_on: date | None = None  # of the person's own box
+    buy_again_on: date | None = None
 
 
 @dataclass(frozen=True, slots=True)

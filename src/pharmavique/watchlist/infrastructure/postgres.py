@@ -7,14 +7,15 @@ here forgot its own `WHERE user_id`. Event handlers that must see every holder o
 """
 
 import json
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Mapping
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from pharmavique.watchlist.application.reminders import MedicineDate
 from pharmavique.watchlist.domain.model import (
     Alert,
     AlertKind,
@@ -23,6 +24,7 @@ from pharmavique.watchlist.domain.model import (
     SavedMedicine,
     ShelfItem,
 )
+from pharmavique.watchlist.domain.reminders import DatedMedicine
 
 _SET_USER = text("SELECT set_config('app.user_id', :user_id, true)")
 _SET_SYSTEM = text("SELECT set_config('app.system', 'on', true)")
@@ -75,7 +77,8 @@ class PostgresWatchlistStore:
         async with self._as_user(user_id) as session:
             rows = await session.execute(
                 text(
-                    "SELECT register_number, added_at, status, status_changed_at "
+                    "SELECT register_number, added_at, status, status_changed_at, expires_on, "
+                    "buy_again_on "
                     "FROM watchlist.saved_medicines "
                     "WHERE user_id = :u ORDER BY added_at DESC, register_number"
                 ),
@@ -83,7 +86,12 @@ class PostgresWatchlistStore:
             )
             return [
                 SavedMedicine(
-                    r.register_number, r.added_at, MedicineStatus(r.status), r.status_changed_at
+                    r.register_number,
+                    r.added_at,
+                    MedicineStatus(r.status),
+                    r.status_changed_at,
+                    r.expires_on,
+                    r.buy_again_on,
                 )
                 for r in rows
             ]
@@ -100,6 +108,53 @@ class PostgresWatchlistStore:
                 {"u": user_id, "r": register_number, "s": status.value, "t": at},
             )
             return result.first() is not None
+
+    # ---- dates -------------------------------------------------------------------------
+    async def set_dates(
+        self,
+        user_id: UUID,
+        register_number: str,
+        dates: Mapping[MedicineDate, date | None],
+        at: datetime,
+    ) -> bool:
+        changes = ", ".join(
+            f"{d.value} = :{d.value}, {d.value}_set_at = CASE "
+            f"WHEN {d.value} IS DISTINCT FROM :{d.value} THEN :t ELSE {d.value}_set_at END"
+            for d in dates
+        )
+        async with self._as_user(user_id) as session:
+            result = await session.execute(
+                text(
+                    f"UPDATE watchlist.saved_medicines SET {changes or 'status = status'} "  # noqa: S608
+                    "WHERE user_id = :u AND register_number = :r RETURNING register_number"
+                ),
+                {
+                    "u": user_id,
+                    "r": register_number,
+                    **({"t": at} if dates else {}),
+                    **{d.value: value for d, value in dates.items()},
+                },
+            )
+            return result.first() is not None
+
+    async def dated_medicines(self, first: date, last: date) -> list[DatedMedicine]:
+        async with self._as_system() as session:
+            rows = await session.execute(
+                text(
+                    "SELECT user_id, register_number, d.kind, d.day, d.set_at "
+                    "FROM watchlist.saved_medicines, LATERAL (VALUES "
+                    "('expiry_soon', expires_on, expires_on_set_at), "
+                    "('buy_again_soon', buy_again_on, buy_again_on_set_at)) "
+                    "AS d(kind, day, set_at) "
+                    "WHERE status = 'current' AND d.day BETWEEN :first AND :last "
+                    "ORDER BY d.day, user_id, register_number"
+                ),
+                {"first": first, "last": last},
+            )
+            return [
+                DatedMedicine(r.user_id, r.register_number, AlertKind(r.kind), r.day, r.set_at)
+                for r in rows
+            ]
 
     # ---- shelf -------------------------------------------------------------------------
     async def add_shelf_items(

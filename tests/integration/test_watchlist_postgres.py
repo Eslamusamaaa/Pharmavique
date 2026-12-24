@@ -9,7 +9,7 @@ import asyncio
 import secrets
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -20,6 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
+from pharmavique.watchlist.application.reminders import MedicineDate
 from pharmavique.watchlist.domain.model import (
     Alert,
     AlertKind,
@@ -276,6 +277,36 @@ async def test_an_alert_is_stored_once_per_event_and_can_be_read(
     assert await store.mark_read(me, mine[0].id) == 1
     assert await store.unread_count(me) == 0
     assert await store.unread_count(other) == 1  # reading mine did not touch theirs
+
+
+async def test_dates_are_kept_apart_and_only_current_medicines_are_reminded_of(
+    limited: async_sessionmaker[AsyncSession],
+) -> None:
+    store = PostgresWatchlistStore(limited)
+    me, other = uuid4(), uuid4()
+    day, later = date(2027, 3, 31), NOW + timedelta(days=1)
+    for user in (me, other):
+        await store.add_medicine(user, SavedMedicine("111", NOW))
+
+    assert await store.set_dates(me, "111", {MedicineDate.EXPIRES_ON: day}, NOW) is True
+    # the second write names the same expiry date: when it was first written stays
+    both = {MedicineDate.EXPIRES_ON: day, MedicineDate.BUY_AGAIN_ON: day}
+    assert await store.set_dates(me, "111", both, later) is True
+    assert await store.set_dates(me, "111", {}, later) is True
+    assert await store.set_dates(me, "999", both, NOW) is False
+    (mine,) = await store.medicines(me)
+    assert (mine.expires_on, mine.buy_again_on) == (day, day)
+    (theirs,) = await store.medicines(other)
+    assert theirs.expires_on is None
+
+    found = await store.dated_medicines(day, day)
+    assert {(d.user_id, d.kind, d.set_at) for d in found} == {
+        (me, AlertKind.EXPIRY_SOON, NOW),
+        (me, AlertKind.BUY_AGAIN_SOON, later),
+    }
+    assert await store.dated_medicines(day + timedelta(days=1), day + timedelta(days=9)) == []
+    await store.set_medicine_status(me, "111", MedicineStatus.PAST, NOW)
+    assert await store.dated_medicines(day, day) == []
 
 
 async def test_forgetting_a_person_deletes_their_rows_and_only_theirs(
