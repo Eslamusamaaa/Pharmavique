@@ -224,6 +224,18 @@ async def test_the_product_whose_name_was_read_comes_before_a_similar_name() -> 
     assert found[0].register_number == "zithromax-200"
 
 
+async def test_a_strength_per_volume_does_not_make_an_injection_another_form() -> None:
+    # 79 of 600 products, all of them given by injection, were marked as another form (2026-12-24)
+    registry = RealAnswers()
+
+    found = await SearchCandidateFinder(registry, cast(Any, registry)).find(
+        "Clexane 40 mg/0.4 ml", 3
+    )
+
+    assert found[0].register_number == "clexane-40"
+    assert not any(c.form_differs for c in found)
+
+
 async def test_the_form_read_is_compared_but_never_searched() -> None:
     # QA 2026-12-02: "Ventolin inh" on a prescription gave the injection first, as confident
     search = FormSearch()
@@ -653,6 +665,7 @@ class RealAnswers:
             "zimax": 0.54,
             "zithromax-200": 0.5,
         },
+        "Clexane 40 mg/0.4 ml": {"clexane-40": 0.51, "coguperin": 0.39, "clexane-80": 0.37},
     }
     PRODUCTS: ClassVar[dict[str, tuple[str, str, str]]] = {
         "crevast": ("CREVAST 10 mg film-coated tablet", "Film-coated tablet", "ROSUVASTATIN"),
@@ -690,6 +703,17 @@ class RealAnswers:
             "AZITHROMYCIN",
         ),
         "zimax": ("ZIMAX 200MG\\5ML SUSP", "Suspension", "AZITHROMYCIN"),
+        "clexane-40": (
+            "CLEXANE 40MG\\0.4ML PREFILLED SYRINGE",
+            "Solution for injection",
+            "ENOXAPARIN SODIUM",
+        ),
+        "clexane-80": (
+            "CLEXANE 80MG\\0.8ML PREFILLED SYRINGE",
+            "Solution for injection",
+            "ENOXAPARIN SODIUM",
+        ),
+        "coguperin": ("Coguperin 40 mg per 0.4 ml", "Solution for injection", "ENOXAPARIN SODIUM"),
     }
 
     async def search(self, query: Any) -> SearchResult:

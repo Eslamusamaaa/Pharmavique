@@ -100,8 +100,7 @@ def _per_ml(text: str) -> Amounts:
 
 def _form(text: str) -> str | None:
     words = set(re.findall(r"[a-z؀-ۿ]+", text.lower()))
-    named = next((name for name, spelled in _FORMS if words & set(spelled)), None)
-    return named or ("liquid" if _PER_VOLUME.search(text) else None)
+    return next((name for name, spelled in _FORMS if words & set(spelled)), None)
 
 
 def _without_form(query: str) -> str:
@@ -150,9 +149,15 @@ def _names_a_brand(text: str) -> bool:
     return sum(len(word) for word in brand_words(text) if word.isalpha()) > 2
 
 
-def _form_differs(query: str, card: ProductCard) -> bool:
+def _form_agrees(query: str, card: ProductCard) -> bool | None:
+    """Whether the form read is the product's, or None when either is not known. A strength per
+    volume with no form beside it is a syrup's, and maybe an injection's ("80mg/0.8ml")."""
     wanted, theirs = _form(query), _form(f"{_name(card)} {card.dosage_form_en or ''}")
-    return bool(wanted and theirs and wanted != theirs)
+    if wanted is None and _PER_VOLUME.search(query):
+        if theirs in ("injection", "inhaler"):
+            return None
+        wanted = "liquid"
+    return wanted == theirs if wanted and theirs else None
 
 
 def _name(card: ProductCard) -> str:
@@ -239,15 +244,12 @@ def _brand_read(query: str, card: ProductCard) -> bool:
 def _fit(query: str, card: ProductCard) -> float:
     """How well the strength, the form and the brand read fit a product: a strength that was read
     counts most, another strength counts against it."""
-    name = _name(card)
     # another strength outweighs a plainer name: "Amoxil 250mg/5ml" scored 1.0 on the 125 mg
     # suspension's name and 0.79 on "AMOXIL ... FORTE 250MG-5ML"
     fit = _STRENGTH_FIT[_read_strength(query, card)]
-    wanted, theirs = _form(query), _form(f"{name} {card.dosage_form_en or ''}")
-    if wanted and theirs:
-        # another form is another product, whatever its name scores ("Amoxil 250mg/5ml" scored
-        # 0.95 on the 250 mg capsule and 0.79 on the 250 mg/5 ml suspension)
-        fit += 0.08 if wanted == theirs else -0.2
+    # another form is another product, whatever its name scores ("Amoxil 250mg/5ml" scored 0.95 on
+    # the 250 mg capsule and 0.79 on the 250 mg/5 ml suspension)
+    fit += {True: 0.08, False: -0.2, None: 0.0}[_form_agrees(query, card)]
     # "Zithromax 200 mg/5 ml" scored 0.54 on ZIMAX and 0.5 on its own, longer name
     return fit + (_BRAND_READ if _brand_read(query, card) else 0.0)
 
@@ -316,7 +318,7 @@ class SearchCandidateFinder:
                 score,
                 by_ingredient=_by_ingredient(query, card),
                 strength_differs=_read_strength(query, card) == "other",
-                form_differs=_form_differs(query, card),
+                form_differs=_form_agrees(query, card) is False,
                 same_strength=_read_strength(query, card) in ("same", "part"),
                 ingredients=tuple(
                     CandidateIngredient(i.name, i.strength, i.unit) for i in card.ingredients
