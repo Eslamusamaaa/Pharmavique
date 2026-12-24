@@ -50,6 +50,13 @@ def test_arabic_punctuation_is_removed() -> None:
     assert normalize_text("بانادول، اكسترا؛ ٥٠٠") == "بانادول اكسترا 500"
 
 
+@pytest.mark.parametrize("sign", ["\u2122", "\u2120", "\u00ae", "\u00a9", "\u24c7", "\u24e1"])
+def test_a_trademark_sign_is_no_letter_of_the_name(sign: str) -> None:
+    # "Acretin" with the sign after it became "acretintm", another word (a real box, 2026-12-24)
+    assert normalize_text(f"Acretin{sign} 0.025%") == "acretin 0.025"
+    assert normalize_text(f"بنترو{sign}") == "بنترو"
+
+
 def test_letters_and_digits_are_separated_which_helps_with_ocr_text() -> None:
     assert normalize_text("paracetamol500mg") == "paracetamol 500 mg"
 

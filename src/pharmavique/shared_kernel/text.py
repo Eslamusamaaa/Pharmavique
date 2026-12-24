@@ -11,7 +11,9 @@ a diacritic cut trigram similarity of one word to 0.118, an alef variant to 0.60
   the Arabic letters.
 - Any decimal digit (Arabic-Indic, Persian, others) becomes an ASCII digit; the Arabic decimal
   separator becomes a dot.
-- Everything that is not a letter or a digit becomes a space, except a dot between two digits.
+- Everything that is not a letter or a digit becomes a space, except a dot between two digits. A
+  trademark sign too: compatibility folding would write its letters onto the name ("Acretin" with
+  the sign was "acretintm", 2026-12-24).
 - Letters and digits are separated ("paracetamol500mg" becomes "paracetamol 500 mg"), which helps
   with run-together OCR text.
 """
@@ -20,6 +22,7 @@ import unicodedata
 
 _MAX_ROUNDS = 4  # normalization is applied until the text stops changing
 
+_TRADEMARKS = str.maketrans(dict.fromkeys("\u2122\u2120\u24c7\u24e1", " "))  # TM, SM, R in a circle
 _LETTER_MAP = str.maketrans(
     {
         "ٱ": "ا",  # alef wasla -> alef
@@ -45,7 +48,7 @@ def normalize_text(text: str) -> str:
 
 
 def _normalize_once(text: str) -> str:
-    folded = unicodedata.normalize("NFKC", text).casefold()
+    folded = unicodedata.normalize("NFKC", text.translate(_TRADEMARKS)).casefold()
     stripped = "".join(
         char for char in unicodedata.normalize("NFD", folded) if unicodedata.category(char) != "Mn"
     ).translate(_LETTER_MAP)
