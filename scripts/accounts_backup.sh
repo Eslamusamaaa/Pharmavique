@@ -12,7 +12,7 @@ set -euo pipefail
 : "${SOURCE_URL:?the direct address of the production database}"
 : "${TARGET_URL:?the direct address of the backup database}"
 export SOURCE_URL TARGET_URL
-SCHEMAS="identity watchlist assistant analytics"
+SCHEMAS="identity watchlist assistant analytics recognition"
 IMAGE="postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 
 in_postgres() { docker run --rm -i -e SOURCE_URL -e TARGET_URL "$IMAGE" sh -c "$1" sh "${@:2}"; }
