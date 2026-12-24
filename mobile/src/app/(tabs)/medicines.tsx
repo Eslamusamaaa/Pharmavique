@@ -209,10 +209,7 @@ export default function Medicines() {
             <Allergies
               items={allergies}
               person={person}
-              note={
-                mine?.saved.allergy_note ??
-                'المطابقة باسم المادة الفعالة فقط. حساسية الفصيلة (مثل البنسلين) غير مغطاة، وعدم وجود تحذير لا يعني أن الدواء آمن.'
-              }
+              note="المطابقة باسم المادة الفعالة فقط. حساسية الفصيلة (مثل البنسلين) غير مغطاة، وعدم وجود تحذير لا يعني أن الدواء آمن."
               onAdd={(name) => run(() => addAllergy(whose, name))}
               onRemove={(name) => run(() => removeAllergy(whose, name))}
             />
