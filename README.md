@@ -887,6 +887,7 @@ migrations/           Alembic environment
 | [ADR-031](docs/adr/ADR-031-barcodes-confirmed-by-people.md) | A barcode names a product once people confirm it |
 | [ADR-032](docs/adr/ADR-032-learning-from-corrections.md) | A misread name offers what people picked for it before |
 | [ADR-033](docs/adr/ADR-033-family-members.md) | Family members inside one account |
+| [ADR-034](docs/adr/ADR-034-page-for-the-doctor.md) | A page to print for the doctor |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |

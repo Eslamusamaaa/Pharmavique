@@ -22,7 +22,7 @@ code were checked that day; what is still to be proven is marked "to check".
 | B | Expiry and buy-again reminders (built 2026-12-24) | Uses A's date, works with a typed one too |
 | C | Learning from corrections (built 2026-12-24, ADR-032) | Independent of the others |
 | D | Family (built 2026-12-24, ADR-033) | Changes the keys of tables that B and E read; done before E |
-| E | Page for the doctor | Needs D: one page per person |
+| E | Page for the doctor (built 2026-12-24, ADR-034) | Needs D: one page per person |
 
 The backup photo reader (already written, not committed) is decided separately, after the box test.
 Each wave has its own feature flag, reversible migration, tests first, and its own push.
@@ -57,6 +57,7 @@ As built: `watchlist_0007` and `0008` (applied one before and one after the depl
 
 **E. Page for the doctor.** A print view of one person: current medicines, past ones, allergies, recorded interactions
 with source and severity, date, and the disclaimer. Made on request and not stored; no public link.
+As built: made in the browser from the answers the medicines screen uses; flag `doctor_page`; website only.
 
 ## 4. Assumptions, used unless the owner says otherwise
 
