@@ -13,6 +13,7 @@ from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.shared_kernel.events import StoredEvent
 from pharmavique.shared_kernel.ports import Clock
 from pharmavique.watchlist.application.ports import WatchlistStore
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import (
     MAX_ALLERGIES,
     MAX_MEDICINES,
@@ -78,50 +79,48 @@ class WatchlistService:
         self._clock = clock
 
     # ---- saved medicines ------------------------------------------------------------------
-    async def save_medicine(self, user_id: UUID, register_number: str) -> bool:
+    async def save_medicine(self, who: Person, register_number: str) -> bool:
         number = register_number.strip()
         if not number or len(number) > 40:
             raise InvariantViolation("enter a register number")
-        if len(await self._store.medicines(user_id)) >= MAX_MEDICINES:
+        if len(await self._store.medicines(who)) >= MAX_MEDICINES:
             raise InvariantViolation(f"the list holds at most {MAX_MEDICINES} medicines")
-        return await self._store.add_medicine(user_id, SavedMedicine(number, self._clock.now()))
+        return await self._store.add_medicine(who, SavedMedicine(number, self._clock.now()))
 
-    async def set_status(self, user_id: UUID, register_number: str, status: MedicineStatus) -> bool:
+    async def set_status(self, who: Person, register_number: str, status: MedicineStatus) -> bool:
         return await self._store.set_medicine_status(
-            user_id, register_number.strip(), status, self._clock.now()
+            who, register_number.strip(), status, self._clock.now()
         )
 
-    async def current_medicines(self, user_id: UUID) -> list[SavedMedicine]:
+    async def current_medicines(self, who: Person) -> list[SavedMedicine]:
         """What the person takes now: the only medicines a new drug is compared with."""
-        return [
-            m for m in await self._store.medicines(user_id) if m.status is MedicineStatus.CURRENT
-        ]
+        return [m for m in await self._store.medicines(who) if m.status is MedicineStatus.CURRENT]
 
-    async def remove_medicine(self, user_id: UUID, register_number: str) -> bool:
-        return await self._store.remove_medicine(user_id, register_number.strip())
+    async def remove_medicine(self, who: Person, register_number: str) -> bool:
+        return await self._store.remove_medicine(who, register_number.strip())
 
-    async def medicines(self, user_id: UUID) -> list[SavedMedicine]:
-        return await self._store.medicines(user_id)
+    async def medicines(self, who: Person) -> list[SavedMedicine]:
+        return await self._store.medicines(who)
 
     # ---- allergies ------------------------------------------------------------------------
-    async def add_allergy(self, user_id: UUID, ingredient: str) -> bool:
+    async def add_allergy(self, who: Person, ingredient: str) -> bool:
         key = ingredient_key(ingredient)
-        if len(await self._store.allergies(user_id)) >= MAX_ALLERGIES:
+        if len(await self._store.allergies(who)) >= MAX_ALLERGIES:
             raise InvariantViolation(f"at most {MAX_ALLERGIES} allergies can be recorded")
         return await self._store.add_allergy(
-            user_id, Allergy(ingredient.strip(), key, self._clock.now())
+            who, Allergy(ingredient.strip(), key, self._clock.now())
         )
 
-    async def remove_allergy(self, user_id: UUID, ingredient: str) -> bool:
-        return await self._store.remove_allergy(user_id, ingredient_key(ingredient))
+    async def remove_allergy(self, who: Person, ingredient: str) -> bool:
+        return await self._store.remove_allergy(who, ingredient_key(ingredient))
 
-    async def allergies(self, user_id: UUID) -> list[Allergy]:
-        return await self._store.allergies(user_id)
+    async def allergies(self, who: Person) -> list[Allergy]:
+        return await self._store.allergies(who)
 
     async def check_allergies(
-        self, user_id: UUID, ingredient_names: Iterable[str]
+        self, who: Person, ingredient_names: Iterable[str]
     ) -> list[AllergyMatch]:
-        return allergy_matches(await self._store.allergies(user_id), ingredient_names)
+        return allergy_matches(await self._store.allergies(who), ingredient_names)
 
     # ---- alerts ---------------------------------------------------------------------------
     async def alerts(
@@ -146,11 +145,11 @@ class WatchlistService:
             return
         register_number = str(event.payload["register_number"])
         details = _details(event)
-        for user_id in await self._store.holders_of(register_number):
+        for who in await self._store.holders_of(register_number):
             await self._store.add_alert(
                 Alert(
                     id=uuid4(),
-                    user_id=user_id,
+                    user_id=who.user_id,
                     kind=kind,
                     register_number=register_number,
                     event_id=event.event_id,
@@ -158,5 +157,6 @@ class WatchlistService:
                     details=details,
                     created_at=self._clock.now(),
                     read_at=None,
+                    member_id=who.member_id,
                 )
             )

@@ -44,6 +44,8 @@ class Features(BaseSettings):
     # What people pick instead of a misread name is kept, if they agree, and offered at the next
     # scan (Phase 4, wave C, ADR-032).
     corrections: bool = True
+    # Medicines and allergies of family members in one account (Phase 4, wave D, ADR-033).
+    family: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

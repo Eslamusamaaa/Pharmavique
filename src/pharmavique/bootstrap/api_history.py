@@ -7,13 +7,15 @@ decides.
 """
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from pharmavique.bootstrap.api_auth import current_principal
 from pharmavique.bootstrap.api_drugs import DISCLAIMER, get_catalog
 from pharmavique.bootstrap.api_me import get_watchlist
+from pharmavique.bootstrap.api_people import Who, find_person
+from pharmavique.bootstrap.features import get_features
 from pharmavique.bootstrap.history import (
     CurrentInteractions,
     HistoryCheck,
@@ -25,11 +27,12 @@ from pharmavique.catalog.contracts.queries import CatalogQueries
 from pharmavique.interactions.contracts.queries import InteractionChecks
 from pharmavique.shared_kernel.principal import Principal
 from pharmavique.watchlist.application.service import WatchlistService
+from pharmavique.watchlist.domain.family import Person
 
 router = APIRouter(prefix="/v1/me/history", tags=["history"])
 
 NOTE = (
-    "هذه مقارنة بين مكوّنات هذا الدواء وأدويتك الحالية المسجّلة عندنا، من مصادر خارجية، وليست "
+    "هذه مقارنة بين مكوّنات هذا الدواء والأدوية الحالية المسجّلة عندنا، من مصادر خارجية، وليست "
     "نصيحة طبية. عدم ظهور تداخل لا يعني أن الجمع آمن، والصيدلي أو الطبيب هو من يقرر. لا تغيّر "
     "دواءً ولا جرعة بناءً على هذه الشاشة."
 )
@@ -68,6 +71,7 @@ class MedicineRefOut(BaseModel):
 
 
 class HistoryCheckOut(BaseModel):
+    person_label: str | None = None  # whose medicines: a family member, or null for me
     register_number: str
     name: str
     ingredients: list[str]
@@ -103,8 +107,9 @@ def _finding(f: HistoryFinding, about: str | None = None) -> FindingOut:
     )
 
 
-def history_out(check: HistoryCheck) -> HistoryCheckOut:
+def history_out(check: HistoryCheck, who: Person) -> HistoryCheckOut:
     return HistoryCheckOut(
+        person_label=who.label,
         register_number=check.register_number,
         name=check.name,
         ingredients=list(check.ingredients),
@@ -125,11 +130,11 @@ def current_out(result: CurrentInteractions) -> CurrentInteractionsOut:
     )
 
 
-Me = Annotated[Principal, Depends(current_principal)]
-
-
 async def history_for_request(
-    request: Request, principal: Principal | None, register_number: str | None
+    request: Request,
+    principal: Principal | None,
+    register_number: str | None,
+    person: UUID | None = None,
 ) -> HistoryCheckOut | None:
     """For the assistant when the person asked to use their medicines: the same check as the drug
     page, computed here and never given to a language model."""
@@ -141,10 +146,9 @@ async def history_for_request(
     catalog = request.app.state.catalog
     if watchlist is None or catalog is None:
         raise HTTPException(status_code=503, detail="saved medicines are not configured")
-    result = await history_check(
-        watchlist, catalog, get_checks(request), principal.user_id, register_number
-    )
-    return history_out(result) if result is not None else None
+    who = await find_person(request, principal.user_id, person, get_features())
+    result = await history_check(watchlist, catalog, get_checks(request), who, register_number)
+    return history_out(result, who) if result is not None else None
 
 
 @router.get(
@@ -154,15 +158,15 @@ async def history_for_request(
 )
 async def check_new_drug(
     register_number: str,
-    me: Me,
+    who: Who,
     watchlist: Annotated[WatchlistService, Depends(get_watchlist)],
     catalog: Annotated[CatalogQueries, Depends(get_catalog)],
     checks: Annotated[InteractionChecks, Depends(get_checks)],
 ) -> HistoryCheckOut:
-    result = await history_check(watchlist, catalog, checks, me.user_id, register_number)
+    result = await history_check(watchlist, catalog, checks, who, register_number)
     if result is None:
         raise HTTPException(status_code=404, detail="no such drug in the catalog")
-    return history_out(result)
+    return history_out(result, who)
 
 
 @router.get(
@@ -171,9 +175,9 @@ async def check_new_drug(
     summary="Recorded interactions among the medicines I take now",
 )
 async def among_current(
-    me: Me,
+    who: Who,
     watchlist: Annotated[WatchlistService, Depends(get_watchlist)],
     catalog: Annotated[CatalogQueries, Depends(get_catalog)],
     checks: Annotated[InteractionChecks, Depends(get_checks)],
 ) -> CurrentInteractionsOut:
-    return current_out(await current_interactions(watchlist, catalog, checks, me.user_id))
+    return current_out(await current_interactions(watchlist, catalog, checks, who))

@@ -7,6 +7,7 @@ import pytest
 
 from pharmavique.shared_kernel.events import StoredEvent
 from pharmavique.watchlist.application.service import WatchlistService
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import Alert, Allergy, MedicineStatus, SavedMedicine
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
@@ -19,11 +20,11 @@ class Clock:
 
 class Store:
     def __init__(self) -> None:
-        self.meds: dict[UUID, dict[str, SavedMedicine]] = {}
+        self.meds: dict[Person, dict[str, SavedMedicine]] = {}
         self.alerts_made: list[Alert] = []
 
-    async def add_medicine(self, user_id: UUID, medicine: SavedMedicine) -> bool:
-        mine = self.meds.setdefault(user_id, {})
+    async def add_medicine(self, who: Person, medicine: SavedMedicine) -> bool:
+        mine = self.meds.setdefault(who, {})
         existing = mine.get(medicine.register_number)
         if existing is not None and existing.status is MedicineStatus.CURRENT:
             return False
@@ -31,23 +32,21 @@ class Store:
         return True
 
     async def set_medicine_status(
-        self, user_id: UUID, register_number: str, status: MedicineStatus, at: datetime
+        self, who: Person, register_number: str, status: MedicineStatus, at: datetime
     ) -> bool:
-        found = self.meds.get(user_id, {}).get(register_number)
+        found = self.meds.get(who, {}).get(register_number)
         if found is None:
             return False
-        self.meds[user_id][register_number] = SavedMedicine(
-            register_number, found.added_at, status, at
-        )
+        self.meds[who][register_number] = SavedMedicine(register_number, found.added_at, status, at)
         return True
 
-    async def remove_medicine(self, user_id: UUID, register_number: str) -> bool:
-        return self.meds.get(user_id, {}).pop(register_number, None) is not None
+    async def remove_medicine(self, who: Person, register_number: str) -> bool:
+        return self.meds.get(who, {}).pop(register_number, None) is not None
 
-    async def medicines(self, user_id: UUID) -> list[SavedMedicine]:
-        return list(self.meds.get(user_id, {}).values())
+    async def medicines(self, who: Person) -> list[SavedMedicine]:
+        return list(self.meds.get(who, {}).values())
 
-    async def holders_of(self, register_number: str) -> list[UUID]:
+    async def holders_of(self, register_number: str) -> list[Person]:
         return [
             u
             for u, m in self.meds.items()
@@ -58,13 +57,13 @@ class Store:
         self.alerts_made.append(alert)
         return True
 
-    async def add_allergy(self, user_id: UUID, allergy: Allergy) -> bool:
+    async def add_allergy(self, who: Person, allergy: Allergy) -> bool:
         return True
 
-    async def remove_allergy(self, user_id: UUID, key: str) -> bool:
+    async def remove_allergy(self, who: Person, key: str) -> bool:
         return True
 
-    async def allergies(self, user_id: UUID) -> list[Allergy]:
+    async def allergies(self, who: Person) -> list[Allergy]:
         return []
 
     async def alerts(self, user_id: UUID, unread_only: bool, limit: int) -> list[Alert]:
@@ -77,7 +76,7 @@ class Store:
         return 0
 
     async def forget(self, user_id: UUID) -> None:
-        self.meds.pop(user_id, None)
+        self.meds.pop(Person(user_id), None)
 
 
 @pytest.fixture
@@ -92,8 +91,8 @@ def service(store: Store) -> WatchlistService:
 
 async def test_a_saved_medicine_starts_as_current(service: WatchlistService) -> None:
     me = uuid4()
-    await service.save_medicine(me, "1-1")
-    (saved,) = await service.medicines(me)
+    await service.save_medicine(Person(me), "1-1")
+    (saved,) = await service.medicines(Person(me))
     assert saved.status is MedicineStatus.CURRENT
 
 
@@ -101,15 +100,15 @@ async def test_a_medicine_can_be_marked_past_and_comes_back_as_current(
     service: WatchlistService,
 ) -> None:
     me = uuid4()
-    await service.save_medicine(me, "1-1")
+    await service.save_medicine(Person(me), "1-1")
 
-    assert await service.set_status(me, "1-1", MedicineStatus.PAST) is True
-    (past,) = await service.medicines(me)
+    assert await service.set_status(Person(me), "1-1", MedicineStatus.PAST) is True
+    (past,) = await service.medicines(Person(me))
     assert past.status is MedicineStatus.PAST
     assert past.status_changed_at == NOW
 
-    assert await service.save_medicine(me, "1-1") is True  # saving again makes it current
-    assert (await service.medicines(me))[0].status is MedicineStatus.CURRENT
+    assert await service.save_medicine(Person(me), "1-1") is True  # saving again makes it current
+    assert (await service.medicines(Person(me)))[0].status is MedicineStatus.CURRENT
 
 
 async def test_only_current_medicines_are_compared_with_a_new_drug(
@@ -117,25 +116,25 @@ async def test_only_current_medicines_are_compared_with_a_new_drug(
 ) -> None:
     me = uuid4()
     for number in ("1-1", "2-2", "3-3"):
-        await service.save_medicine(me, number)
-    await service.set_status(me, "2-2", MedicineStatus.PAST)
+        await service.save_medicine(Person(me), number)
+    await service.set_status(Person(me), "2-2", MedicineStatus.PAST)
 
-    current = await service.current_medicines(me)
+    current = await service.current_medicines(Person(me))
     assert sorted(m.register_number for m in current) == ["1-1", "3-3"]
-    assert len(await service.medicines(me)) == 3  # the history keeps all three
+    assert len(await service.medicines(Person(me))) == 3  # the history keeps all three
 
 
 async def test_a_status_for_a_medicine_the_person_never_saved_is_refused(
     service: WatchlistService,
 ) -> None:
-    assert await service.set_status(uuid4(), "9-9", MedicineStatus.PAST) is False
+    assert await service.set_status(Person(uuid4()), "9-9", MedicineStatus.PAST) is False
 
 
 async def test_a_past_medicine_raises_no_alert(service: WatchlistService, store: Store) -> None:
     me = uuid4()
-    await service.save_medicine(me, "1-1")
-    await service.save_medicine(me, "2-2")
-    await service.set_status(me, "2-2", MedicineStatus.PAST)
+    await service.save_medicine(Person(me), "1-1")
+    await service.save_medicine(Person(me), "2-2")
+    await service.set_status(Person(me), "2-2", MedicineStatus.PAST)
 
     for number in ("1-1", "2-2"):
         await service.on_event(

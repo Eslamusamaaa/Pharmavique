@@ -18,18 +18,19 @@ from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.principal import Principal, Role
 from pharmavique.watchlist.application.reminders import MedicineDate, ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import Alert, Allergy, MedicineStatus, SavedMedicine
 from pharmavique.watchlist.domain.reminders import DatedMedicine
 
 
 class Store:
     def __init__(self) -> None:
-        self.meds: dict[UUID, dict[str, SavedMedicine]] = {}
-        self.alg: dict[UUID, dict[str, Allergy]] = {}
+        self.meds: dict[Person, dict[str, SavedMedicine]] = {}
+        self.alg: dict[Person, dict[str, Allergy]] = {}
         self.alert_rows: list[Alert] = []
 
-    async def add_medicine(self, user_id: UUID, medicine: SavedMedicine) -> bool:
-        mine = self.meds.setdefault(user_id, {})
+    async def add_medicine(self, who: Person, medicine: SavedMedicine) -> bool:
+        mine = self.meds.setdefault(who, {})
         existing = mine.get(medicine.register_number)
         if existing is not None and existing.status is MedicineStatus.CURRENT:
             return False
@@ -38,12 +39,12 @@ class Store:
 
     async def set_dates(
         self,
-        user_id: UUID,
+        who: Person,
         register_number: str,
         dates: Mapping[MedicineDate, date | None],
         at: datetime,
     ) -> bool:
-        mine = self.meds.get(user_id, {})
+        mine = self.meds.get(who, {})
         if register_number not in mine:
             return False
         for which, value in dates.items():
@@ -57,35 +58,35 @@ class Store:
         raise NotImplementedError  # the reminder job only
 
     async def set_medicine_status(
-        self, user_id: UUID, register_number: str, status: MedicineStatus, at: datetime
+        self, who: Person, register_number: str, status: MedicineStatus, at: datetime
     ) -> bool:
-        mine = self.meds.get(user_id, {})
+        mine = self.meds.get(who, {})
         found = mine.get(register_number)
         if found is None:
             return False
         mine[register_number] = SavedMedicine(register_number, found.added_at, status, at)
         return True
 
-    async def remove_medicine(self, user_id: UUID, register_number: str) -> bool:
-        return self.meds.get(user_id, {}).pop(register_number, None) is not None
+    async def remove_medicine(self, who: Person, register_number: str) -> bool:
+        return self.meds.get(who, {}).pop(register_number, None) is not None
 
-    async def medicines(self, user_id: UUID) -> list[SavedMedicine]:
-        return list(self.meds.get(user_id, {}).values())
+    async def medicines(self, who: Person) -> list[SavedMedicine]:
+        return list(self.meds.get(who, {}).values())
 
-    async def add_allergy(self, user_id: UUID, allergy: Allergy) -> bool:
-        mine = self.alg.setdefault(user_id, {})
+    async def add_allergy(self, who: Person, allergy: Allergy) -> bool:
+        mine = self.alg.setdefault(who, {})
         if allergy.key in mine:
             return False
         mine[allergy.key] = allergy
         return True
 
-    async def remove_allergy(self, user_id: UUID, key: str) -> bool:
-        return self.alg.get(user_id, {}).pop(key, None) is not None
+    async def remove_allergy(self, who: Person, key: str) -> bool:
+        return self.alg.get(who, {}).pop(key, None) is not None
 
-    async def allergies(self, user_id: UUID) -> list[Allergy]:
-        return list(self.alg.get(user_id, {}).values())
+    async def allergies(self, who: Person) -> list[Allergy]:
+        return list(self.alg.get(who, {}).values())
 
-    async def holders_of(self, register_number: str) -> list[UUID]:
+    async def holders_of(self, register_number: str) -> list[Person]:
         return [
             u
             for u, m in self.meds.items()
@@ -119,8 +120,8 @@ class Store:
         return count
 
     async def forget(self, user_id: UUID) -> None:
-        self.meds.pop(user_id, None)
-        self.alg.pop(user_id, None)
+        self.meds.pop(Person(user_id), None)
+        self.alg.pop(Person(user_id), None)
         self.alert_rows = [a for a in self.alert_rows if a.user_id != user_id]
 
 

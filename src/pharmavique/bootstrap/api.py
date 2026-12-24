@@ -35,6 +35,7 @@ from pharmavique.bootstrap import (
     api_lasa,
     api_me,
     api_operator,
+    api_people,
     api_pictures,
     api_recognition,
     api_shelf,
@@ -113,6 +114,7 @@ from pharmavique.voice.application.extract import ExtractDrugName
 from pharmavique.voice.application.ports import DrugNameExtractor
 from pharmavique.voice.application.speak import Speak, Transcribe
 from pharmavique.voice.infrastructure.audio_cache import LocalAudioStore, SharedAudioStore
+from pharmavique.watchlist.application.family import FamilyService
 from pharmavique.watchlist.application.reminders import ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
 from pharmavique.watchlist.application.shelf import ShelfService
@@ -222,6 +224,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.watchlist = WatchlistService(
                 PostgresWatchlistStore(session_factory), SystemClock()
             )
+            app.state.family = FamilyService(PostgresWatchlistStore(session_factory), SystemClock())
             app.state.reminders = ReminderService(
                 PostgresWatchlistStore(session_factory), SystemClock()
             )
@@ -286,6 +289,7 @@ def create_app(
     unsubscribe_secret: str | None = None,
     watchlist: WatchlistService | None = None,
     reminders: ReminderService | None = None,
+    family: FamilyService | None = None,
     shelf: ShelfService | None = None,
     barcodes: BarcodeService | None = None,
     corrections: CorrectionService | None = None,
@@ -334,6 +338,7 @@ def create_app(
     app.state.unsubscribe_secret = unsubscribe_secret
     app.state.watchlist = watchlist
     app.state.reminders = reminders
+    app.state.family = family
     app.state.shelf = shelf
     app.state.barcodes = barcodes
     app.state.corrections = corrections
@@ -396,6 +401,7 @@ def create_app(
     app.include_router(api_compare.router)
     app.include_router(api_lasa.router)
     app.include_router(api_me.router)
+    app.include_router(api_people.router)
     app.include_router(api_history.router)
     app.include_router(api_company.router)
     app.include_router(api_operator.router)

@@ -1,8 +1,10 @@
 """The signed-in person's saved medicines, allergies, alerts and weekly digest.
 
 Everything here belongs to the caller: the token says who they are, and the database also limits
-every query to their rows. Allergy checks are by active-ingredient name only and say so; they never
-say a medicine is safe, and never tell anyone to stop or switch.
+every query to their rows. `?person=` names a family member (`api_people`); alerts and the digest
+are the whole account's and say whose medicine each one is about. Allergy checks are by
+active-ingredient name only and say so; they never say a medicine is safe, and never tell anyone to
+stop or switch.
 """
 
 from collections import Counter
@@ -13,13 +15,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from pharmavique.bootstrap.api_auth import current_principal
 from pharmavique.bootstrap.api_drugs import DISCLAIMER, ProductOut, _product, get_catalog
+from pharmavique.bootstrap.api_people import Me, Who
 from pharmavique.bootstrap.features import require_feature
 from pharmavique.catalog.contracts.queries import CatalogIngredients, CatalogQueries
 from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.shared_kernel.market import Market
-from pharmavique.shared_kernel.principal import Principal
 from pharmavique.watchlist.application.reminders import MedicineDate, ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
 from pharmavique.watchlist.domain.model import Alert, AlertKind, MedicineStatus
@@ -66,7 +67,6 @@ def get_ingredients(request: Request) -> CatalogIngredients:
     return backend
 
 
-Me = Annotated[Principal, Depends(current_principal)]
 Watchlist = Annotated[WatchlistService, Depends(get_watchlist)]
 
 
@@ -121,6 +121,8 @@ class AlertOut(BaseModel):
     occurred_at: str
     details: dict[str, str | None]
     read: bool
+    person_id: UUID | None  # whose medicine it is: a family member, or null for me
+    person_label: str | None
 
 
 class AlertsOut(BaseModel):
@@ -146,22 +148,22 @@ def _alert_out(alert: Alert, products: dict[str, ProductOut]) -> AlertOut:
         occurred_at=alert.occurred_at.isoformat(),
         details=dict(alert.details),
         read=alert.read_at is not None,
+        person_id=alert.member_id,
+        person_label=alert.member_label,
     )
 
 
 # ---- saved medicines --------------------------------------------------------------------------
 @router.get("/me/medicines", response_model=SavedMedicinesOut, summary="My saved medicines")
 async def my_medicines(
-    me: Me, watchlist: Watchlist, catalog: Annotated[CatalogQueries, Depends(get_catalog)]
+    who: Who, watchlist: Watchlist, catalog: Annotated[CatalogQueries, Depends(get_catalog)]
 ) -> SavedMedicinesOut:
-    saved = await watchlist.medicines(me.user_id)
+    saved = await watchlist.medicines(who)
     products = await _cards(catalog, [m.register_number for m in saved])
     items = []
     for medicine in saved:
         product = products.get(medicine.register_number)
-        matches = (
-            await watchlist.check_allergies(me.user_id, product.ingredients) if product else []
-        )
+        matches = await watchlist.check_allergies(who, product.ingredients) if product else []
         items.append(
             SavedMedicineOut(
                 register_number=medicine.register_number,
@@ -184,14 +186,14 @@ async def my_medicines(
 @router.put("/me/medicines/{register_number}", status_code=204, summary="Save a medicine")
 async def save_medicine(
     register_number: str,
-    me: Me,
+    who: Who,
     watchlist: Watchlist,
     catalog: Annotated[CatalogQueries, Depends(get_catalog)],
 ) -> Response:
     if not await catalog.get_cards(Market.SA, [register_number]):
         raise HTTPException(status_code=404, detail="no such drug in the catalog")
     try:
-        await watchlist.save_medicine(me.user_id, register_number)
+        await watchlist.save_medicine(who, register_number)
     except InvariantViolation as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     return Response(status_code=204)
@@ -207,9 +209,9 @@ class StatusIn(BaseModel):
     summary="Mark a saved medicine as one I take now, or took before",
 )
 async def set_medicine_status(
-    register_number: str, body: StatusIn, me: Me, watchlist: Watchlist
+    register_number: str, body: StatusIn, who: Who, watchlist: Watchlist
 ) -> Response:
-    if not await watchlist.set_status(me.user_id, register_number, body.status):
+    if not await watchlist.set_status(who, register_number, body.status):
         raise HTTPException(status_code=404, detail="this medicine is not in your list")
     return Response(status_code=204)
 
@@ -230,12 +232,12 @@ class DatesIn(BaseModel):
 async def set_medicine_dates(
     register_number: str,
     body: DatesIn,
-    me: Me,
+    who: Who,
     reminders: Annotated[ReminderService, Depends(get_reminders)],
 ) -> Response:
     dates = {d: getattr(body, d.value) for d in MedicineDate if d.value in body.model_fields_set}
     try:
-        found = await reminders.set_dates(me.user_id, register_number, dates)
+        found = await reminders.set_dates(who, register_number, dates)
     except InvariantViolation as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     if not found:
@@ -244,8 +246,8 @@ async def set_medicine_dates(
 
 
 @router.delete("/me/medicines/{register_number}", status_code=204, summary="Remove a medicine")
-async def remove_medicine(register_number: str, me: Me, watchlist: Watchlist) -> Response:
-    await watchlist.remove_medicine(me.user_id, register_number)
+async def remove_medicine(register_number: str, who: Who, watchlist: Watchlist) -> Response:
+    await watchlist.remove_medicine(who, register_number)
     return Response(status_code=204)
 
 
@@ -260,16 +262,16 @@ async def ingredients(
 
 
 @router.get("/me/allergies", response_model=AllergiesOut, summary="My recorded allergies")
-async def my_allergies(me: Me, watchlist: Watchlist) -> AllergiesOut:
+async def my_allergies(who: Who, watchlist: Watchlist) -> AllergiesOut:
     return AllergiesOut(
-        items=[AllergyOut(ingredient=a.ingredient) for a in await watchlist.allergies(me.user_id)]
+        items=[AllergyOut(ingredient=a.ingredient) for a in await watchlist.allergies(who)]
     )
 
 
 @router.put("/me/allergies", status_code=204, summary="Record an allergy to an active ingredient")
 async def add_allergy(
     body: AllergyIn,
-    me: Me,
+    who: Who,
     watchlist: Watchlist,
     backend: Annotated[CatalogIngredients, Depends(get_ingredients)],
 ) -> Response:
@@ -278,7 +280,7 @@ async def add_allergy(
             status_code=422, detail="pick an active ingredient from the catalog's list"
         )
     try:
-        await watchlist.add_allergy(me.user_id, body.ingredient.upper())
+        await watchlist.add_allergy(who, body.ingredient.upper())
     except InvariantViolation as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     return Response(status_code=204)
@@ -286,10 +288,10 @@ async def add_allergy(
 
 @router.delete("/me/allergies", status_code=204, summary="Remove a recorded allergy")
 async def remove_allergy(
-    ingredient: Annotated[str, Query(min_length=1, max_length=200)], me: Me, watchlist: Watchlist
+    ingredient: Annotated[str, Query(min_length=1, max_length=200)], who: Who, watchlist: Watchlist
 ) -> Response:
     try:
-        await watchlist.remove_allergy(me.user_id, ingredient)
+        await watchlist.remove_allergy(who, ingredient)
     except InvariantViolation as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     return Response(status_code=204)
@@ -302,15 +304,15 @@ async def remove_allergy(
 )
 async def allergy_check(
     register_number: str,
-    me: Me,
+    who: Who,
     watchlist: Watchlist,
     catalog: Annotated[CatalogQueries, Depends(get_catalog)],
 ) -> AllergyCheckOut:
     cards = await catalog.get_cards(Market.SA, [register_number])
     if not cards:
         raise HTTPException(status_code=404, detail="no such drug in the catalog")
-    mine = await watchlist.allergies(me.user_id)
-    matches = await watchlist.check_allergies(me.user_id, cards[0].ingredient_names)
+    mine = await watchlist.allergies(who)
+    matches = await watchlist.check_allergies(who, cards[0].ingredient_names)
     return AllergyCheckOut(
         register_number=register_number,
         matches=[AllergyMatchOut(allergy=m.allergy, ingredient=m.ingredient) for m in matches],

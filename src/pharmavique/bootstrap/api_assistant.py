@@ -60,6 +60,7 @@ class AskIn(BaseModel):
     # Compare the drug with the medicines I take now (signed in). The comparison runs on the server
     # from recorded interactions; the language model never sees my medicines.
     use_history: bool = False
+    person: UUID | None = None  # whose medicines `use_history` means: a family member, or me
 
 
 class CitationOut(BaseModel):
@@ -193,7 +194,9 @@ class _Answering:
     async def answer(self, progress: Progress | None = None) -> AnswerOut:
         body, pending = self.body, self.pending
         history = (
-            await history_for_request(self.request, self.principal, body.register_number)
+            await history_for_request(
+                self.request, self.principal, body.register_number, body.person
+            )
             if body.use_history
             else None
         )

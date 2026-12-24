@@ -1,6 +1,7 @@
 """The medicine history as memory: a new drug against what the person takes now."""
 
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -12,6 +13,7 @@ from pharmavique.assistant.application.ports import AgentRun
 from pharmavique.assistant.domain.answers import Level
 from pharmavique.assistant.domain.conversation import Turn
 from pharmavique.bootstrap.api import create_app
+from pharmavique.bootstrap.features import Features, get_features
 from pharmavique.catalog.contracts.queries import CardPage, ProductCard
 from pharmavique.foundation.clock import SystemClock
 from pharmavique.identity.infrastructure.tokens import JwtAccessTokens
@@ -22,17 +24,36 @@ from pharmavique.interactions.contracts.queries import (
 )
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.principal import Principal, Role
+from pharmavique.watchlist.application.family import FamilyService
 from pharmavique.watchlist.application.service import WatchlistService
+from pharmavique.watchlist.domain.family import Member, Person
 from pharmavique.watchlist.domain.model import Alert, Allergy, MedicineStatus, SavedMedicine
 
 
 class Store:
     def __init__(self) -> None:
-        self.meds: dict[UUID, dict[str, SavedMedicine]] = {}
-        self.alg: dict[UUID, dict[str, Allergy]] = {}
+        self.meds: dict[Person, dict[str, SavedMedicine]] = {}
+        self.alg: dict[Person, dict[str, Allergy]] = {}
+        self.people: dict[UUID, list[Member]] = {}
 
-    async def add_medicine(self, user_id: UUID, medicine: SavedMedicine) -> bool:
-        mine = self.meds.setdefault(user_id, {})
+    async def members(self, user_id: UUID) -> list[Member]:
+        return list(self.people.get(user_id, []))
+
+    async def add_member(self, user_id: UUID, member: Member) -> None:
+        self.people.setdefault(user_id, []).append(member)
+
+    async def rename_member(self, user_id: UUID, member_id: UUID, label: str) -> None:
+        self.people[user_id] = [
+            replace(m, label=label) if m.id == member_id else m for m in self.people[user_id]
+        ]
+
+    async def remove_member(self, user_id: UUID, member_id: UUID) -> bool:
+        before = self.people.get(user_id, [])
+        self.people[user_id] = [m for m in before if m.id != member_id]
+        return len(self.people[user_id]) < len(before)
+
+    async def add_medicine(self, who: Person, medicine: SavedMedicine) -> bool:
+        mine = self.meds.setdefault(who, {})
         existing = mine.get(medicine.register_number)
         if existing is not None and existing.status is MedicineStatus.CURRENT:
             return False
@@ -40,33 +61,31 @@ class Store:
         return True
 
     async def set_medicine_status(
-        self, user_id: UUID, register_number: str, status: MedicineStatus, at: datetime
+        self, who: Person, register_number: str, status: MedicineStatus, at: datetime
     ) -> bool:
-        found = self.meds.get(user_id, {}).get(register_number)
+        found = self.meds.get(who, {}).get(register_number)
         if found is None:
             return False
-        self.meds[user_id][register_number] = SavedMedicine(
-            register_number, found.added_at, status, at
-        )
+        self.meds[who][register_number] = SavedMedicine(register_number, found.added_at, status, at)
         return True
 
-    async def remove_medicine(self, user_id: UUID, register_number: str) -> bool:
-        return self.meds.get(user_id, {}).pop(register_number, None) is not None
+    async def remove_medicine(self, who: Person, register_number: str) -> bool:
+        return self.meds.get(who, {}).pop(register_number, None) is not None
 
-    async def medicines(self, user_id: UUID) -> list[SavedMedicine]:
-        return list(self.meds.get(user_id, {}).values())
+    async def medicines(self, who: Person) -> list[SavedMedicine]:
+        return list(self.meds.get(who, {}).values())
 
-    async def add_allergy(self, user_id: UUID, allergy: Allergy) -> bool:
-        self.alg.setdefault(user_id, {})[allergy.key] = allergy
+    async def add_allergy(self, who: Person, allergy: Allergy) -> bool:
+        self.alg.setdefault(who, {})[allergy.key] = allergy
         return True
 
-    async def remove_allergy(self, user_id: UUID, key: str) -> bool:
-        return self.alg.get(user_id, {}).pop(key, None) is not None
+    async def remove_allergy(self, who: Person, key: str) -> bool:
+        return self.alg.get(who, {}).pop(key, None) is not None
 
-    async def allergies(self, user_id: UUID) -> list[Allergy]:
-        return list(self.alg.get(user_id, {}).values())
+    async def allergies(self, who: Person) -> list[Allergy]:
+        return list(self.alg.get(who, {}).values())
 
-    async def holders_of(self, register_number: str) -> list[UUID]:
+    async def holders_of(self, register_number: str) -> list[Person]:
         return []
 
     async def add_alert(self, alert: Alert) -> bool:
@@ -82,7 +101,7 @@ class Store:
         return 0
 
     async def forget(self, user_id: UUID) -> None:
-        self.meds.pop(user_id, None)
+        self.meds.pop(Person(user_id), None)
 
 
 def card(number: str, name: str, *ingredients: str) -> ProductCard:
@@ -158,9 +177,11 @@ def headers(user: UUID) -> dict[str, str]:
 
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
+    store = Store()
     app = create_app(
         catalog=Catalog(),
-        watchlist=WatchlistService(Store(), SystemClock()),
+        watchlist=WatchlistService(store, SystemClock()),
+        family=FamilyService(store, SystemClock()),
         ingredients=Ingredients(),
         interactions=Interactions(),
         token_verifier=TOKENS,
@@ -355,10 +376,11 @@ class Runner:
 
 @pytest.fixture
 async def assistant_client() -> AsyncIterator[tuple[httpx.AsyncClient, Runner]]:
-    runner = Runner()
+    runner, store = Runner(), Store()
     app = create_app(
         catalog=Catalog(),
-        watchlist=WatchlistService(Store(), SystemClock()),
+        watchlist=WatchlistService(store, SystemClock()),
+        family=FamilyService(store, SystemClock()),
         interactions=Interactions(),
         assistant=AskAssistant(runner),
         token_verifier=TOKENS,
@@ -445,3 +467,112 @@ async def test_a_bad_token_is_a_401_not_an_anonymous_question(
         "/v1/assistant/ask", json={"question": "x"}, headers={"Authorization": "Bearer nonsense"}
     )
     assert response.status_code == 401
+
+
+# ---- family members ----------------------------------------------------------------------------
+async def add_person(client: httpx.AsyncClient, me: dict[str, str], label: str = "أمي") -> str:
+    response = await client.post("/v1/me/people", json={"label": label}, headers=me)
+    assert response.status_code == 201
+    return str(response.json()["id"])
+
+
+async def test_one_persons_medicines_and_allergies_never_enter_anothers_check(
+    client: httpx.AsyncClient,
+) -> None:
+    me = headers(uuid4())
+    mother = {"person": await add_person(client, me)}
+    await save(client, me, "1")  # I take warfarin
+    await client.put("/v1/me/allergies", json={"ingredient": "ASPIRIN"}, headers=me)
+    assert (
+        await client.put("/v1/me/medicines/3", params=mother, headers=me)
+    ).status_code == 204  # she takes metformin
+
+    mine = (await client.get("/v1/me/history/check/2", headers=me)).json()
+    hers = (await client.get("/v1/me/history/check/2", params=mother, headers=me)).json()
+
+    assert [m["register_number"] for m in mine["compared_with"]] == ["1"]
+    assert (len(mine["findings"]), len(mine["allergy_matches"])) == (1, 1)
+    assert [m["register_number"] for m in hers["compared_with"]] == ["3"]
+    assert (hers["findings"], hers["allergy_matches"]) == ([], [])
+    check = await client.get("/v1/me/allergy-check/2", params=mother, headers=me)
+    assert (check.json()["matches"], check.json()["checked_allergies"]) == ([], 0)
+    among = await client.get("/v1/me/history/interactions", params=mother, headers=me)
+    assert [m["register_number"] for m in among.json()["medicines"]] == ["3"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/v1/me/medicines"),
+        ("PUT", "/v1/me/medicines/1"),
+        ("PUT", "/v1/me/medicines/1/status"),
+        ("DELETE", "/v1/me/medicines/1"),
+        ("GET", "/v1/me/allergies"),
+        ("PUT", "/v1/me/allergies"),
+        ("DELETE", "/v1/me/allergies?ingredient=ASPIRIN"),
+        ("GET", "/v1/me/allergy-check/2"),
+        ("GET", "/v1/me/history/check/2"),
+        ("GET", "/v1/me/history/interactions"),
+    ],
+)
+async def test_a_person_of_another_account_is_unknown_and_never_read_as_me(
+    client: httpx.AsyncClient, method: str, path: str
+) -> None:
+    someone = headers(uuid4())
+    theirs = await add_person(client, someone)
+    body = {"status": "past", "ingredient": "ASPIRIN"} if method == "PUT" else None
+
+    address = f"{path}{'&' if '?' in path else '?'}person={theirs}"
+    response = await client.request(method, address, json=body, headers=headers(uuid4()))
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "this person is not in your account"
+
+
+async def test_people_are_added_renamed_and_removed(client: httpx.AsyncClient) -> None:
+    me = headers(uuid4())
+    mother = await add_person(client, me)
+    same = await client.post("/v1/me/people", json={"label": " امي "}, headers=me)
+    assert same.status_code == 422  # the same name, written another way
+    path = f"/v1/me/people/{mother}"
+    assert (await client.patch(path, json={"label": "الوالدة"}, headers=me)).status_code == 204
+    listed = (await client.get("/v1/me/people", headers=me)).json()
+    assert (listed["items"], listed["max"]) == ([{"id": mother, "label": "الوالدة"}], 8)
+
+    stranger = headers(uuid4())
+    assert (await client.patch(path, json={"label": "x"}, headers=stranger)).status_code == 404
+    assert (await client.delete(path, headers=stranger)).status_code == 404
+    assert (await client.delete(path, headers=me)).status_code == 204
+    gone = await client.get("/v1/me/medicines", params={"person": mother}, headers=me)
+    assert gone.status_code == 404
+
+
+async def test_the_assistant_compares_with_the_person_named(
+    assistant_client: tuple[httpx.AsyncClient, Runner],
+) -> None:
+    client, _ = assistant_client
+    me = headers(uuid4())
+    mother = await add_person(client, me)
+    await save(client, me, "1")
+    body = {"question": "x", "register_number": "2", "use_history": True, "person": mother}
+
+    hers = await client.post("/v1/assistant/ask", json=body, headers=me)
+    unknown = await client.post(
+        "/v1/assistant/ask", json={**body, "person": str(uuid4())}, headers=me
+    )
+
+    assert hers.json()["history_check"]["compared_with"] == []
+    assert hers.json()["history_check"]["person_label"] == "أمي"
+    assert unknown.status_code == 404
+
+
+async def test_with_the_feature_off_there_are_no_people(client: httpx.AsyncClient) -> None:
+    me = headers(uuid4())
+    mother = await add_person(client, me)
+    app = client._transport.app  # type: ignore[attr-defined]
+    app.dependency_overrides[get_features] = lambda: Features(family=False)
+
+    assert (await client.get("/v1/me/people", headers=me)).status_code == 404
+    hers = await client.get("/v1/me/medicines", params={"person": mother}, headers=me)
+    assert hers.status_code == 404
+    assert (await client.get("/v1/me/medicines", headers=me)).status_code == 200

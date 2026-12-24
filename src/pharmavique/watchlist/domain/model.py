@@ -73,6 +73,8 @@ class Alert:
     details: Mapping[str, str | None]
     created_at: datetime
     read_at: datetime | None
+    member_id: UUID | None = None  # whose medicine: a family member, or None for the account holder
+    member_label: str | None = None  # filled in when the alert is read back
 
 
 @dataclass(frozen=True, slots=True)

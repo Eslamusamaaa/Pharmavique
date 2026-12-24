@@ -8,12 +8,12 @@ sources are incomplete. The comparison never leaves the server: no model sees a 
 """
 
 from dataclasses import dataclass
-from uuid import UUID
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
 from pharmavique.interactions.contracts.queries import InteractionChecks, ProductIngredients
 from pharmavique.shared_kernel.market import Market
 from pharmavique.watchlist.application.service import WatchlistService
+from pharmavique.watchlist.domain.family import Person
 
 MAX_COMPARED = 30  # the most recent current medicines a new drug is compared with
 
@@ -58,7 +58,7 @@ async def history_check(
     watchlist: WatchlistService,
     catalog: CatalogQueries,
     checks: InteractionChecks,
-    user_id: UUID,
+    who: Person,
     register_number: str,
     market: Market = Market.SA,
 ) -> HistoryCheck | None:
@@ -67,7 +67,7 @@ async def history_check(
     if not found:
         return None
     new = found[0]
-    current = await watchlist.current_medicines(user_id)
+    current = await watchlist.current_medicines(who)
     taken = new.register_number in {m.register_number for m in current}
     others = [m.register_number for m in current if m.register_number != new.register_number]
     others = others[:MAX_COMPARED]
@@ -96,7 +96,7 @@ async def history_check(
             )
         unmatched = tuple(i for r, i in report.unmatched if r == new.register_number)
 
-    allergies = await watchlist.check_allergies(user_id, new.ingredient_names)
+    allergies = await watchlist.check_allergies(who, new.ingredient_names)
     return HistoryCheck(
         register_number=new.register_number,
         name=_name(new),
@@ -119,11 +119,11 @@ async def current_interactions(
     watchlist: WatchlistService,
     catalog: CatalogQueries,
     checks: InteractionChecks,
-    user_id: UUID,
+    who: Person,
     market: Market = Market.SA,
 ) -> CurrentInteractions:
     """Recorded interactions among the medicines the person takes now."""
-    current = [m.register_number for m in await watchlist.current_medicines(user_id)]
+    current = [m.register_number for m in await watchlist.current_medicines(who)]
     cards = {c.register_number: c for c in await catalog.get_cards(market, current[:MAX_COMPARED])}
     products = [cards[r] for r in current[:MAX_COMPARED] if r in cards]
     if len(products) < 2:

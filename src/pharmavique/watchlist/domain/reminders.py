@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from uuid import UUID, uuid5
 
 from pharmavique.shared_kernel.errors import InvariantViolation
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import AlertKind
 
 STAGES = (7, 30)  # days before the date, the nearest first
@@ -20,7 +21,7 @@ _NAMESPACE = UUID("5b0c4a0e-6f0e-4b52-9d51-0b7f7f1f2a31")
 
 @dataclass(frozen=True, slots=True)
 class DatedMedicine:
-    user_id: UUID
+    who: Person
     register_number: str
     kind: AlertKind  # EXPIRY_SOON or BUY_AGAIN_SOON
     on: date
@@ -55,7 +56,8 @@ def stage_due(dated: DatedMedicine, today: date) -> int | None:
 
 def reminder_id(dated: DatedMedicine, stage: int) -> UUID:
     """The same for every run, so a reminder is made once however often the job runs."""
+    member = f"|{dated.who.member_id}" if dated.who.member_id else ""
     return uuid5(
         _NAMESPACE,
-        f"{dated.user_id}|{dated.register_number}|{dated.kind.value}|{dated.on.isoformat()}|{stage}",
+        f"{dated.who.user_id}{member}|{dated.register_number}|{dated.kind.value}|{dated.on.isoformat()}|{stage}",
     )

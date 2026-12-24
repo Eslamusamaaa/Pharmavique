@@ -1,15 +1,22 @@
 """Reminders of the dates people write for their own boxes: about 30 and about 7 days before."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 
 from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.watchlist.application.reminders import MedicineDate, ReminderService
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import Alert, AlertKind
-from pharmavique.watchlist.domain.reminders import DatedMedicine, market_day, stage_due
+from pharmavique.watchlist.domain.reminders import (
+    DatedMedicine,
+    market_day,
+    reminder_id,
+    stage_due,
+)
 
 EXPIRY = date(2027, 3, 31)
 LONG_AGO = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
@@ -17,7 +24,7 @@ ME = uuid4()
 
 
 def dated(on: date = EXPIRY, set_at: datetime = LONG_AGO, user: UUID = ME) -> DatedMedicine:
-    return DatedMedicine(user, "1", AlertKind.EXPIRY_SOON, on, set_at)
+    return DatedMedicine(Person(user), "1", AlertKind.EXPIRY_SOON, on, set_at)
 
 
 @pytest.mark.parametrize(
@@ -48,7 +55,7 @@ class Store:
 
     async def set_dates(
         self,
-        user_id: UUID,
+        who: Person,
         register_number: str,
         dates: Mapping[MedicineDate, date | None],
         at: datetime,
@@ -101,7 +108,17 @@ async def test_only_the_dates_given_are_changed_and_a_wrong_year_is_refused() ->
     store = Store()
     service = ReminderService(store, Clock(EXPIRY))
 
-    await service.set_dates(ME, "1", {MedicineDate.BUY_AGAIN_ON: None})
+    await service.set_dates(Person(ME), "1", {MedicineDate.BUY_AGAIN_ON: None})
     assert store.dates == {MedicineDate.BUY_AGAIN_ON: None}
     with pytest.raises(InvariantViolation):
-        await service.set_dates(ME, "1", {MedicineDate.EXPIRES_ON: date(207, 3, 31)})
+        await service.set_dates(Person(ME), "1", {MedicineDate.EXPIRES_ON: date(207, 3, 31)})
+
+
+def test_two_people_with_the_same_box_get_a_reminder_each_and_mine_keeps_its_id() -> None:
+    mine = dated()
+    hers = replace(mine, who=Person(mine.who.user_id, uuid4()))
+
+    assert reminder_id(mine, 7) != reminder_id(hers, 7)
+    # as it was before there were family members: nobody is reminded again after the change
+    before = f"{mine.who.user_id}|1|expiry_soon|{mine.on.isoformat()}|7"
+    assert reminder_id(mine, 7) == uuid5(UUID("5b0c4a0e-6f0e-4b52-9d51-0b7f7f1f2a31"), before)

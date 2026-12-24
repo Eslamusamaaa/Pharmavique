@@ -4,9 +4,10 @@ from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from pharmavique.shared_kernel.ports import Clock
+from pharmavique.watchlist.domain.family import Person
 from pharmavique.watchlist.domain.model import Alert
 from pharmavique.watchlist.domain.reminders import (
     STAGES,
@@ -26,7 +27,7 @@ class MedicineDate(StrEnum):
 class ReminderStore(Protocol):
     async def set_dates(
         self,
-        user_id: UUID,
+        who: Person,
         register_number: str,
         dates: Mapping[MedicineDate, date | None],
         at: datetime,
@@ -48,12 +49,10 @@ class ReminderService:
         self._clock = clock
 
     async def set_dates(
-        self, user_id: UUID, register_number: str, dates: Mapping[MedicineDate, date | None]
+        self, who: Person, register_number: str, dates: Mapping[MedicineDate, date | None]
     ) -> bool:
         checked = {which: checked_date(value) for which, value in dates.items()}
-        return await self._store.set_dates(
-            user_id, register_number.strip(), checked, self._clock.now()
-        )
+        return await self._store.set_dates(who, register_number.strip(), checked, self._clock.now())
 
     async def remind(self) -> int:
         """Make the alerts that are due and return how many are new."""
@@ -67,7 +66,7 @@ class ReminderService:
             new += await self._store.add_alert(
                 Alert(
                     id=uuid4(),
-                    user_id=dated.user_id,
+                    user_id=dated.who.user_id,
                     kind=dated.kind,
                     register_number=dated.register_number,
                     event_id=reminder_id(dated, stage),
@@ -75,6 +74,7 @@ class ReminderService:
                     details={"date": dated.on.isoformat()},
                     created_at=now,
                     read_at=None,
+                    member_id=dated.who.member_id,
                 )
             )
         return new
