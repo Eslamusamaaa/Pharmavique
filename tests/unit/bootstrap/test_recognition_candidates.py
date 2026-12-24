@@ -305,6 +305,23 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
         None,
         (("FLUTICASONE PROPIONATE", "125", "µg"), ("SALMETEROL", "25", "µg")),
     ),
+    # a liquid's strength per ml, beside the total that its name gives
+    "2009211068": ("CEFIX 200MG CAPSULES", None, (("CEFIXIME", "200", "mg"),)),
+    "1011211296": ("CEFIX 100MG-5ML SUSPENSION", None, (("CEFIXIME", "20", "mg/ml"),)),
+    "0101244649": ("FORTEO 20 MCG per 80MCL", None, (("TERIPARATIDE", "250", "µ/ml"),)),
+    "2301221622": ("Pulmirema 1 mg", None, (("BUDESONIDE", "0.5", "mg/ml"),)),
+    "2301221623": ("Pulmirema 0.5 mg", None, (("BUDESONIDE", "0.25", "mg/ml"),)),
+    # and two that state per ml what is in 5 ml
+    "0809211024": (
+        "AUGMENTIN 228 MG-5ML Powder for oral suspension",
+        None,
+        (("AMOXICILLIN", "200", "mg/ml"), ("CLAVULANIC ACID", "28.5", "mg/ml")),
+    ),
+    "0809211026": (
+        "AUGMENTIN 457MG-5ML SUSPENSION",
+        None,
+        (("AMOXICILLIN", "400", "mg/ml"), ("CLAVULANIC ACID", "57", "mg/ml")),
+    ),
 }
 
 
@@ -372,6 +389,33 @@ async def test_the_ingredient_strength_tells_apart_products_whose_names_carry_no
 async def test_a_total_written_on_the_box_matches_the_sum_of_the_ingredients() -> None:
     # "Clavodar 1g" is 875 mg plus 125 mg; the 625 is 500 plus 125
     assert await twins("Clavodar 1g", "0801256563", "0402256820") == ["0402256820", "0801256563"]
+
+
+@pytest.mark.parametrize(
+    ("written", "wrong", "right"),
+    [
+        ("Cefix 20 mg/ml", "2009211068", "1011211296"),
+        ("Cefix 100 mg/5 ml", "2009211068", "1011211296"),
+        ("Forteo 250 micrograms/ml", "2009211068", "0101244649"),
+        ("Augmentin 228 mg/5 ml", "0809211026", "0809211024"),
+        ("Augmentin 457 mg/5 ml", "0809211024", "0809211026"),
+    ],
+)
+async def test_a_strength_per_ml_is_the_product_that_names_its_total(
+    written: str, wrong: str, right: str
+) -> None:
+    # 411 products would have been called another strength with their own strength on the box
+    assert await twins(written, wrong, right) == [right, wrong]
+
+
+async def test_a_strength_per_ml_leaves_the_product_whose_name_has_that_number_too() -> None:
+    # "Pulmirema 0.5 mg" holds 0.25 mg/ml and "Pulmirema 1 mg" 0.5 mg/ml: a person must choose
+    numbers = ["2301221623", "2301221622"]
+    found = await SearchCandidateFinder(TwinSearch(numbers), cast(Any, TwinCatalog())).find(
+        "Pulmirema 0.5 mg/ml", 2
+    )
+
+    assert [(c.strength_differs, c.same_strength) for c in found] == [(False, True)] * 2
 
 
 @pytest.mark.parametrize(

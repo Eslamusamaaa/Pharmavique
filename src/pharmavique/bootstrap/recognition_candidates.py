@@ -1,7 +1,7 @@
 """`CandidateFinder` for recognition over search and catalog contracts (composition root)."""
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from typing import Literal
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
@@ -14,7 +14,7 @@ from pharmavique.recognition.domain.scans import (
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import NAME_NOISE, brand_words
-from pharmavique.shared_kernel.quantities import unit_of
+from pharmavique.shared_kernel.quantities import UNIT_PATTERN, ascii_digits, unit_of
 from pharmavique.shared_kernel.text import normalize_text
 
 # The search ranks by name only, so every product of a brand ties ("Augmentin 1 g tablets" gave
@@ -44,6 +44,12 @@ _FORMS = (
 _FORM_WORDS = frozenset(word for _, spelled in _FORMS for word in spelled)
 # a strength per volume ("250mg/5ml", "125MG-5ML") is a liquid's when no form is named
 _PER_VOLUME = re.compile(r"\d\s*(?:mg|mcg|g|iu)\s*[/\\-]\s*\d*(?:\.\d+)?\s*ml\b", re.IGNORECASE)
+_NUMBER = r"\d+(?:[.,]\d+)?"
+# the same with its numbers; SFDA's details write micrograms per ml as "\u00b5/ml"
+_AMOUNT_PER_VOLUME = re.compile(
+    rf"({_NUMBER})\s*({UNIT_PATTERN}|\u00b5)\s*[/\\-]\s*({_NUMBER})?\s*(?:ml|\u0645\u0644)\b",
+    re.IGNORECASE,
+)
 
 
 def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
@@ -57,6 +63,19 @@ def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
         if unit.lower() == "ml":
             continue  # a volume: two suspensions "per 5 ml" share it whatever their strength
         found.add((value * (_TO_MG[unit_of(unit) or "mg"] if unit else bare)).normalize())
+    return frozenset(found)
+
+
+def _per_ml(text: str) -> frozenset[Decimal]:
+    """The strengths per volume written in a text, as mg (or IU) in one ml: "250mg/5ml" is 50. Two
+    digits are kept, because the registry rounds ("0.67 g/ml" is a syrup's 10 g in 15 ml)."""
+    found = set()
+    for number, unit, volume in _AMOUNT_PER_VOLUME.findall(ascii_digits(text)):
+        factor = _TO_MG.get("mcg" if unit == "\u00b5" else unit_of(unit) or "")
+        size = Decimal((volume or "1").replace(",", "."))
+        if factor is not None and size:
+            amount = Decimal(number.replace(",", ".")) * factor
+            found.add((amount / size).normalize(Context(prec=2)))
     return frozenset(found)
 
 
@@ -165,8 +184,19 @@ def _strength(read: frozenset[Decimal], views: list[frozenset[Decimal]]) -> Stre
     return "other"
 
 
+def _same_per_ml(query: str, card: ProductCard) -> bool:
+    """Whether a strength read per volume is the product's: "20 mg/ml" is "CEFIX 100MG-5ML". It can
+    only confirm. SFDA's details state per ml what is in 5 ml for some suspensions ("200 mg/ml"
+    for AUGMENTIN 228 MG-5ML), so another number there proves nothing."""
+    stated = " ".join(f"{line.strength} {line.unit}," for line in card.ingredients)
+    views = [view for view in (_per_ml(card.trade_name_en or ""), _per_ml(stated)) if view]
+    return _strength(_per_ml(query), views) == "same"
+
+
 def _read_strength(query: str, card: ProductCard) -> Strength:
     """How the strength of a read line fits a product, whichever unit a number without one has."""
+    if _same_per_ml(query, card):
+        return "same"
     views = _strength_views(card)
     fits = [_strength(_amounts(query, bare), views) for bare in _BARE]
     order: tuple[Strength, ...] = ("same", "part", "unknown", "other")

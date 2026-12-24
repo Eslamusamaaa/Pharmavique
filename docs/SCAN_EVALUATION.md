@@ -55,14 +55,19 @@ as a box prints them (no photo, so only the matching is measured):
 
 | Written | | Before | Now |
 |---|---|---|---|
-| Name, ingredient and strength | right name first | 295 | 488 |
-| | called sure | 61 | 412 |
+| Name, ingredient and strength | right name first | 295 | 494 |
+| | called sure | 61 | 421 |
 | Name and form | right name first | 493 | 499 |
 | | called sure | 443 | 498 |
 
 No other name was called sure. About 1,000 of the 9,291 products lost the sure answer to their own form;
 now about 180 do, most of them injections whose form the registry states as "Solution". On the 21 shelves
 the two Crestor lines became right and none became worse.
+
+A strength printed per ml is compared too: "Cefix 20 mg/ml" is "CEFIX 100MG-5ML SUSPENSION". Of the products
+with one ingredient, 469 would have been called another strength with their own strength on the box; now 43.
+It only confirms a product and never rules one out, because SFDA states some suspensions per ml by what is
+in 5 ml ("200 mg/ml" for AUGMENTIN 228 MG-5ML).
 
 ### What a scan costs
 
