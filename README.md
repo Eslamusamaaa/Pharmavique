@@ -734,6 +734,8 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | POST | `/v1/voice/speak` | Text to audio in the Saudi Arabic voice; with `as_link` a one-time link for the app's player |
 | GET | `/v1/voice/audio/{key}` | Fetch a spoken answer once (expires after 10 minutes) |
 | POST | `/v1/recognition/scan?kind=box` or `kind=prescription` | Photo to medicine lines with registry candidates |
+| GET | `/v1/recognition/barcodes/{gtin}` | Which product a box's barcode is, as far as people confirmed (signed in) |
+| POST | `/v1/recognition/barcodes` | Say which product a barcode is (signed in) |
 
 Example: ask the assistant.
 
@@ -875,6 +877,7 @@ migrations/           Alembic environment
 | [ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md) | The AI audit of 2026-12: two-stage scan, claim check, Cloudflare OCR, `ai-check` |
 | [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md) | The weekly refresh, notice alerts, and why pharmacies and jobs were removed |
 | [ADR-030](docs/adr/ADR-030-every-stored-picture.md) | Every usable stored picture is shown; another strength is labelled approximate |
+| [ADR-031](docs/adr/ADR-031-barcodes-confirmed-by-people.md) | A barcode names a product once people confirm it |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |
