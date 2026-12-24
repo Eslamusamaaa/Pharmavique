@@ -28,6 +28,8 @@ class CandidateOut(BaseModel):
     ingredients: list[IngredientOut]
     dosage_form_ar: str | None
     dosage_form_en: str | None
+    # offered because people chose it for the same misread name; not a match of what was read
+    from_people: bool
 
 
 class LineOut(BaseModel):
@@ -89,7 +91,8 @@ async def scan(
         require_shelf_access(request, principal)
     data = await image.read(MAX_IMAGE_BYTES + 1)
     try:
-        result = await scanner.run(data, image.content_type or "", kind)
+        user_id = principal.user_id if principal else None
+        result = await scanner.run(data, image.content_type or "", kind, user_id)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except VisionError as error:
@@ -127,6 +130,7 @@ def scan_out(result: ScanResult) -> ScanOut:
                         ],
                         dosage_form_ar=c.dosage_form_ar,
                         dosage_form_en=c.dosage_form_en,
+                        from_people=c.from_people,
                     )
                     for c in r.candidates
                 ],

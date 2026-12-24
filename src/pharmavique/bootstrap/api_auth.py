@@ -409,5 +409,8 @@ async def delete_me(
     barcodes = request.app.state.barcodes  # and which products they said barcodes are
     if barcodes is not None:
         await barcodes.forget(principal.user_id)
+    corrections = request.app.state.corrections  # and the misread names they corrected
+    if corrections is not None:
+        await corrections.forget(principal.user_id)
     await service.delete_account(principal.user_id)
     return Response(status_code=204)

@@ -41,6 +41,9 @@ class Features(BaseSettings):
     barcode: bool = True
     # Expiry and buy-again dates on a saved medicine, with an alert before them (Phase 4, wave B).
     reminders: bool = True
+    # What people pick instead of a misread name is kept, if they agree, and offered at the next
+    # scan (Phase 4, wave C, ADR-032).
+    corrections: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

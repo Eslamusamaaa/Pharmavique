@@ -55,6 +55,7 @@ from pharmavique.knowledge.infrastructure.postgres import (
     PostgresLabelSections,
     PostgresPassageSearch,
 )
+from pharmavique.recognition.application.corrections import CorrectionService
 from pharmavique.recognition.application.extract import ExtractThenIdentify
 from pharmavique.recognition.application.scan import ScanImage
 from pharmavique.recognition.domain.scans import IdentifiedMedicine, ScanKind
@@ -446,7 +447,11 @@ def build_ocr(settings: Settings) -> "VisionOcr | None":
 
 
 def build_scanner(
-    settings: Settings, *, search: ProductSearch, catalog: ReadProductCardsHandler
+    settings: Settings,
+    *,
+    search: ProductSearch,
+    catalog: ReadProductCardsHandler,
+    corrections: CorrectionService | None = None,
 ) -> ScanImage | None:
     """A scan in two stages (AI audit 2026-12): a vision model only reads all the text on the
     picture, then the chat model finds the medicines in that text. Without a chat model, each read
@@ -474,6 +479,7 @@ def build_scanner(
         ),
         finder,
         min_score=settings.scan_min_score,
+        corrections=corrections,
     )
 
 

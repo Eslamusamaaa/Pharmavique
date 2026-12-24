@@ -72,6 +72,7 @@ async def test_a_prescription_photo_returns_lines_to_review() -> None:
         ],
         "dosage_form_ar": "قرص",
         "dosage_form_en": "Tablet",
+        "from_people": False,
     }
 
 

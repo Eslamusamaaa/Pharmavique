@@ -28,6 +28,7 @@ from pharmavique.bootstrap import (
     api_company,
     api_compare,
     api_conversations,
+    api_corrections,
     api_drugs,
     api_history,
     api_interactions,
@@ -96,8 +97,10 @@ from pharmavique.interactions.infrastructure.postgres import (
 )
 from pharmavique.knowledge.infrastructure.postgres import PostgresLabelSections
 from pharmavique.recognition.application.barcodes import BarcodeService
+from pharmavique.recognition.application.corrections import CorrectionService
 from pharmavique.recognition.application.scan import ScanImage
 from pharmavique.recognition.infrastructure.barcodes_postgres import PostgresBarcodeStore
+from pharmavique.recognition.infrastructure.corrections_postgres import PostgresCorrectionStore
 from pharmavique.search.application.handlers import SearchProductsHandler
 from pharmavique.search.application.ports import SmartLookup
 from pharmavique.search.contracts.queries import ProductSearch
@@ -200,7 +203,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 metrics=app.state.metrics,
                 answer_cache=answer_cache(app, settings),
             )
-            app.state.scanner = build_scanner(settings, search=app.state.search, catalog=catalog)
+            app.state.corrections = CorrectionService(
+                PostgresCorrectionStore(session_factory), SystemClock()
+            )
+            app.state.scanner = build_scanner(
+                settings,
+                search=app.state.search,
+                catalog=catalog,
+                corrections=app.state.corrections if features.get_features().corrections else None,
+            )
             app.state.smart_search = build_smart_search(
                 settings, search=app.state.search, catalog=catalog
             )
@@ -277,6 +288,7 @@ def create_app(
     reminders: ReminderService | None = None,
     shelf: ShelfService | None = None,
     barcodes: BarcodeService | None = None,
+    corrections: CorrectionService | None = None,
     shelf_scan_enabled: bool | None = None,
     ingredients: CatalogIngredients | None = None,
     token_verifier: TokenVerifier | None = None,
@@ -324,6 +336,7 @@ def create_app(
     app.state.reminders = reminders
     app.state.shelf = shelf
     app.state.barcodes = barcodes
+    app.state.corrections = corrections
     app.state.ingredients = ingredients
     app.state.token_verifier = token_verifier
     app.state.analytics = analytics
@@ -395,6 +408,7 @@ def create_app(
     app.include_router(api_voice.router)
     app.include_router(api_recognition.router)
     app.include_router(api_barcodes.router)
+    app.include_router(api_corrections.router)
     app.include_router(api_shelf.router)
     app.include_router(api_sources.router)
     if settings.web_dir:
