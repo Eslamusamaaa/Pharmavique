@@ -51,6 +51,7 @@ from pharmavique.recognition.domain.scans import (
     without_trademarks,
     written_in,
 )
+from pharmavique.shared_kernel.quantities import plain_amounts
 from pharmavique.shared_kernel.text import normalize_text
 
 
@@ -76,7 +77,7 @@ class ExtractThenIdentify:
             readings = [await self._reader.read_text(image, media_type, kind)]
         else:
             readings = await _read_by(self._pair, image, media_type, kind)
-        readings = [without_trademarks(reading) for reading in readings]
+        readings = [plain_amounts(without_trademarks(reading)) for reading in readings]
         if kind is ScanKind.SHELF:
             lines = _listed(one_list(readings))
         else:
@@ -147,7 +148,7 @@ def _listed(text: str) -> list[ExtractedLine]:
 
 def _checked(medicine: IdentifiedMedicine, text: str, kind: ScanKind) -> ExtractedLine | None:
     """What the model answered, held to what is written (see the module docstring)."""
-    source, name = medicine.source_text, medicine.name
+    source, name = plain_amounts(medicine.source_text), plain_amounts(medicine.name)
     if not name.strip() or not appears_in(source, text):
         return None  # not on the image: the model added it
     # up to the strength: never the dose after it
@@ -170,7 +171,7 @@ def _line(
 def _kept_strength(strength: str | None, source: str, text: str, kind: ScanKind) -> str | None:
     """A strength that was written, and is no dose. Without its unit it must stand on the line of
     the name on a prescription; on a box it often has a line of its own."""
-    strength = (strength or "").strip()
+    strength = plain_amounts(strength or "").strip()
     whole = states_unit(strength) or kind is not ScanKind.PRESCRIPTION
     lines = text_lines(text) if whole else [source]
     return strength if any(is_strength(strength, line) for line in lines) else None

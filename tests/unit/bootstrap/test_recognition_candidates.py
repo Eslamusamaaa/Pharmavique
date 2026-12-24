@@ -305,6 +305,12 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
         None,
         (("FLUTICASONE PROPIONATE", "125", "µg"), ("SALMETEROL", "25", "µg")),
     ),
+    "0509245867": ("D-Seul 10000 SOFT GELATIN CAPSULE", None, (("COLECALCIFEROL", "10000", "IU"),)),
+    "0509245868": ("D-Seul 50000 SOFT GELATIN CAPSULE", None, (("COLECALCIFEROL", "50000", "IU"),)),
+    "110-124-18": ("DIVAD 5000 I.U CAPSULE", None, (("CHOLECALCIFEROL", "5000", "IU/U"),)),
+    "1409234214": ("DIVAD 10000 I.U Capsule", None, (("COLECALCIFEROL", "10000", "IU"),)),
+    "0605269604": ("GLUCOPHAGE 500 mg tablet", None, (("METFORMIN HYDROCHLORIDE", "500", "mg"),)),
+    "2004269461": ("GLUCOPHAGE 1 g tablet", None, (("METFORMIN HYDROCHLORIDE", "1000", "mg"),)),
     # a liquid's strength per ml, beside the total that its name gives
     "2009211068": ("CEFIX 200MG CAPSULES", None, (("CEFIXIME", "200", "mg"),)),
     "1011211296": ("CEFIX 100MG-5ML SUSPENSION", None, (("CEFIXIME", "20", "mg/ml"),)),
@@ -405,6 +411,23 @@ async def test_a_strength_per_ml_is_the_product_that_names_its_total(
     written: str, wrong: str, right: str
 ) -> None:
     # 411 products would have been called another strength with their own strength on the box
+    assert await twins(written, wrong, right) == [right, wrong]
+
+
+@pytest.mark.parametrize(
+    ("written", "wrong", "right"),
+    [
+        ("D-Seul 50,000 IU", "0509245867", "0509245868"),
+        ("D-Seul 50 000 I.U.", "0509245867", "0509245868"),
+        ("D-Seul 10,000 IU", "0509245868", "0509245867"),
+        ("Divad 5,000 IU", "1409234214", "110-124-18"),
+        ("Glucophage 1,000 mg", "0605269604", "2004269461"),
+    ],
+)
+async def test_a_strength_in_thousands_finds_its_product_however_it_is_written(
+    written: str, wrong: str, right: str
+) -> None:
+    # 250 of the 283 products of 1,000 units or more were called another strength (2026-12-24)
     assert await twins(written, wrong, right) == [right, wrong]
 
 

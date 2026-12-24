@@ -426,6 +426,18 @@ async def test_a_box_both_readers_wrote_is_one_line_with_the_fuller_text() -> No
     ]
 
 
+@pytest.mark.parametrize("kind", list(ScanKind))
+async def test_a_strength_in_thousands_of_units_is_read_with_its_unit(kind: ScanKind) -> None:
+    identifier = Identifier(
+        [IdentifiedMedicine("TOPFEROL 50,000 I.U.", "TOPFEROL", "50,000 I.U.", None)]
+    )
+    scan = ExtractThenIdentify(Reader("TOPFEROL 50,000 I.U."), identifier, Finder())
+
+    (line,) = await scan.read(b"IMG", "image/png", kind)
+
+    assert (line.name, line.strength) == ("TOPFEROL", "50000 IU")
+
+
 async def test_a_trademark_is_no_part_of_a_name_however_it_was_written() -> None:
     # The box of Penetro (2026-12-24): the sign stands alone beside the Arabic name, one reader
     # wrote its letters, and "TM بينترو" matched the registered name only at 0.7

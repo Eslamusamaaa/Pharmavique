@@ -136,6 +136,25 @@ def numbers_in(text: str) -> list[NumberMention]:
     return found
 
 
+# A thousands mark in a strength: a comma ("50,000 IU", but "0,025 mg" and "3,375 g" have a decimal
+# comma), a space before "000" ("2 500 mg" may be two tablets), a dot before "000" of units, as SFDA
+# writes "10.000 TU/ml" ("10.000 mg" may be ten).
+_THOUSANDS = re.compile(
+    r"(?<![\d.,])(?![0\u0660])(\d{1,3})"
+    r"((?:[,\u066c]\d{3})+|(?:[ \u00a0\u202f\u2009][0\u0660]{3})+"
+    r"|(?:\.000)+(?=\s*(?:i\.?\s?u|t?u|units?)\b))"
+    r"(?!\d|\s*(?:g|gm|grams?)\b)",
+    re.IGNORECASE,
+)
+_IU = re.compile(r"(?<![A-Za-z])I\.\s?U(?!\.?[A-Za-z])\.?", re.IGNORECASE)
+
+
+def plain_amounts(text: str) -> str:
+    """`text` with one spelling for an amount: "50,000 I.U." and "50 000 IU" are "50000 IU"."""
+    joined = _THOUSANDS.sub(lambda found: found[1] + re.sub(r"\D", "", found[2]), text)
+    return _IU.sub("IU", joined)
+
+
 def known_values(texts: list[str] | tuple[str, ...]) -> set[Decimal]:
     """Every reading of every number in `texts`."""
     return {value for text in texts for mention in numbers_in(text) for value in mention.values}

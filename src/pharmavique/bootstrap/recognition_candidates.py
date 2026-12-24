@@ -14,7 +14,12 @@ from pharmavique.recognition.domain.scans import (
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.names import NAME_NOISE, brand_words
-from pharmavique.shared_kernel.quantities import UNIT_PATTERN, ascii_digits, unit_of
+from pharmavique.shared_kernel.quantities import (
+    UNIT_PATTERN,
+    ascii_digits,
+    plain_amounts,
+    unit_of,
+)
 from pharmavique.shared_kernel.text import normalize_text
 
 # The search ranks by name only, so every product of a brand ties ("Augmentin 1 g tablets" gave
@@ -55,7 +60,7 @@ _AMOUNT_PER_VOLUME = re.compile(
 def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
     """The amounts written in a text, in mg (or IU); a number without a unit counts as `bare`."""
     found: set[Decimal] = set()
-    for number, unit in _AMOUNT.findall(text):
+    for number, unit in _AMOUNT.findall(plain_amounts(text)):
         try:
             value = Decimal(number.replace(",", "."))
         except InvalidOperation:
@@ -70,7 +75,7 @@ def _per_ml(text: str) -> frozenset[Decimal]:
     """The strengths per volume written in a text, as mg (or IU) in one ml: "250mg/5ml" is 50. Two
     digits are kept, because the registry rounds ("0.67 g/ml" is a syrup's 10 g in 15 ml)."""
     found = set()
-    for number, unit, volume in _AMOUNT_PER_VOLUME.findall(ascii_digits(text)):
+    for number, unit, volume in _AMOUNT_PER_VOLUME.findall(ascii_digits(plain_amounts(text))):
         factor = _TO_MG.get("mcg" if unit == "\u00b5" else unit_of(unit) or "")
         size = Decimal((volume or "1").replace(",", "."))
         if factor is not None and size:
@@ -123,7 +128,7 @@ def _is_its_name(text: str, card: ProductCard) -> bool:
 
 def _name_words(name: str | None) -> frozenset[str]:
     """The words that make a name, without its strength. "B10" is one ("Engerix-B10")."""
-    joined = _LETTER_AND_NUMBER.sub(r"\1\2", normalize_text(name or ""))
+    joined = _LETTER_AND_NUMBER.sub(r"\1\2", normalize_text(plain_amounts(name or "")))
     return frozenset(w for w in joined.split() if w not in NAME_NOISE and not w[0].isdigit())
 
 
@@ -270,6 +275,7 @@ class SearchCandidateFinder:
         }
 
     async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+        query = plain_amounts(query)
         found = await self._found(_without_form(query), max(limit, POOL))
         ranked = [
             (score + _fit(query, card), -position, card, score)

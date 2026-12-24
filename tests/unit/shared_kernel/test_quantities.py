@@ -9,6 +9,7 @@ import pytest
 from pharmavique.shared_kernel.quantities import (
     UNIT_WORDS,
     numbers_in,
+    plain_amounts,
     register_numbers_in,
     unit_of,
 )
@@ -24,6 +25,38 @@ def values(text: str) -> list[frozenset[Decimal]]:
 )
 def test_a_number_with_thousands_separators_is_read_as_one_number(text: str) -> None:
     assert Decimal("25697.15") in numbers_in(f"السعر {text} ريال")[0].values
+
+
+@pytest.mark.parametrize(
+    ("written", "plain"),
+    [
+        ("TOPFEROL 50,000 I.U.", "TOPFEROL 50000 IU"),
+        ("D-Seul 50 000 IU", "D-Seul 50000 IU"),
+        ("D-Seul 50\u202f000 IU", "D-Seul 50000 IU"),
+        ("Divad 50.000 I.U capsule", "Divad 50000 IU capsule"),
+        ("Glucophage 1,000 mg", "Glucophage 1000 mg"),
+        ("Penicillin G 1,200,000 IU", "Penicillin G 1200000 IU"),
+        ("\u0665\u0660\u066c\u0660\u0660\u0660 وحدة", "\u0665\u0660\u0660\u0660\u0660 وحدة"),
+    ],
+)
+def test_an_amount_has_one_spelling(written: str, plain: str) -> None:
+    assert plain_amounts(written) == plain
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "Euthyrox 0,025 mg",  # a decimal comma
+        "Tazocin 3,375 g",  # and here: no medicine has 3,375 grams
+        "Dilatrend 3.125 mg",
+        "Zinc 10.000 mg",
+        "Augmentin 1,5 g",
+        "Panadol 2 500 mg",  # two tablets of 500 mg
+        "MIRENA I.U.D",
+    ],
+)
+def test_other_numbers_stay_as_written(written: str) -> None:
+    assert plain_amounts(written) == written
 
 
 def test_a_comma_before_one_or_two_digits_is_a_decimal_comma() -> None:
