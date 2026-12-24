@@ -334,6 +334,7 @@ export type ScanCandidate = {
   ingredients: Ingredient[];
   dosage_form_ar: string | null;
   dosage_form_en: string | null;
+  from_people?: boolean; // offered because people chose it for the same misread name
 };
 
 /** What tells apart the products that share a name (six are called ZOVIRAX): strength and form. */

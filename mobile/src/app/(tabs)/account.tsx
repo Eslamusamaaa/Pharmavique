@@ -1,11 +1,12 @@
 // حسابي: who is signed in, the email-alert switch, the tools of my role, sign out and delete.
 // Search and the assistant need no account. My medicines and allergies live in the أدويتي tab.
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { arabicAuthError, deleteAccount, setEmailNotifications, signOut } from '@/api/auth';
+import { arabicMeError, getCorrectionConsent, getFeatures, setCorrectionConsent } from '@/api/me';
 import { Group, LinkRow, SwitchRow } from '@/components/AccountParts';
 import { CheckCircleIcon } from '@/components/icons';
 import { DisclaimerBar, Pill, PrimaryButton, Row, T } from '@/components/ui';
@@ -39,7 +40,21 @@ export default function Account() {
   const { role } = useRole();
   const { account } = useAccount();
   const [message, setMessage] = useState<string | null>(null);
+  const [corrections, setCorrections] = useState<boolean | null>(null); // null: not offered here
   const current = roleInfo(role ?? 'patient');
+
+  useEffect(() => {
+    setCorrections(null);
+    if (!account) return;
+    getFeatures()
+      .then((f) => (f.corrections ? getCorrectionConsent().then((r) => setCorrections(r.agreed === true)) : undefined))
+      .catch(() => undefined);
+  }, [account?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeCorrections = (on: boolean) =>
+    setCorrectionConsent(on)
+      .then(() => setCorrections(on))
+      .catch((e: unknown) => setMessage(arabicMeError(e)));
 
   const confirmDelete = () =>
     confirmAction('حذف الحساب', 'بيتم حذف الحساب وكل ما هو محفوظ فيه. ما فيه رجعة.', 'احذف', () => {
@@ -93,6 +108,17 @@ export default function Account() {
                 onChange={(on) => setEmailNotifications(on).catch((e: unknown) => setMessage(arabicAuthError(e)))}
               />
             </Group>
+
+            {corrections !== null ? (
+              <Group title="تحسين التصوير">
+                <SwitchRow
+                  label="تعلّم من تصحيحاتي"
+                  hint="إذا اخترت دواء غير اللي قرأناه، نحفظ الكلمة المقروءة غلط واسم الدواء بس، بدون الصورة. إذا أوقفته نمسح اللي حفظناه."
+                  value={corrections}
+                  onChange={changeCorrections}
+                />
+              </Group>
+            ) : null}
 
             {tools.length > 0 ? (
               <Group title="أدواتي">

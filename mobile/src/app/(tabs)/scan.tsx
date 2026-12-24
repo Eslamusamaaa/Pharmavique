@@ -29,12 +29,15 @@ import {
   isUncertain,
   lookUpBarcode,
   scanImage,
+  searchDrugs,
   type ScanCandidate,
   type ScanLine,
   type ScanResult,
 } from '@/api/client';
+import { AskCorrections } from '@/components/AskCorrections';
 import { BoxCodeCard, ExpiryLine, type Scanned } from '@/components/BoxCodeCard';
 import { DisclaimerBar, Pill, Row, T } from '@/components/ui';
+import { isCorrection, useCorrections } from '@/scan/corrections';
 import { readBoxCode, type BoxCode } from '@/scan/gs1';
 import { prepareCodeReader } from '@/scan/reader';
 import { useSavedBasket, type BasketItem } from '@/state/basket';
@@ -363,31 +366,47 @@ function Candidates({ line }: { line: ScanLine }) {
   );
 }
 
-// Prescription lines: choose which registry product each read name is (the closest is offered).
+// Choose which registry product a read name is: the closest are offered, and a search by the name as
+// the person corrected it adds others.
 function PickCandidates({
   line,
+  name,
   picked,
   onPick,
 }: {
   line: ScanLine;
+  name: string;
   picked: ScanCandidate | null;
   onPick: (cand: ScanCandidate) => void;
 }) {
   const { c } = useTheme();
-  if (!line.candidates.length)
-    return (
-      <T size={13} color={c.ink2}>
-        ما لقينا اسم قريب في السجل الرسمي. عدّل الاسم وابحث.
-      </T>
-    );
+  const [more, setMore] = useState<ScanCandidate[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+
+  const search = async () => {
+    try {
+      const { results } = await searchDrugs(name.trim(), undefined, 8);
+      const offered = new Set(line.candidates.map((x) => x.register_number));
+      const found = results
+        .filter((hit) => !offered.has(hit.register_number))
+        .map((hit) => ({ ...hit, ingredients: hit.ingredients.map((n) => ({ name: n, strength: null, unit: null })) }));
+      setMore(found);
+      setNote(found.length ? null : 'ما لقينا غير اللي فوق. عدّل الاسم وجرّب مرة ثانية.');
+    } catch (e) {
+      setNote(friendlyError(e));
+    }
+  };
+
   return (
     <View style={{ gap: 6 }}>
       <T size={12.5} color={c.ink2}>
-        {isUncertain(line) || line.one_match
-          ? 'اختر الدواء الصحيح من السجل الرسمي'
-          : 'فيه أكثر من دواء بهذا الاسم. اختر التركيز والشكل الصحيح'}
+        {!line.candidates.length
+          ? 'ما لقينا اسم قريب في السجل الرسمي. عدّل الاسم وابحث.'
+          : isUncertain(line) || line.one_match
+            ? 'اختر الدواء الصحيح من السجل الرسمي'
+            : 'فيه أكثر من دواء بهذا الاسم. اختر التركيز والشكل الصحيح'}
       </T>
-      {line.candidates.map((cand) => {
+      {[...line.candidates, ...more].map((cand) => {
         const on = picked?.register_number === cand.register_number;
         return (
           <Pressable
@@ -407,11 +426,27 @@ function PickCandidates({
               <T size={12.5} color={c.ink2}>
                 {candidateDetails(cand)}
               </T>
+              {cand.from_people ? (
+                <T size={12.5} weight={600} color={c.wn}>
+                  انختار قبل لنفس الاسم المقروء. تأكد منه
+                </T>
+              ) : null}
             </View>
             {on ? <CheckIcon size={18} color={c.pr} weight="bold" /> : null}
           </Pressable>
         );
       })}
+      {note ? (
+        <T size={13} color={c.ink2}>
+          {note}
+        </T>
+      ) : null}
+      <Pressable onPress={search} disabled={!name.trim()} accessibilityRole="button" style={styles.searchName}>
+        <MagnifyingGlassIcon size={16} color={c.pr} />
+        <T size={13.5} weight={600} color={c.pr}>
+          الدواء مو هنا؟ ابحث بالاسم
+        </T>
+      </Pressable>
     </View>
   );
 }
@@ -432,6 +467,7 @@ function BoxReview({
 }) {
   const { c } = useTheme();
   const [picked, setPicked] = useState<ScanCandidate | null>(null);
+  const corrections = useCorrections();
   const first = result.lines[0];
   const [name, setName] = useState(first ? [first.name, first.strength].filter(Boolean).join(' ') : '');
 
@@ -472,14 +508,18 @@ function BoxReview({
             </T>
           ) : null}
           <ExpiryLine expiry={code?.expiry ?? null} />
-          {first && code && first.candidates.length ? (
+          {first && code ? (
             <>
-              <PickCandidates line={first} picked={picked} onPick={setPicked} />
+              <PickCandidates line={first} name={name} picked={picked} onPick={setPicked} />
               <T size={13} color={c.ink2}>
                 اختر الدواء نفسه المكتوب على العلبة بالتركيز والشكل. نحفظ رقم الباركود مع اختيارك عشان نعرفه المرة الجاية.
               </T>
               <Pressable
-                onPress={() => picked && onLink(picked.register_number)}
+                onPress={() => {
+                  if (!picked) return;
+                  corrections.learn(first, picked);
+                  onLink(picked.register_number);
+                }}
                 disabled={!picked}
                 accessibilityRole="button"
                 style={[styles.confirm, { borderColor: c.ok, opacity: picked ? 1 : 0.5 }]}
@@ -494,6 +534,9 @@ function BoxReview({
             <Candidates line={first} />
           ) : null}
         </View>
+        {code && first && corrections.ask && isCorrection(first, picked) ? (
+          <AskCorrections onAnswer={corrections.answer} />
+        ) : null}
         <Pressable
           onPress={() => name.trim() && router.push({ pathname: '/search', params: { q: name.trim() } })}
           disabled={!name.trim()}
@@ -524,6 +567,7 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
   const count = confirmed.filter(Boolean).length;
   const { role } = useRole();
   const basket = useSavedBasket();
+  const corrections = useCorrections();
 
   // the products the person confirmed: a line counts once they chose which registry product it is
   const chosen: BasketItem[] = result.lines.flatMap((_, i) => {
@@ -582,20 +626,10 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
             </Row>
             <PickCandidates
               line={line}
+              name={names[i]}
               picked={picked[i]}
               onPick={(cand) => setPicked((all) => all.map((p, j) => (j === i ? cand : p)))}
             />
-            <Pressable
-              onPress={() => router.push({ pathname: '/search', params: { q: names[i].trim() } })}
-              disabled={!names[i].trim()}
-              accessibilityRole="link"
-              style={styles.searchName}
-            >
-              <MagnifyingGlassIcon size={16} color={c.pr} />
-              <T size={13.5} weight={600} color={c.pr}>
-                الدواء مو هنا؟ ابحث بالاسم
-              </T>
-            </Pressable>
             <Pressable
               onPress={() => {
                 // unless one product is left, the person picks it first: "Augmentin" alone is a sure
@@ -605,6 +639,7 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
                 setConfirmed((all) => all.map((v, j) => (j === i ? !v : v)));
                 if (turningOn && !picked[i] && line.candidates[0])
                   setPicked((all) => all.map((p, j) => (j === i ? line.candidates[0] : p)));
+                if (turningOn) corrections.learn(line, picked[i]);
               }}
               disabled={!line.one_match && !picked[i] && !confirmed[i]}
               style={[
@@ -623,6 +658,9 @@ function PrescriptionReview({ photo, result, onBack }: { photo: string; result: 
             </Pressable>
           </View>
         ))}
+        {corrections.ask && result.lines.some((l, i) => confirmed[i] && isCorrection(l, picked[i])) ? (
+          <AskCorrections onAnswer={corrections.answer} />
+        ) : null}
         {result.lines.length ? (
           <>
             <Pressable

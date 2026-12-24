@@ -97,6 +97,14 @@ export const setMedicineStatus = (register: string, status: MedicineStatus) =>
 export const setMedicineDates = (register: string, dates: { expires_on?: string | null; buy_again_on?: string | null }) =>
   authed<void>('PATCH', `/v1/me/medicines/${encodeURIComponent(register)}/dates`, dates);
 
+/** May the names I correct after a scan be kept? null: never asked. A no deletes what was kept. */
+export const getCorrectionConsent = () => authed<{ agreed: boolean | null }>('GET', '/v1/recognition/corrections/consent');
+export const setCorrectionConsent = (agreed: boolean) =>
+  authed<void>('PUT', '/v1/recognition/corrections/consent', { agreed });
+/** `nameRead` as the photo was read, not as the person typed it. */
+export const sendCorrection = (nameRead: string, register: string) =>
+  authed<{ kept: boolean }>('POST', '/v1/recognition/corrections', { name_read: nameRead, register_number: register });
+
 export type HistoryFinding = {
   kind: 'interaction' | 'duplicate_ingredient';
   severity: string | null; // as the source rates it
@@ -143,11 +151,11 @@ export type ShelfItem = { register_number: string; added_at: string; product: Pr
 export type Shelf = { count: number; items: ShelfItem[]; note: string };
 
 /** Optional features this server has switched on (public). */
-export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean };
+export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean; corrections: boolean };
 
 // When the server cannot be asked, optional screens stay hidden and a guest is asked to sign in
 // (the server refuses a guest anyway while `login_for_ai` is on).
-const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false };
+const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false, corrections: false };
 
 export async function getFeatures(signal?: AbortSignal): Promise<Features> {
   try {
