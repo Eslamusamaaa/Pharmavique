@@ -24,6 +24,7 @@ from pharmavique.assistant.infrastructure.postgres_history import PostgresConver
 from pharmavique.bootstrap import (
     api_assistant,
     api_auth,
+    api_barcodes,
     api_company,
     api_compare,
     api_conversations,
@@ -94,7 +95,9 @@ from pharmavique.interactions.infrastructure.postgres import (
     PostgresMentionVerdicts,
 )
 from pharmavique.knowledge.infrastructure.postgres import PostgresLabelSections
+from pharmavique.recognition.application.barcodes import BarcodeService
 from pharmavique.recognition.application.scan import ScanImage
+from pharmavique.recognition.infrastructure.barcodes_postgres import PostgresBarcodeStore
 from pharmavique.search.application.handlers import SearchProductsHandler
 from pharmavique.search.application.ports import SmartLookup
 from pharmavique.search.contracts.queries import ProductSearch
@@ -208,6 +211,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 PostgresWatchlistStore(session_factory), SystemClock()
             )
             app.state.shelf = ShelfService(PostgresWatchlistStore(session_factory), SystemClock())
+            app.state.barcodes = BarcodeService(
+                PostgresBarcodeStore(session_factory), SystemClock()
+            )
             app.state.analytics = AnalyticsService(
                 PostgresAnalyticsStore(session_factory),
                 CatalogMarketSource(catalog),
@@ -265,6 +271,7 @@ def create_app(
     unsubscribe_secret: str | None = None,
     watchlist: WatchlistService | None = None,
     shelf: ShelfService | None = None,
+    barcodes: BarcodeService | None = None,
     shelf_scan_enabled: bool | None = None,
     ingredients: CatalogIngredients | None = None,
     token_verifier: TokenVerifier | None = None,
@@ -310,6 +317,7 @@ def create_app(
     app.state.unsubscribe_secret = unsubscribe_secret
     app.state.watchlist = watchlist
     app.state.shelf = shelf
+    app.state.barcodes = barcodes
     app.state.ingredients = ingredients
     app.state.token_verifier = token_verifier
     app.state.analytics = analytics
@@ -380,6 +388,7 @@ def create_app(
     app.include_router(api_conversations.shared_router)
     app.include_router(api_voice.router)
     app.include_router(api_recognition.router)
+    app.include_router(api_barcodes.router)
     app.include_router(api_shelf.router)
     app.include_router(api_sources.router)
     if settings.web_dir:

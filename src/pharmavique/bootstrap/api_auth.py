@@ -406,5 +406,8 @@ async def delete_me(
     conversations = request.app.state.conversations  # and the saved conversations
     if conversations is not None:
         await conversations.forget(principal.user_id)
+    barcodes = request.app.state.barcodes  # and which products they said barcodes are
+    if barcodes is not None:
+        await barcodes.forget(principal.user_id)
     await service.delete_account(principal.user_id)
     return Response(status_code=204)

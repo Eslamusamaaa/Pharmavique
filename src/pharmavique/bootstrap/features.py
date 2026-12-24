@@ -37,6 +37,8 @@ class Features(BaseSettings):
     # When the name search finds nothing good, a model looks the need or brand up on health sites
     # and searches the registry by the active ingredients they name (ADR-026).
     smart_search: bool = True
+    # The box camera reads the barcode, and people confirm which product it is (Phase 4, wave A).
+    barcode: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}
