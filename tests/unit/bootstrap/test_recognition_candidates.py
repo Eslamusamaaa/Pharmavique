@@ -213,6 +213,17 @@ async def test_a_strength_per_volume_is_a_liquid_and_another_form_is_marked() ->
     assert {c.register_number: c.form_differs for c in found}["cap"]
 
 
+async def test_the_product_whose_name_was_read_comes_before_a_similar_name() -> None:
+    # ZIMAX has the strength too, and its registered name is shorter than Zithromax's
+    registry = RealAnswers()
+
+    found = await SearchCandidateFinder(registry, cast(Any, registry)).find(
+        "Zithromax 200 mg/5 ml", 4
+    )
+
+    assert found[0].register_number == "zithromax-200"
+
+
 async def test_the_form_read_is_compared_but_never_searched() -> None:
     # QA 2026-12-02: "Ventolin inh" on a prescription gave the injection first, as confident
     search = FormSearch()
@@ -636,6 +647,12 @@ class RealAnswers:
         "Engerix-B": {"engerix": 1.0, "engerix-b10": 0.77},
         "Kesimpta for in pre-filled pen": {"kesimpta": 0.68},
         "Kesimpta": {"kesimpta": 1.0},
+        "Zithromax 200 mg/5 ml": {
+            "zithromax-250": 0.95,
+            "zithromax-iv": 0.95,
+            "zimax": 0.54,
+            "zithromax-200": 0.5,
+        },
     }
     PRODUCTS: ClassVar[dict[str, tuple[str, str, str]]] = {
         "crevast": ("CREVAST 10 mg film-coated tablet", "Film-coated tablet", "ROSUVASTATIN"),
@@ -661,6 +678,18 @@ class RealAnswers:
         "kesimpta": ("Kesimpta", "Solution for injection in pre-filled pen", "OFATUMUMAB"),
         "engerix": ("ENGERIX-B", "Suspension for injection", "HEPATITIS B SURFACE ANTIGEN"),
         "engerix-b10": ("Engerix-B10", "Suspension for injection", "HEPATITIS B SURFACE ANTIGEN"),
+        "zithromax-250": ("ZITHROMAX 250MG CAPS", "Capsule", "AZITHROMYCIN"),
+        "zithromax-iv": (
+            "ZITHROMAX 500 MG POWDER FOR IV INFUSION",
+            "Powder for solution for infusion",
+            "AZITHROMYCIN",
+        ),
+        "zithromax-200": (
+            "ZITHROMAX 200MG-5ML SUSP.AFTER RECONSTIT",
+            "Powder for oral suspension",
+            "AZITHROMYCIN",
+        ),
+        "zimax": ("ZIMAX 200MG\\5ML SUSP", "Suspension", "AZITHROMYCIN"),
     }
 
     async def search(self, query: Any) -> SearchResult:
@@ -691,8 +720,9 @@ class RealAnswers:
     [
         # a real shelf: the closest products were two of other companies, and Crestor was not there
         ("Crestor Rosuvastatin 10 mg", {"crestor": 0.95, "crevast": 0.53, "emiros": 0.53}),
-        # the ingredient beside the name is not this product's: something was misread
-        ("Brufen Paracetamol", {"adol": 0.55, "brufen": 0.5}),
+        # the ingredient beside the name is not this product's: something was misread, so neither
+        # is sure, and the name that was read comes first
+        ("Brufen Paracetamol", {"brufen": 0.5, "adol": 0.55}),
         # the form tells which of two products of one name it is
         ("Penetro orodispersible tablet", {"melts": 1.0, "arpenia": 0.53, "swallowed": 0.5}),
         # a real box: its registered name is only longer by the form, and "aqueous" is no name

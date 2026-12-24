@@ -226,12 +226,19 @@ def _read_strength(query: str, card: ProductCard) -> Strength:
     return next(kind for kind in order if kind in fits)
 
 
-_STRENGTH_FIT: dict[Strength, float] = {"same": 0.1, "part": 0.03, "other": -0.25, "unknown": 0.0}
+_STRENGTH_FIT: dict[Strength, float] = {"same": 0.1, "part": 0.03, "other": -0.4, "unknown": 0.0}
+_BRAND_READ = 0.15
+
+
+def _brand_read(query: str, card: ProductCard) -> bool:
+    """Whether the first word of the product's name was read, letter by letter."""
+    names = (brand_words(card.trade_name_en), brand_words(card.trade_name_ar))
+    return any(name and name[0] in _words(query) for name in names)
 
 
 def _fit(query: str, card: ProductCard) -> float:
-    """How well the strength and form read fit a product: a strength that was read counts most,
-    another strength counts against it."""
+    """How well the strength, the form and the brand read fit a product: a strength that was read
+    counts most, another strength counts against it."""
     name = _name(card)
     # another strength outweighs a plainer name: "Amoxil 250mg/5ml" scored 1.0 on the 125 mg
     # suspension's name and 0.79 on "AMOXIL ... FORTE 250MG-5ML"
@@ -241,7 +248,8 @@ def _fit(query: str, card: ProductCard) -> float:
         # another form is another product, whatever its name scores ("Amoxil 250mg/5ml" scored
         # 0.95 on the 250 mg capsule and 0.79 on the 250 mg/5 ml suspension)
         fit += 0.08 if wanted == theirs else -0.2
-    return fit
+    # "Zithromax 200 mg/5 ml" scored 0.54 on ZIMAX and 0.5 on its own, longer name
+    return fit + (_BRAND_READ if _brand_read(query, card) else 0.0)
 
 
 def _by_ingredient(query: str, card: ProductCard) -> bool:
