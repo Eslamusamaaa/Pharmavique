@@ -46,6 +46,8 @@ class Features(BaseSettings):
     corrections: bool = True
     # Medicines and allergies of family members in one account (Phase 4, wave D, ADR-033).
     family: bool = True
+    # A page of one person's medicines to print for the doctor (Phase 4, wave E, ADR-034).
+    doctor_page: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

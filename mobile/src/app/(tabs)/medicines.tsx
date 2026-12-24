@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import { WarningIcon } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -53,6 +53,7 @@ export default function Medicines() {
   const loading = !mine && failedFor !== whose;
   const [alerts, setAlerts] = useState<Alerts | null>(null);
   const [dates, setDates] = useState(false);
+  const [doctorPage, setDoctorPage] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const shown = useRef(whose);
@@ -77,7 +78,10 @@ export default function Medicines() {
   }, [whose]);
 
   useEffect(() => {
-    getFeatures().then((f) => setDates(f.reminders));
+    getFeatures().then((f) => {
+      setDates(f.reminders);
+      setDoctorPage(f.doctor_page && Platform.OS === 'web'); // printing is the browser's
+    });
   }, []);
 
   useEffect(() => {
@@ -154,6 +158,10 @@ export default function Medicines() {
                 {current} {person ? 'دواء حالي' : 'دواء أتناوله الحين'} · {allergies.length} حساسية · {alerts?.unread ?? 0} تنبيه جديد
               </T>
             </Card>
+
+            {doctorPage && (items.length > 0 || allergies.length > 0) ? (
+              <PrimaryButton label="صفحة للطبيب (طباعة أو PDF)" outline onPress={() => router.push('/doctor')} />
+            ) : null}
 
             <View style={{ gap: 10 }}>
               <H2>{person ? `أضف دواء لـ ${person.label}` : 'أضف دواء'}</H2>

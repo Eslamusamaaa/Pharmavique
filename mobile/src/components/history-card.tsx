@@ -5,14 +5,8 @@ import { View } from 'react-native';
 
 import type { HistoryCheck } from '@/api/me';
 import { Pill, Row, T } from '@/components/ui';
+import { SEVERITY_AR } from '@/lib/doctor-sheet';
 import { radius, useTheme } from '@/theme';
-
-const SEVERITY_AR: Record<string, string> = {
-  major: 'شديد',
-  moderate: 'متوسط',
-  minor: 'بسيط',
-  unknown: 'غير محدد',
-};
 
 export function HistoryCard({ check }: { check: HistoryCheck }) {
   const { c } = useTheme();

@@ -155,6 +155,8 @@ export type HistoryCheck = {
 export type CurrentInteractions = {
   medicines: { register_number: string; name: string }[];
   findings: HistoryFinding[];
+  unmatched: { register_number: string; ingredient: string }[]; // the source cannot judge these
+  not_compared: string[]; // current medicines left out of the comparison
   complete: boolean;
   note: string;
 };
@@ -175,11 +177,11 @@ export type ShelfItem = { register_number: string; added_at: string; product: Pr
 export type Shelf = { count: number; items: ShelfItem[]; note: string };
 
 /** Optional features this server has switched on (public). */
-export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean; corrections: boolean; family: boolean };
+export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean; corrections: boolean; family: boolean; doctor_page: boolean };
 
 // When the server cannot be asked, optional screens stay hidden and a guest is asked to sign in
 // (the server refuses a guest anyway while `login_for_ai` is on).
-const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false, corrections: false, family: false };
+const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false, corrections: false, family: false, doctor_page: false };
 
 export async function getFeatures(signal?: AbortSignal): Promise<Features> {
   try {
