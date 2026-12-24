@@ -1,6 +1,7 @@
 """`CandidateFinder` for recognition over search and catalog contracts (composition root)."""
 
 import re
+from collections import Counter
 from decimal import Context, Decimal, InvalidOperation
 from typing import Literal
 
@@ -66,9 +67,13 @@ _PER_ONE_ML = re.compile(
 )
 
 
-def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
+# How often each amount is written: "10/10" is two amounts, and not the 10 of "10/20".
+Amounts = Counter[Decimal]
+
+
+def _amounts(text: str, bare: Decimal = _BARE[0]) -> Amounts:
     """The amounts written in a text, in mg (or IU); a number without a unit counts as `bare`."""
-    found: set[Decimal] = set()
+    found: Amounts = Counter()
     for number, unit in _AMOUNT.findall(_NUMBER_OF_A_NAME.sub(" ", plain_amounts(text))):
         try:
             value = Decimal(number.replace(",", "."))
@@ -76,21 +81,21 @@ def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
             continue
         if unit.lower() == "ml":
             continue  # a volume: two suspensions "per 5 ml" share it whatever their strength
-        found.add((value * (_TO_MG[unit_of(unit) or "mg"] if unit else bare)).normalize())
-    return frozenset(found)
+        found[(value * (_TO_MG[unit_of(unit) or "mg"] if unit else bare)).normalize()] += 1
+    return found
 
 
-def _per_ml(text: str) -> frozenset[Decimal]:
+def _per_ml(text: str) -> Amounts:
     """The strengths per volume written in a text, as mg (or IU) in one ml: "250mg/5ml" is 50. Two
     digits are kept, because the registry rounds ("0.67 g/ml" is a syrup's 10 g in 15 ml)."""
-    found = set()
+    found: Amounts = Counter()
     for number, unit, volume in _AMOUNT_PER_VOLUME.findall(ascii_digits(plain_amounts(text))):
         factor = _TO_MG.get("mcg" if unit == "\u00b5" else unit_of(unit) or "")
         size = Decimal((volume or "1").replace(",", "."))
         if factor is not None and size:
             amount = Decimal(number.replace(",", ".")) * factor
-            found.add((amount / size).normalize(Context(prec=2)))
-    return frozenset(found)
+            found[(amount / size).normalize(Context(prec=2))] += 1
+    return found
 
 
 def _form(text: str) -> str | None:
@@ -154,22 +159,22 @@ def _name(card: ProductCard) -> str:
     return f"{card.trade_name_en or ''} {card.trade_name_ar or ''}"
 
 
-def _stated_strengths(card: ProductCard) -> frozenset[Decimal]:
+def _stated_strengths(card: ProductCard) -> Amounts:
     """Each ingredient's strength as SFDA's details state it, in mg (or IU). Empty when one has
     none or a unit per volume ("80 mg/ml" cannot be compared with "457mg/5ml" on a box)."""
-    found = set()
+    found: Amounts = Counter()
     for line in card.ingredients:
         factor = _TO_MG.get(unit_of(line.unit or "") or "")
         if line.strength is None or factor is None:
-            return frozenset()
+            return Counter()
         try:
-            found.add((Decimal(line.strength) * factor).normalize())
+            found[(Decimal(line.strength) * factor).normalize()] += 1
         except InvalidOperation:
-            return frozenset()
-    return frozenset(found)
+            return Counter()
+    return found
 
 
-def _strength_views(card: ProductCard) -> list[frozenset[Decimal]]:
+def _strength_views(card: ProductCard) -> list[Amounts]:
     """The product's strength as each source states it: its English name, its ingredients. The
     Arabic name only when neither states one: SFDA swapped the Arabic names of the two TAKEPRON
     capsules (the 15 mg one says "30 ملجم")."""
@@ -183,7 +188,7 @@ def _strength_views(card: ProductCard) -> list[frozenset[Decimal]]:
 Strength = Literal["same", "part", "other", "unknown"]
 
 
-def _strength(read: frozenset[Decimal], views: list[frozenset[Decimal]]) -> Strength:
+def _strength(read: Amounts, views: list[Amounts]) -> Strength:
     """How the strength read fits a product. `same`: one source states exactly what was read, or a
     combination's total ("Clavodar 1g" is 875 plus 125 mg). `part`: one holds the other (a box text
     that also lists the ingredients' amounts, a line that names one amount of a combination).
@@ -191,7 +196,7 @@ def _strength(read: frozenset[Decimal], views: list[frozenset[Decimal]]) -> Stre
     "5MG/4MG", "1000:500MG" the 500 with "500:250MG"."""
     if not read or not views:
         return "unknown"
-    if any(view == read or read == {sum(view)} for view in views):
+    if any(view == read or read == Counter([sum(view.elements())]) for view in views):
         return "same"
     if any(view <= read or read <= view for view in views):
         return "part"

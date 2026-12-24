@@ -317,6 +317,27 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
     "0101244649": ("FORTEO 20 MCG per 80MCL", None, (("TERIPARATIDE", "250", "µ/ml"),)),
     "2301221622": ("Pulmirema 1 mg", None, (("BUDESONIDE", "0.5", "mg/ml"),)),
     "2301221623": ("Pulmirema 0.5 mg", None, (("BUDESONIDE", "0.25", "mg/ml"),)),
+    # two ingredients of the same amount
+    "0408260221": (
+        "CADUET 10-10",
+        None,
+        (("ATORVASTATIN CALCIUM", "10", "mg"), ("AMLODIPINE BESILATE", "10", "mg")),
+    ),
+    "0408260222": (
+        "CADUET 10-20",
+        None,
+        (("ATORVASTATIN CALCIUM", "20", "mg"), ("AMLODIPINE BESILATE", "10", "mg")),
+    ),
+    "7-597-09": (
+        "COVERAM 5MG-5MG TABLETS",
+        None,
+        (("AMLODIPINE BESILATE", "5", "mg"), ("PERINDOPRIL ARGININE", "5", "mg")),
+    ),
+    "9-597-09": (
+        "COVERAM 10MG-5MG TABLETS",
+        None,
+        (("AMLODIPINE BESILATE", "5", "mg"), ("PERINDOPRIL ARGININE", "10", "mg")),
+    ),
     # a letter and a number that are part of the name
     "1604257234": ("Sola D3", None, (("CHOLECALCIFEROL", "5000", "IU"),)),
     "1604257233": ("Sola D3", None, (("CHOLECALCIFEROL", "50000", "IU"),)),
@@ -415,6 +436,14 @@ async def test_a_combination_needs_every_strength_not_one_shared_number() -> Non
         "3012246504",
         "3012246503",
     ]
+
+
+async def test_a_combination_of_two_equal_amounts_is_not_one_that_has_only_one_of_them() -> None:
+    # "10/10" was read as 10 alone, which "10-20" has too
+    ten, twenty = "0408260221", "0408260222"
+    assert await twins("Caduet 10/10 mg", twenty, ten) == [ten, twenty]
+    assert await twins("Caduet 10 mg/20 mg", ten, twenty) == [twenty, ten]
+    assert await twins("Coveram 5mg/5mg", "9-597-09", "7-597-09") == ["7-597-09", "9-597-09"]
 
 
 async def test_the_english_name_wins_over_an_arabic_name_with_another_strength() -> None:
