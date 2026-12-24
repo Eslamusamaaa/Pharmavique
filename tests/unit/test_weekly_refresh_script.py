@@ -110,6 +110,12 @@ def test_a_step_after_the_crawl_that_fails_is_a_failure(tmp_path: Path) -> None:
     assert run_script(tmp_path, update_code=0, other_code=1).returncode == 1
 
 
+def test_the_reminders_are_made_and_emailed_even_when_nothing_was_crawled(tmp_path: Path) -> None:
+    result = run_script(tmp_path, update_code=1)
+    assert "| reminders | exit 0 |" in result.stdout
+    assert "| reminders-email | exit 4 |" in result.stdout
+
+
 def events(tmp_path: Path) -> list[dict[str, object]]:
     (day,) = (tmp_path / "data" / "refresh").glob("20*")
     lines = (day / "events.jsonl").read_text(encoding="utf-8").splitlines()

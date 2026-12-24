@@ -329,6 +329,13 @@ if has_step lists; then
   fi
 fi
 
+# The dates people wrote for their own boxes do not depend on what the crawl found. notify-emails also
+# sends an alert whose email failed above.
+if has_step drugs || has_step lists; then
+  step reminders 0 reminders
+  step reminders-email 0,4 notify-emails         # 4: not configured, nothing to send
+fi
+
 # Keep about a month of runs, and always the run the next one compares with.
 keep=""
 [ -f data/sfda/latest.json ] && keep="$(sed -n 's/.*"run_id": *"\([^"]*\)".*/\1/p' data/sfda/latest.json)"

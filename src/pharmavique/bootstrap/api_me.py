@@ -6,7 +6,7 @@ say a medicine is safe, and never tell anyone to stop or switch.
 """
 
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -15,10 +15,12 @@ from pydantic import BaseModel, Field
 
 from pharmavique.bootstrap.api_auth import current_principal
 from pharmavique.bootstrap.api_drugs import DISCLAIMER, ProductOut, _product, get_catalog
+from pharmavique.bootstrap.features import require_feature
 from pharmavique.catalog.contracts.queries import CatalogIngredients, CatalogQueries
 from pharmavique.shared_kernel.errors import InvariantViolation
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.principal import Principal
+from pharmavique.watchlist.application.reminders import MedicineDate, ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
 from pharmavique.watchlist.domain.model import Alert, AlertKind, MedicineStatus
 
@@ -35,6 +37,8 @@ DIGEST_KINDS = {
     AlertKind.SHORTAGE: "نقص في التوفر",
     AlertKind.SHORTAGE_RESOLVED: "انتهاء نقص",
     AlertKind.SAFETY_NOTICE: "تنبيه سلامة",
+    AlertKind.EXPIRY_SOON: "تذكير بتاريخ انتهاء",
+    AlertKind.BUY_AGAIN_SOON: "تذكير بالشراء",
 }
 
 
@@ -45,6 +49,13 @@ def get_watchlist(request: Request) -> WatchlistService:
             status_code=503,
             detail="saved medicines are not configured: set PHARMAVIQUE_DATABASE_URL, migrate",
         )
+    return service
+
+
+def get_reminders(request: Request) -> ReminderService:
+    service: ReminderService | None = request.app.state.reminders
+    if service is None:
+        raise HTTPException(status_code=503, detail="saved medicines are not configured")
     return service
 
 
@@ -69,6 +80,8 @@ class SavedMedicineOut(BaseModel):
     added_at: str
     status: str  # "current" (taken now) or "past" (taken before): the person's own record
     status_changed_at: str | None
+    expires_on: date | None  # the person's own dates, never SFDA's
+    buy_again_on: date | None
     product: ProductOut | None  # None when the registry no longer has it
     allergy_matches: list[AllergyMatchOut]
 
@@ -157,6 +170,8 @@ async def my_medicines(
                 status_changed_at=(
                     medicine.status_changed_at.isoformat() if medicine.status_changed_at else None
                 ),
+                expires_on=medicine.expires_on,
+                buy_again_on=medicine.buy_again_on,
                 product=product,
                 allergy_matches=[
                     AllergyMatchOut(allergy=m.allergy, ingredient=m.ingredient) for m in matches
@@ -195,6 +210,35 @@ async def set_medicine_status(
     register_number: str, body: StatusIn, me: Me, watchlist: Watchlist
 ) -> Response:
     if not await watchlist.set_status(me.user_id, register_number, body.status):
+        raise HTTPException(status_code=404, detail="this medicine is not in your list")
+    return Response(status_code=204)
+
+
+class DatesIn(BaseModel):
+    """A date left out stays as it is; null clears it."""
+
+    expires_on: date | None = None
+    buy_again_on: date | None = None
+
+
+@router.patch(
+    "/me/medicines/{register_number}/dates",
+    status_code=204,
+    summary="When my box expires, and when I want to buy it again",
+    dependencies=[Depends(require_feature("reminders"))],
+)
+async def set_medicine_dates(
+    register_number: str,
+    body: DatesIn,
+    me: Me,
+    reminders: Annotated[ReminderService, Depends(get_reminders)],
+) -> Response:
+    dates = {d: getattr(body, d.value) for d in MedicineDate if d.value in body.model_fields_set}
+    try:
+        found = await reminders.set_dates(me.user_id, register_number, dates)
+    except InvariantViolation as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    if not found:
         raise HTTPException(status_code=404, detail="this medicine is not in your list")
     return Response(status_code=204)
 

@@ -39,6 +39,8 @@ class Features(BaseSettings):
     smart_search: bool = True
     # The box camera reads the barcode, and people confirm which product it is (Phase 4, wave A).
     barcode: bool = True
+    # Expiry and buy-again dates on a saved medicine, with an alert before them (Phase 4, wave B).
+    reminders: bool = True
 
     def as_dict(self) -> dict[str, bool]:
         return {name: bool(getattr(self, name)) for name in type(self).model_fields}

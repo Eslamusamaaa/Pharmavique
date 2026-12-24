@@ -110,6 +110,7 @@ from pharmavique.voice.application.extract import ExtractDrugName
 from pharmavique.voice.application.ports import DrugNameExtractor
 from pharmavique.voice.application.speak import Speak, Transcribe
 from pharmavique.voice.infrastructure.audio_cache import LocalAudioStore, SharedAudioStore
+from pharmavique.watchlist.application.reminders import ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
 from pharmavique.watchlist.application.shelf import ShelfService
 from pharmavique.watchlist.infrastructure.postgres import PostgresWatchlistStore
@@ -210,6 +211,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.watchlist = WatchlistService(
                 PostgresWatchlistStore(session_factory), SystemClock()
             )
+            app.state.reminders = ReminderService(
+                PostgresWatchlistStore(session_factory), SystemClock()
+            )
             app.state.shelf = ShelfService(PostgresWatchlistStore(session_factory), SystemClock())
             app.state.barcodes = BarcodeService(
                 PostgresBarcodeStore(session_factory), SystemClock()
@@ -270,6 +274,7 @@ def create_app(
     email_sender: EmailSender | None = None,
     unsubscribe_secret: str | None = None,
     watchlist: WatchlistService | None = None,
+    reminders: ReminderService | None = None,
     shelf: ShelfService | None = None,
     barcodes: BarcodeService | None = None,
     shelf_scan_enabled: bool | None = None,
@@ -316,6 +321,7 @@ def create_app(
     app.state.email_sender = email_sender
     app.state.unsubscribe_secret = unsubscribe_secret
     app.state.watchlist = watchlist
+    app.state.reminders = reminders
     app.state.shelf = shelf
     app.state.barcodes = barcodes
     app.state.ingredients = ingredients

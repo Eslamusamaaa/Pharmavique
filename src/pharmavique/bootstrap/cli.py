@@ -39,6 +39,7 @@ from pharmavique.bootstrap import (
     pictures_cli,
     rag_eval_cli,
     relay_cli,
+    reminders_cli,
     search_cli,
     withdraw_cli,
 )
@@ -240,6 +241,7 @@ def build_parser() -> argparse.ArgumentParser:
     analytics_cli.add_arguments(commands)
     cache_cli.add_arguments(commands)
     notify_cli.add_arguments(commands)
+    reminders_cli.add_arguments(commands)
     labels_cli.add_arguments(commands)
     withdraw_cli.add_arguments(commands)
     knowledge_cli.add_arguments(commands)
@@ -790,6 +792,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(relay_cli.run(args))
     if args.command == "notify-emails":
         return asyncio.run(notify_cli.run(args))
+    if args.command == "reminders":
+        return asyncio.run(reminders_cli.run(args))
     if args.command == "sfda-withdraw-absent":
         return asyncio.run(withdraw_cli.withdraw_absent(args))
     if args.command == "cache-invalidate":

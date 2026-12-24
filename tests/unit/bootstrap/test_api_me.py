@@ -1,21 +1,25 @@
 """Saved medicines, allergies, alerts and the digest: one person's data, behind a token."""
 
-from collections.abc import AsyncIterator, Sequence
-from datetime import UTC, datetime
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 
 from pharmavique.bootstrap.api import create_app
+from pharmavique.bootstrap.features import get_features
 from pharmavique.catalog.contracts.queries import CardPage, ProductCard
 from pharmavique.foundation.clock import SystemClock
 from pharmavique.identity.infrastructure.tokens import JwtAccessTokens
 from pharmavique.shared_kernel.events import StoredEvent
 from pharmavique.shared_kernel.market import Market
 from pharmavique.shared_kernel.principal import Principal, Role
+from pharmavique.watchlist.application.reminders import MedicineDate, ReminderService
 from pharmavique.watchlist.application.service import WatchlistService
 from pharmavique.watchlist.domain.model import Alert, Allergy, MedicineStatus, SavedMedicine
+from pharmavique.watchlist.domain.reminders import DatedMedicine
 
 
 class Store:
@@ -31,6 +35,26 @@ class Store:
             return False
         mine[medicine.register_number] = medicine
         return True
+
+    async def set_dates(
+        self,
+        user_id: UUID,
+        register_number: str,
+        dates: Mapping[MedicineDate, date | None],
+        at: datetime,
+    ) -> bool:
+        mine = self.meds.get(user_id, {})
+        if register_number not in mine:
+            return False
+        for which, value in dates.items():
+            if which is MedicineDate.EXPIRES_ON:
+                mine[register_number] = replace(mine[register_number], expires_on=value)
+            else:
+                mine[register_number] = replace(mine[register_number], buy_again_on=value)
+        return True
+
+    async def dated_medicines(self, first: date, last: date) -> list[DatedMedicine]:
+        raise NotImplementedError  # the reminder job only
 
     async def set_medicine_status(
         self, user_id: UUID, register_number: str, status: MedicineStatus, at: datetime
@@ -161,6 +185,7 @@ def store() -> Store:
 async def client(store: Store) -> AsyncIterator[httpx.AsyncClient]:
     app = create_app(
         catalog=Catalog(),
+        reminders=ReminderService(store, SystemClock()),
         watchlist=WatchlistService(store, SystemClock()),
         ingredients=Ingredients(),
         token_verifier=TOKENS,
@@ -242,6 +267,48 @@ async def test_saved_medicines_carry_their_allergy_matches(client: httpx.AsyncCl
     item = (await client.get("/v1/me/medicines", headers=me)).json()["items"][0]
 
     assert item["allergy_matches"][0]["allergy"] == "AMOXICILLIN"
+
+
+async def test_the_dates_of_a_box_are_kept_one_by_one_and_can_be_cleared(
+    client: httpx.AsyncClient,
+) -> None:
+    me = headers(uuid4())
+    await client.put("/v1/me/medicines/1", headers=me)
+    path = "/v1/me/medicines/1/dates"
+
+    async def dates() -> tuple[str | None, str | None]:
+        item = (await client.get("/v1/me/medicines", headers=me)).json()["items"][0]
+        return item["expires_on"], item["buy_again_on"]
+
+    assert await dates() == (None, None)
+    first = await client.patch(path, json={"expires_on": "2027-03-31"}, headers=me)
+    assert first.status_code == 204
+    await client.patch(path, json={"buy_again_on": "2027-01-20"}, headers=me)
+    assert await dates() == ("2027-03-31", "2027-01-20")  # the first one was left alone
+    await client.patch(path, json={"expires_on": None}, headers=me)
+    assert await dates() == (None, "2027-01-20")
+
+
+async def test_a_date_needs_a_saved_medicine_a_sensible_year_and_the_feature(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    me = headers(uuid4())
+    await client.put("/v1/me/medicines/1", headers=me)
+
+    async def patch(number: str, day: str) -> int:
+        path = f"/v1/me/medicines/{number}/dates"
+        return (await client.patch(path, json={"expires_on": day}, headers=me)).status_code
+
+    assert await patch("2", "2027-03-31") == 404
+    assert await patch("1", "0207-03-31") == 422
+    assert await patch("1", "2027-02-31") == 422
+    assert (await client.patch("/v1/me/medicines/1/dates", json={})).status_code == 401
+    get_features.cache_clear()
+    monkeypatch.setenv("PHARMAVIQUE_FEATURE_REMINDERS", "false")
+    try:
+        assert await patch("1", "2027-03-31") == 404
+    finally:
+        get_features.cache_clear()
 
 
 async def test_an_event_becomes_an_alert_that_can_be_read(

@@ -234,6 +234,27 @@ def test_a_price_in_an_assumed_currency_is_marked_as_assumed() -> None:
     assert "assumed" in message.text
 
 
+def test_a_reminder_repeats_the_persons_own_date_and_is_not_said_to_come_from_sfda() -> None:
+    user = uuid4()
+    reminders = [
+        alert(user, "1", AlertKind.EXPIRY_SOON, date="2027-03-31"),
+        alert(user, "2", AlertKind.BUY_AGAIN_SOON, date="2027-01-20"),
+    ]
+    names = {"1": "PANADOL EXTRA", "2": "BRUFEN 400"}
+
+    text = build_digest("a@b.c", reminders, names, None).text
+    assert "PANADOL EXTRA: تاريخ انتهاء علبتك 2027-03-31" in text
+    assert "BRUFEN 400: you planned to buy it again on 2027-01-20" in text
+    assert "هذا تذكير بتاريخ سجلته أنت" in text
+    assert "SFDA" not in text
+    for word in ("stop taking", "switch", "dose", "توقف عن", "جرعة"):
+        assert word not in text
+
+    mixed = build_digest("a@b.c", [*reminders, alert(user)], names, None).text
+    assert "التواريخ سجلتها أنت" in mixed
+    assert "SFDA registry" in mixed
+
+
 def test_a_long_digest_is_capped_and_points_to_the_app() -> None:
     user = uuid4()
     many = [alert(user, "1") for _ in range(MAX_LINES + 5)]

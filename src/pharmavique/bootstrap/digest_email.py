@@ -1,7 +1,8 @@
 """The email that tells someone what changed for their saved medicines.
 
 It states what SFDA changed or published (a price, a withdrawal, a shortage, a safety notice) and
-nothing about what to do. Arabic first, English below. It carries no allergy, no list of medicines
+nothing about what to do, or it repeats a date the person wrote themselves (their box expires, buy
+again). Arabic first, English below. It carries no allergy, no list of medicines
 beyond the ones the alerts are about, and an unsubscribe link.
 """
 
@@ -11,6 +12,10 @@ from pharmavique.shared_kernel.email import EmailMessage
 from pharmavique.watchlist.domain.model import Alert, AlertKind
 
 MAX_LINES = 20
+_REMINDERS = {
+    AlertKind.EXPIRY_SOON: ("تاريخ انتهاء علبتك", "your box expires on"),
+    AlertKind.BUY_AGAIN_SOON: ("تاريخ الشراء اللي سجلته", "you planned to buy it again on"),
+}
 
 _AR = {
     AlertKind.WITHDRAWN: "انسحب من سجل الهيئة",
@@ -37,6 +42,10 @@ def _price(alert: Alert) -> tuple[str, str] | None:
 
 
 def _line(alert: Alert, name: str) -> tuple[str, str]:
+    if alert.kind in _REMINDERS:
+        ar, en = _REMINDERS[alert.kind]
+        day = alert.details.get("date") or ""
+        return f"{name}: {ar} {day}", f"{name}: {en} {day}"
     if alert.kind is AlertKind.PRICE_CHANGED:
         price = _price(alert)
         change = price[0] if price else ""
@@ -75,11 +84,20 @@ def build_digest(
     if more > 0:
         ar_lines.append(f"- وفيه {more} تنبيه ثاني في التطبيق")
         en_lines.append(f"- and {more} more in the app")
-    footer_ar = "هذا تحديث من سجل الهيئة وليس نصيحة طبية. اسأل الصيدلي أو الطبيب عن أي دواء تأخذه."
-    footer_en = (
-        "This is an update from the SFDA registry, not medical advice. "
-        "Ask your pharmacist or doctor."
-    )
+    from_you = sum(a.kind in _REMINDERS for a in alerts)
+    if from_you == len(alerts):
+        source_ar, source_en = (
+            "هذا تذكير بتاريخ سجلته أنت",
+            "This is a reminder of a date you wrote",
+        )
+    elif from_you:
+        source_ar = "التواريخ سجلتها أنت، والباقي تحديث من سجل الهيئة،"
+        source_en = "The dates are the ones you wrote; the rest is from the SFDA registry. This is"
+    else:
+        source_ar, source_en = "هذا تحديث من سجل الهيئة", "This is an update from the SFDA registry"
+    footer_ar = f"{source_ar} وليس نصيحة طبية. اسأل الصيدلي أو الطبيب عن أي دواء تأخذه."
+    comma = "" if 0 < from_you < len(alerts) else ","
+    footer_en = f"{source_en}{comma} not medical advice. Ask your pharmacist or doctor."
     stop_ar = (
         f"لإيقاف هذه الرسائل: {unsubscribe_url}"
         if unsubscribe_url
