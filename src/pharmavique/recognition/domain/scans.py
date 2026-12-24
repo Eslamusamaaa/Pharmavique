@@ -159,6 +159,16 @@ def is_strength(amount: str, line: str) -> bool:
     return False
 
 
+# the sign after a trade name, or its letters where a reader wrote them apart ("TM بينترو")
+_TRADEMARK = re.compile(r" ?(?:[\u2122\u2120\u00ae\u00a9]|\(TM\)|(?<![A-Za-z])TM(?![A-Za-z])) ?")
+
+
+def without_trademarks(text: str) -> str:
+    """A read text without trademark signs: they are printed beside a name and no part of it. No
+    registered name has the word TM (9,291 names, 2026-12-24)."""
+    return _TRADEMARK.sub(" ", text)
+
+
 def text_lines(text: str) -> list[str]:
     """The non-empty lines of an extracted text, in order, at most `MAX_TEXT_LINES`."""
     return [line.strip() for line in text.splitlines() if line.strip()][:MAX_TEXT_LINES]

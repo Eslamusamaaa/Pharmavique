@@ -48,6 +48,7 @@ from pharmavique.recognition.domain.scans import (
     split_strength,
     states_unit,
     text_lines,
+    without_trademarks,
     written_in,
 )
 from pharmavique.shared_kernel.text import normalize_text
@@ -75,6 +76,7 @@ class ExtractThenIdentify:
             readings = [await self._reader.read_text(image, media_type, kind)]
         else:
             readings = await _read_by(self._pair, image, media_type, kind)
+        readings = [without_trademarks(reading) for reading in readings]
         if kind is ScanKind.SHELF:
             lines = _listed(one_list(readings))
         else:

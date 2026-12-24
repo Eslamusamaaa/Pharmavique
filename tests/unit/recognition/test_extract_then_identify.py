@@ -448,6 +448,25 @@ async def test_a_box_both_readers_wrote_is_one_line_with_the_fuller_text() -> No
     ]
 
 
+async def test_a_trademark_is_no_part_of_a_name_however_it_was_written() -> None:
+    # The box of Penetro (2026-12-24): the sign stands alone beside the Arabic name, one reader
+    # wrote its letters, and "TM بينترو" matched the registered name only at 0.7
+    identifier = Identifier([IdentifiedMedicine("بينترو", "بينترو", "20 mg", None)])
+    scan = ExtractThenIdentify(Reader("TM بينترو\n20 mg"), identifier, Finder())
+
+    (line,) = await scan.read(b"IMG", "image/png", ScanKind.BOX)
+
+    assert identifier.seen_text.strip() == "بينترو\n20 mg"
+    assert line == ExtractedLine("بينترو", "بينترو", "20 mg", None)
+
+    pair = two("Panadol® Extra\nAcretin™ 0.025%\nATMO", "PANADOL (TM) EXTRA\nACRETIN 0.025%\nATMO")
+    assert await read_by_two(pair, ScanKind.SHELF) == {
+        "Panadol Extra": False,
+        "Acretin 0.025%": False,
+        "ATMO": False,  # these letters inside a name are the name
+    }
+
+
 async def test_the_list_of_a_shelf_is_taken_as_it_was_read_and_no_model_goes_over_it() -> None:
     # The model dropped 8 of 20 names of one shelf and renamed the other 12. The reader answers a
     # shelf with names only, so there is nothing left to pick out.
