@@ -200,7 +200,10 @@ own changes are in [ADR-015](ADR-015-shelf-scan.md).
   strength without its form leaves the forms (the only registered Lasix of 20 mg is an ampoule). In
   those cases the person picks, and every product of that name is offered, up to ten: 2,392 of the 9,291
   listed products share their brand with three others or more. Each one shows its ingredients, strength and form,
-  because 2,600 share their whole name with a product of another strength or form.
+  because 2,600 share their whole name with a product of another strength or form. The ingredient and the
+  form printed beside a name are no part of it: "Olfen diclofenac sodium 50 mg" may be a tablet, not only
+  the gel, whose registered name is shorter. A name that is only an ingredient leaves every product with
+  that ingredient: a box of ACRETIN also prints "Tretinoin", which offered another company's cream alone.
 - **Micrograms.** "One-Alpha 0,25 µg" did not match "ONE-ALPHA CAPS 0.25 MICROGM": the registry's
   spelling "microgm" is now a unit, and a number without its unit may be milligrams, micrograms or
   grams ("Euthyrox 50", "Augmentin 1"). The stored search names change with the next refresh.

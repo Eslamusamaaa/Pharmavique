@@ -193,6 +193,23 @@ def brand_letters(name: str) -> str:
     return "".join(word for word in brand_words(name) if not word[0].isdigit())
 
 
+def stated_words(*texts: str | None) -> frozenset[str]:
+    """The words the registry states of a product beside its name: its ingredients and its form. A
+    letter alone is left out ("Hepatitis B"): it may be part of a name. "In" is the one short word
+    of a form ("Solution for injection in pre-filled pen")."""
+    words = normalize_text(" ".join(text for text in texts if text)).split()
+    return frozenset(w for w in words if w.isalpha() and (len(w) > 2 or w == "in"))
+
+
+def without_stated(name: str, stated: frozenset[str]) -> str:
+    """A name without those words: a box prints them beside the name, and they are no part of it."""
+    return " ".join(
+        word
+        for word in name.split()
+        if not (read := set(normalize_text(word).split())) or not read <= stated
+    )
+
+
 def _numbers(text: str) -> frozenset[str]:
     return frozenset(word for word in normalize_text(text).split() if word[0].isdigit())
 
@@ -296,10 +313,18 @@ def assess(
 
 def _named(line: ExtractedLine, candidate: MatchCandidate) -> bool:
     """Whether the name written may mean this product: its own name starts with it ("Panadol" and
-    "PANADOL EXTRA TAB")."""
-    written = brand_letters(line.name)
+    "PANADOL EXTRA TAB"). What the registry states of the product counts in neither, so a name that
+    is only an ingredient may mean every product with it."""
+    stated = stated_words(
+        *(ingredient.name for ingredient in candidate.ingredients),
+        candidate.dosage_form_en,
+        candidate.dosage_form_ar,
+    )
+    written = brand_letters(without_stated(line.name, stated))
     names = (candidate.trade_name_en, candidate.trade_name_ar)
-    return any(brand_letters(name).startswith(written) for name in names if name)
+    return any(
+        brand_letters(without_stated(name, stated)).startswith(written) for name in names if name
+    )
 
 
 def leaves_one(
@@ -316,6 +341,8 @@ def leaves_one(
     others = [c for c in candidates if c is not only and _named(line, c)]
     if not others:
         return True
+    if any(c.by_ingredient and not (c.strength_differs or c.form_differs) for c in others):
+        return False  # the name is an ingredient's, and another product has it too
     same_form = all(c.dosage_form_en == only.dosage_form_en for c in others)
     return only.same_strength and (same_form or line.form is not None)
 

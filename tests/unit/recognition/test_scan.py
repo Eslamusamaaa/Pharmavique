@@ -10,6 +10,7 @@ from pharmavique.recognition.application.scan import MAX_IMAGE_BYTES, ScanImage
 from pharmavique.recognition.domain.scans import (
     DEFAULT_MIN_SCORE,
     UNCLEAR_DOSE,
+    CandidateIngredient,
     ExtractedLine,
     LineConfidence,
     LineResult,
@@ -458,8 +459,14 @@ def registered(
     )
 
 
+def of(ingredient: str, candidate: MatchCandidate) -> MatchCandidate:
+    return replace(candidate, ingredients=(CandidateIngredient(ingredient, None, None),))
+
+
 AMPOULE = "Solution for injection"
 CREAM = registered("ZOVIRAX", 1.0, "Cream")
+TRETINOIN = of("TRETINOIN", registered("Tretinoin Dawaa Health", 0.9, "Cream"))
+AVOTIN = of("TRETINOIN", replace(registered("AVOTIN- A", 0.9, "Cream"), by_ingredient=True))
 
 
 @pytest.mark.parametrize(
@@ -539,6 +546,42 @@ CREAM = registered("ZOVIRAX", 1.0, "Cream")
             prescribed("Rennie"),
             (registered("RENNIE TAB", 1.0), registered("RENIS 50MG CAPSULE", 0.3, "Capsule")),
             True,
+        ),
+        # The ingredient beside the name is no part of it, so "Olfen" may still mean its tablet.
+        # The gel alone was offered for the 50 mg read (the registry, 2026-12-24).
+        (
+            prescribed("Olfen diclofenac sodium", "50 mg"),
+            (
+                of("DICLOFENAC SODIUM", registered("OLFEN", form="Gel")),
+                of("DICLOFENAC SODIUM", registered("OLFEN-50", 0.75, same_strength=True)),
+            ),
+            False,
+        ),
+        (
+            prescribed("Crestor Rosuvastatin", "10 mg"),
+            (
+                of("ROSUVASTATIN", registered("CRESTOR 10 MG TABLETS", same_strength=True)),
+                of("ROSUVASTATIN", registered("CRESTOR 20 MG TABLETS", strength_differs=True)),
+            ),
+            True,
+        ),
+        # only an ingredient: a box of Acretin prints "tretinoin" too, and it is no other product
+        (prescribed("Tretinoin", None, "cream"), (TRETINOIN, AVOTIN), False),
+        (
+            prescribed("Tretinoin", "0.05%", "cream"),
+            (replace(TRETINOIN, same_strength=True), replace(AVOTIN, same_strength=True)),
+            False,
+        ),
+        (
+            prescribed("Tretinoin", "0.05%", "cream"),
+            (replace(TRETINOIN, same_strength=True), replace(AVOTIN, strength_differs=True)),
+            True,
+        ),
+        # the words of its own name that the registry also states as its ingredient still count
+        (
+            prescribed("Tretinoin Dawaa"),
+            (TRETINOIN, replace(TRETINOIN, trade_name_en="Tretinoin Dawaa Forte", score=0.7)),
+            False,
         ),
         # what is not sure is never taken
         (prescribed("Zovirax", "800 mg"), (replace(CREAM, strength_differs=True),), False),
