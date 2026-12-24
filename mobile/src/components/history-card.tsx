@@ -16,6 +16,7 @@ const SEVERITY_AR: Record<string, string> = {
 
 export function HistoryCard({ check }: { check: HistoryCheck }) {
   const { c } = useTheme();
+  const medicines = check.person_label ? `أدوية ${check.person_label} الحالية` : 'أدويتك الحالية';
   const hasFindings = check.findings.length > 0;
   return (
     <View
@@ -31,7 +32,7 @@ export function HistoryCard({ check }: { check: HistoryCheck }) {
       <Row gap={8}>
         {hasFindings ? <WarningIcon size={20} color={c.wn} weight="fill" /> : <InfoIcon size={20} color={c.ink2} />}
         <T weight={700} style={{ flex: 1 }}>
-          {hasFindings ? 'فيه تداخل مسجّل مع أدويتك الحالية' : 'تمت المقارنة بأدويتك الحالية'}
+          {hasFindings ? `فيه تداخل مسجّل مع ${medicines}` : `تمت المقارنة بـ ${medicines}`}
         </T>
       </Row>
       <T size={13} color={c.ink2}>
@@ -40,7 +41,7 @@ export function HistoryCard({ check }: { check: HistoryCheck }) {
       {check.findings.map((f) => (
         <View key={`${f.kind}-${f.with_register_number}-${f.ingredients.join('+')}`} style={{ gap: 4 }}>
           <T weight={600}>
-            {f.kind === 'duplicate_ingredient' ? 'نفس المادة الفعالة موجودة في دواء ثاني تأخذه' : 'تداخل مسجّل'}: {f.with_name}
+            {f.kind === 'duplicate_ingredient' ? 'نفس المادة الفعالة موجودة في دواء ثاني من القائمة' : 'تداخل مسجّل'}: {f.with_name}
           </T>
           <T size={13} latin align="left">
             {f.ingredients.join(' ↔ ')}
@@ -55,7 +56,7 @@ export function HistoryCard({ check }: { check: HistoryCheck }) {
       ))}
       {check.already_taken ? (
         <T size={13} color={c.ink2}>
-          هذا الدواء موجود أصلًا في أدويتك الحالية.
+          هذا الدواء موجود أصلًا في {medicines}.
         </T>
       ) : null}
       {check.unmatched_ingredients.length > 0 ? (

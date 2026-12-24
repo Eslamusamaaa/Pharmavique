@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { arabicMeError, saveMedicine, setMedicineDates, type SavedMedicine } from '@/api/me';
 import { Card, PrimaryButton, Row, T } from '@/components/ui';
+import { usePeople } from '@/state/person';
 import { parseDay, showDay } from '@/scan/dates';
 import { radius, useTheme } from '@/theme';
 
@@ -12,7 +13,15 @@ export const REMINDER_NOTE = 'نذكّرك في التطبيق وبالإيمي�
 
 const shown = (day: string | null) => (day ? showDay(day).text : '');
 
-export function MedicineDates({ item, onSaved }: { item: SavedMedicine; onSaved: () => void }) {
+export function MedicineDates({
+  item,
+  whose,
+  onSaved,
+}: {
+  item: SavedMedicine;
+  whose: string | null; // a family member's id; null: me
+  onSaved: () => void;
+}) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const [expires, setExpires] = useState('');
@@ -38,7 +47,7 @@ export function MedicineDates({ item, onSaved }: { item: SavedMedicine; onSaved:
       return;
     }
     try {
-      await setMedicineDates(item.register_number, { expires_on: dates[0], buy_again_on: dates[1] });
+      await setMedicineDates(whose, item.register_number, { expires_on: dates[0], buy_again_on: dates[1] });
       setOpen(false);
       onSaved();
     } catch (e) {
@@ -52,12 +61,12 @@ export function MedicineDates({ item, onSaved }: { item: SavedMedicine; onSaved:
       <View style={{ gap: 2 }}>
         {item.expires_on ? (
           <T size={13.5} color={passed ? c.wn : c.ink2} weight={passed ? 600 : 400}>
-            {passed ? 'تاريخ انتهاء علبتك فات' : 'تنتهي علبتك'}: {shown(item.expires_on)}
+            {passed ? 'تاريخ انتهاء العلبة فات' : 'تنتهي العلبة'}: {shown(item.expires_on)}
           </T>
         ) : null}
         {item.buy_again_on ? (
           <T size={13.5} color={c.ink2}>
-            تشتريه مرة ثانية: {shown(item.buy_again_on)}
+            تاريخ الشراء الجاي: {shown(item.buy_again_on)}
           </T>
         ) : null}
         <Pressable onPress={edit} accessibilityRole="button" style={styles.link}>
@@ -118,14 +127,17 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
 /** On a drug's page, after its box was scanned: keep the date that was read from the code. */
 export function SaveExpiry({ register, expiry }: { register: string; expiry: string }) {
   const { c } = useTheme();
+  const { person } = usePeople();
+  const whose = person?.id ?? null;
+  const list = person ? `أدوية ${person.label}` : 'أدويتي';
   const [state, setState] = useState<'ask' | 'busy' | 'saved'>('ask');
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
     setState('busy');
     try {
-      await saveMedicine(register);
-      await setMedicineDates(register, { expires_on: expiry });
+      await saveMedicine(whose, register);
+      await setMedicineDates(whose, register, { expires_on: expiry });
       setState('saved');
     } catch (e) {
       setError(arabicMeError(e));
@@ -137,7 +149,7 @@ export function SaveExpiry({ register, expiry }: { register: string; expiry: str
     <Card style={{ gap: 8 }}>
       <T weight={600}>تاريخ الانتهاء على علبتك: {showDay(expiry).text}</T>
       <T size={13} color={c.ink2}>
-        {state === 'saved' ? `انحفظ في أدويتي. ${REMINDER_NOTE}` : REMINDER_NOTE}
+        {state === 'saved' ? `انحفظ في ${list}. ${REMINDER_NOTE}` : REMINDER_NOTE}
       </T>
       {error ? (
         <T size={13} color={c.rd}>
@@ -145,7 +157,7 @@ export function SaveExpiry({ register, expiry }: { register: string; expiry: str
         </T>
       ) : null}
       {state === 'saved' ? null : (
-        <PrimaryButton label="احفظه في أدويتي وذكّرني" onPress={state === 'busy' ? () => {} : save} />
+        <PrimaryButton label={`احفظه في ${list} وذكّرني`} onPress={state === 'busy' ? () => {} : save} />
       )}
     </Card>
   );

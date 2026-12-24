@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 
 import { displayName } from '@/api/client';
 import { markAlertsRead, type AlertItem, type Alerts } from '@/api/me';
-import { Card, H2, Row, T } from '@/components/ui';
+import { Card, H2, Pill, Row, T } from '@/components/ui';
 import { showDay } from '@/scan/dates';
 import { useTheme } from '@/theme';
 
@@ -17,7 +17,7 @@ const KIND_AR: Record<AlertItem['kind'], string> = {
   shortage: 'الهيئة أضافته لقائمة نقص الأدوية',
   shortage_resolved: 'الهيئة تقول إن نقصه انتهى',
   safety_notice: 'الهيئة نشرت تنبيه سلامة يذكره',
-  expiry_soon: 'تاريخ انتهاء علبتك',
+  expiry_soon: 'تاريخ انتهاء العلبة',
   buy_again_soon: 'تاريخ الشراء اللي سجلته',
 };
 
@@ -62,6 +62,7 @@ export function AlertsSection({ alerts, onChanged }: { alerts: Alerts | null; on
                 <T weight={700} style={{ flex: 1 }}>
                   {a.product ? displayName(a.product) : a.register_number}
                 </T>
+                {a.person_label ? <Pill label={a.person_label} /> : null}
               </Row>
               <T size={14}>{detail(a)}</T>
               <T size={12} color={c.ink2}>

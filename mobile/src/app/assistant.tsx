@@ -41,6 +41,8 @@ import { AnswerCard } from '@/components/AnswerCard';
 import { ConversationList } from '@/components/ConversationList';
 import { HistoryCard } from '@/components/history-card';
 import { useAccount } from '@/state/auth';
+import { usePeople } from '@/state/person';
+import { PersonPicker } from '@/components/PersonPicker';
 import { DisclaimerBar, Row, T } from '@/components/ui';
 import { roleInfo, useRole } from '@/state/role';
 import { useSpeaker, useVoiceInput } from '@/state/voice';
@@ -103,6 +105,7 @@ function AssistantScreen() {
   // `c`: a saved conversation to open; `list=1`: open the list of saved conversations
   const params = useLocalSearchParams<{ register?: string; name?: string; q?: string; c?: string; list?: string }>();
   const { account } = useAccount();
+  const { person } = usePeople();
   const [useMine, setUseMine] = useState(false);
   const { role } = useRole();
   const { level, suggestions } = roleInfo(role ?? 'patient');
@@ -168,6 +171,7 @@ function AssistantScreen() {
           history,
           conversation_id: conversationId,
           use_history: !!(useMine && account && params.register),
+          person: useMine && account && params.register ? person?.id : undefined,
         },
         (step) =>
           setTurns((all) => all.map((t) => (t.id === pendingId && t.role === 'pending' ? { ...t, step } : t))),
@@ -346,12 +350,17 @@ function AssistantScreen() {
           aria-checked={useMine}
         >
           <T size={14} weight={600} style={{ flex: 1 }}>
-            {useMine ? 'بقارن هذا الدواء بأدويتي الحالية' : 'قارن هذا الدواء بأدويتي الحالية'}
+            {useMine ? 'بقارن' : 'قارن'} هذا الدواء بـ{person ? ` أدوية ${person.label}` : 'أدويتي'} الحالية
           </T>
           <T size={12.5} color={c.ink2}>
             {useMine ? 'شغّال' : 'مقفول'}
           </T>
         </Pressable>
+      ) : null}
+      {account && params.register && useMine ? (
+        <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+          <PersonPicker />
+        </View>
       ) : null}
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>

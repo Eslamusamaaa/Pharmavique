@@ -37,6 +37,8 @@ export type AlertItem = {
   occurred_at: string;
   details: Record<string, string | null>;
   read: boolean;
+  person_id: string | null; // whose medicine it is: a family member, or null for me
+  person_label: string | null;
 };
 
 export type Alerts = { unread: number; items: AlertItem[] };
@@ -78,24 +80,45 @@ export async function authed<T>(method: string, path: string, body?: unknown, si
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-export const getSaved = (signal?: AbortSignal) => authed<SavedMedicines>('GET', '/v1/me/medicines', undefined, signal);
-export const saveMedicine = (register: string) => authed<void>('PUT', `/v1/me/medicines/${encodeURIComponent(register)}`);
-export const removeMedicine = (register: string) => authed<void>('DELETE', `/v1/me/medicines/${encodeURIComponent(register)}`);
+/** A family member (`state/person.ts`). Every call about medicines names whose: their id, or null for me. */
+export type Member = { id: string; label: string };
+type Whose = string | null;
 
-export const getAllergies = (signal?: AbortSignal) =>
-  authed<{ items: { ingredient: string }[]; note: string }>('GET', '/v1/me/allergies', undefined, signal);
-export const addAllergy = (ingredient: string) => authed<void>('PUT', '/v1/me/allergies', { ingredient });
-export const removeAllergy = (ingredient: string) =>
-  authed<void>('DELETE', `/v1/me/allergies?ingredient=${encodeURIComponent(ingredient)}`);
-export const getAllergyCheck = (register: string, signal?: AbortSignal) =>
-  authed<AllergyCheck>('GET', `/v1/me/allergy-check/${encodeURIComponent(register)}`, undefined, signal);
+export const getPeople = () => authed<{ items: Member[] }>('GET', '/v1/me/people');
+export const addPerson = (label: string) => authed<Member>('POST', '/v1/me/people', { label });
+export const renamePerson = (id: string, label: string) => authed<void>('PATCH', `/v1/me/people/${id}`, { label });
+export const removePerson = (id: string) => authed<void>('DELETE', `/v1/me/people/${id}`);
 
-export const setMedicineStatus = (register: string, status: MedicineStatus) =>
-  authed<void>('PUT', `/v1/me/medicines/${encodeURIComponent(register)}/status`, { status });
+function mine(whose: Whose, path: string): string {
+  return whose ? `/v1/me/${path}${path.includes('?') ? '&' : '?'}person=${whose}` : `/v1/me/${path}`;
+}
+
+export const getSaved = (whose: Whose, signal?: AbortSignal) =>
+  authed<SavedMedicines>('GET', mine(whose, 'medicines'), undefined, signal);
+export const saveMedicine = (whose: Whose, register: string) =>
+  authed<void>('PUT', mine(whose, `medicines/${encodeURIComponent(register)}`));
+export const removeMedicine = (whose: Whose, register: string) =>
+  authed<void>('DELETE', mine(whose, `medicines/${encodeURIComponent(register)}`));
+
+export const getAllergies = (whose: Whose, signal?: AbortSignal) =>
+  authed<{ items: { ingredient: string }[]; note: string }>('GET', mine(whose, 'allergies'), undefined, signal);
+export const addAllergy = (whose: Whose, ingredient: string) =>
+  authed<void>('PUT', mine(whose, 'allergies'), { ingredient });
+export const removeAllergy = (whose: Whose, ingredient: string) =>
+  authed<void>('DELETE', mine(whose, `allergies?ingredient=${encodeURIComponent(ingredient)}`));
+export const getAllergyCheck = (whose: Whose, register: string, signal?: AbortSignal) =>
+  authed<AllergyCheck>('GET', mine(whose, `allergy-check/${encodeURIComponent(register)}`), undefined, signal);
+
+export const setMedicineStatus = (whose: Whose, register: string, status: MedicineStatus) =>
+  authed<void>('PUT', mine(whose, `medicines/${encodeURIComponent(register)}/status`), { status });
 
 /** Only the dates given change; null clears one. */
-export const setMedicineDates = (register: string, dates: { expires_on?: string | null; buy_again_on?: string | null }) =>
-  authed<void>('PATCH', `/v1/me/medicines/${encodeURIComponent(register)}/dates`, dates);
+export const setMedicineDates = (
+  whose: Whose,
+  register: string,
+  dates: { expires_on?: string | null; buy_again_on?: string | null },
+) =>
+  authed<void>('PATCH', mine(whose, `medicines/${encodeURIComponent(register)}/dates`), dates);
 
 /** May the names I correct after a scan be kept? null: never asked. A no deletes what was kept. */
 export const getCorrectionConsent = () => authed<{ agreed: boolean | null }>('GET', '/v1/recognition/corrections/consent');
@@ -116,6 +139,7 @@ export type HistoryFinding = {
 };
 
 export type HistoryCheck = {
+  person_label?: string | null; // whose medicines: a family member, or none for me
   register_number: string;
   name: string;
   ingredients: string[];
@@ -135,10 +159,10 @@ export type CurrentInteractions = {
   note: string;
 };
 
-export const getHistoryCheck = (register: string, signal?: AbortSignal) =>
-  authed<HistoryCheck>('GET', `/v1/me/history/check/${encodeURIComponent(register)}`, undefined, signal);
-export const getCurrentInteractions = (signal?: AbortSignal) =>
-  authed<CurrentInteractions>('GET', '/v1/me/history/interactions', undefined, signal);
+export const getHistoryCheck = (whose: Whose, register: string, signal?: AbortSignal) =>
+  authed<HistoryCheck>('GET', mine(whose, `history/check/${encodeURIComponent(register)}`), undefined, signal);
+export const getCurrentInteractions = (whose: Whose, signal?: AbortSignal) =>
+  authed<CurrentInteractions>('GET', mine(whose, 'history/interactions'), undefined, signal);
 
 /** Ask about a drug and compare it with my current medicines. The comparison runs on the server;
  * the language model never sees my medicines. */
@@ -151,11 +175,11 @@ export type ShelfItem = { register_number: string; added_at: string; product: Pr
 export type Shelf = { count: number; items: ShelfItem[]; note: string };
 
 /** Optional features this server has switched on (public). */
-export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean; corrections: boolean };
+export type Features = { shelf_scan: boolean; login_for_ai: boolean; sources_page: boolean; reminders: boolean; corrections: boolean; family: boolean };
 
 // When the server cannot be asked, optional screens stay hidden and a guest is asked to sign in
 // (the server refuses a guest anyway while `login_for_ai` is on).
-const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false, corrections: false };
+const FEATURES_UNKNOWN: Features = { shelf_scan: false, login_for_ai: true, sources_page: false, reminders: false, corrections: false, family: false };
 
 export async function getFeatures(signal?: AbortSignal): Promise<Features> {
   try {
@@ -233,6 +257,7 @@ export async function searchIngredients(q: string, signal?: AbortSignal): Promis
 export function arabicMeError(error: unknown): string {
   if (error instanceof AuthError) return 'سجّل الدخول أول';
   if (error instanceof ApiError) {
+    if (error.status === 404 && error.detail === 'this person is not in your account') return 'هذا الشخص ما عاد موجود في حسابك';
     if (error.status === 404) return 'هذا الدواء غير موجود في السجل';
     if (error.status === 422) return 'اختر مادة فعالة من القائمة';
     if (error.status === 503) return 'هذي الخدمة غير مفعّلة على السيرفر للحين';

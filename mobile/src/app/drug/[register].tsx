@@ -40,6 +40,8 @@ import {
 import { arabicMeError, getAllergyCheck, getFeatures, getHistoryCheck, saveMedicine, type AllergyCheck, type HistoryCheck } from '@/api/me';
 import { HistoryCard } from '@/components/history-card';
 import { SaveExpiry } from '@/components/medicines/MedicineDates';
+import { PersonPicker } from '@/components/PersonPicker';
+import { usePeople } from '@/state/person';
 import { DrugPicture, type PictureKind } from '@/components/DrugPicture';
 import { Card, DisclaimerBar, H2, Loading, Message, Pill, Row, T, TrustBadge } from '@/components/ui';
 import { parseDay } from '@/scan/dates';
@@ -85,8 +87,13 @@ export default function DrugScreen() {
   const [shortage, setShortage] = useState<Shortage | null>(null);
   const [similar, setSimilar] = useState<SimilarNames | null>(null);
   const { account } = useAccount();
-  const [allergy, setAllergy] = useState<AllergyCheck | null>(null);
-  const [history, setHistory] = useState<HistoryCheck | null>(null);
+  const { person } = usePeople();
+  const whose = person?.id ?? null;
+  // each answer with whose it is: one person's is never drawn under another's name
+  const [allergyOf, setAllergyOf] = useState<{ whose: string | null; check: AllergyCheck } | null>(null);
+  const [historyOf, setHistoryOf] = useState<{ whose: string | null; check: HistoryCheck } | null>(null);
+  const allergy = allergyOf?.whose === whose ? allergyOf.check : null;
+  const history = historyOf?.whose === whose ? historyOf.check : null;
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [reminders, setReminders] = useState(false);
   const boxExpiry = expiry && account && reminders ? parseDay(expiry) : null; // read from the scanned box
@@ -116,28 +123,25 @@ export default function DrugScreen() {
   }, [register]);
 
   useEffect(() => {
-    if (!account) {
-      setAllergy(null);
-      return;
-    }
+    setAllergyOf(null);
+    setSaveNote(null);
+    if (!account) return;
     const controller = new AbortController();
-    getAllergyCheck(register, controller.signal)
-      .then(setAllergy)
-      .catch(() => setAllergy(null));
+    getAllergyCheck(whose, register, controller.signal)
+      .then((check) => setAllergyOf({ whose, check }))
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [register, account]);
+  }, [register, account, whose]);
 
   useEffect(() => {
-    if (!account) {
-      setHistory(null);
-      return;
-    }
+    setHistoryOf(null);
+    if (!account) return;
     const controller = new AbortController();
-    getHistoryCheck(register, controller.signal)
-      .then(setHistory)
-      .catch(() => setHistory(null));
+    getHistoryCheck(whose, register, controller.signal)
+      .then((check) => setHistoryOf({ whose, check }))
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [register, account]);
+  }, [register, account, whose]);
 
   useEffect(() => {
     if (expiry) getFeatures().then((f) => setReminders(f.reminders));
@@ -148,8 +152,8 @@ export default function DrugScreen() {
       router.push('/sign-in');
       return;
     }
-    saveMedicine(register)
-      .then(() => setSaveNote('انحفظ في قائمتي'))
+    saveMedicine(whose, register)
+      .then(() => setSaveNote(person ? `انحفظ لـ ${person.label}` : 'انحفظ في قائمتي'))
       .catch((e: unknown) => setSaveNote(arabicMeError(e)));
   };
 
@@ -224,7 +228,8 @@ export default function DrugScreen() {
       {header}
       <DisclaimerBar />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}>
-        {boxExpiry ? <SaveExpiry register={d.register_number} expiry={boxExpiry} /> : null}
+        {account ? <PersonPicker /> : null}
+        {boxExpiry ? <SaveExpiry key={whose} register={d.register_number} expiry={boxExpiry} /> : null}
 
         {/* name, register number, trust badge, fetched date and source, status chips */}
         <View style={{ gap: 6 }}>
@@ -287,12 +292,12 @@ export default function DrugScreen() {
             <Row gap={8}>
               <WarningIcon size={20} color={c.wn} weight="fill" />
               <T weight={700} style={{ flex: 1 }}>
-                فيه مادة أنت مسجّل حساسية منها
+                {person ? `فيه مادة مسجّل لـ ${person.label} حساسية منها` : 'فيه مادة أنت مسجّل حساسية منها'}
               </T>
             </Row>
             {allergy.matches.map((m) => (
               <T key={`${m.allergy}-${m.ingredient}`} size={13.5}>
-                الدواء فيه {m.ingredient}، وأنت مسجّل حساسية من {m.allergy}.
+                الدواء فيه {m.ingredient}، والحساسية المسجّلة من {m.allergy}.
               </T>
             ))}
             <T size={12.5} color={c.ink2}>
@@ -565,7 +570,7 @@ export default function DrugScreen() {
         <Pressable onPress={save} style={[styles.actionMain, { backgroundColor: c.pr }]} accessibilityRole="button">
           <BookmarkSimpleIcon size={20} color={c.prt} />
           <T weight={700} color={c.prt}>
-            {saveNote ?? 'حفظ في قائمتي'}
+            {saveNote ?? (person ? `حفظ لـ ${person.label}` : 'حفظ في قائمتي')}
           </T>
         </Pressable>
         <Pressable

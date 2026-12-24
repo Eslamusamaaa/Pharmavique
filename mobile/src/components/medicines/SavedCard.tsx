@@ -4,7 +4,7 @@ import { TrashIcon, WarningIcon } from '@/components/icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { displayName } from '@/api/client';
-import type { SavedMedicine } from '@/api/me';
+import type { Member, SavedMedicine } from '@/api/me';
 import { DrugPicture } from '@/components/DrugPicture';
 import { MedicineDates } from '@/components/medicines/MedicineDates';
 import { Card, Pill, Row, T } from '@/components/ui';
@@ -12,12 +12,14 @@ import { useTheme } from '@/theme';
 
 export function SavedCard({
   item,
+  person,
   dates,
   onToggle,
   onRemove,
   onChanged,
 }: {
   item: SavedMedicine;
+  person: Member | null; // null: me
   dates: boolean; // the server keeps expiry and buy-again dates
   onToggle: () => void;
   onRemove: () => void;
@@ -52,14 +54,20 @@ export function SavedCard({
         <Pill
           key={`${x.allergy}-${x.ingredient}`}
           tone="wn"
-          label={`فيه ${x.ingredient}، وأنت مسجّل حساسية من ${x.allergy}. اسأل الصيدلي`}
+          label={`فيه ${x.ingredient}، و${person ? `مسجّل لـ ${person.label}` : 'أنت مسجّل'} حساسية من ${x.allergy}. اسأل الصيدلي`}
           icon={<WarningIcon size={14} color={c.wn} weight="fill" />}
         />
       ))}
-      {dates && !past ? <MedicineDates item={item} onSaved={onChanged} /> : null}
+      {dates && !past ? <MedicineDates item={item} whose={person?.id ?? null} onSaved={onChanged} /> : null}
       <Pressable onPress={onToggle} accessibilityRole="button" style={styles.toggle}>
         <T size={13.5} weight={600} color={c.pr}>
-          {past ? 'آخذه الحين' : 'ما آخذه الحين (كنت آخذه قبل)'}
+          {person
+            ? past
+              ? 'رجّعه للأدوية الحالية'
+              : 'انقله للأدوية السابقة'
+            : past
+              ? 'آخذه الحين'
+              : 'ما آخذه الحين (كنت آخذه قبل)'}
         </T>
       </Pressable>
     </Card>

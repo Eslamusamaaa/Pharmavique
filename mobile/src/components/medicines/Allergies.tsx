@@ -4,17 +4,19 @@ import { XIcon } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { searchIngredients } from '@/api/me';
+import { searchIngredients, type Member } from '@/api/me';
 import { Card, H2, Row, T } from '@/components/ui';
 import { radius, useTheme } from '@/theme';
 
 export function Allergies({
   items,
+  person,
   note,
   onAdd,
   onRemove,
 }: {
   items: string[];
+  person: Member | null; // null: me
   note: string;
   onAdd: (ingredient: string) => void;
   onRemove: (ingredient: string) => void;
@@ -42,7 +44,7 @@ export function Allergies({
 
   return (
     <View style={{ gap: 10 }}>
-      <H2>الحساسية</H2>
+      <H2>{person ? `حساسية ${person.label}` : 'الحساسية'}</H2>
       <Card style={{ gap: 12 }}>
         {items.length > 0 ? (
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
@@ -62,7 +64,9 @@ export function Allergies({
           </Row>
         ) : (
           <T size={14} color={c.ink2}>
-            ما سجّلت أي حساسية. أضف المادة الفعالة اللي عندك منها حساسية.
+            {person
+              ? `ما سجّلت أي حساسية لـ ${person.label}. أضف المادة الفعالة المسبّبة.`
+              : 'ما سجّلت أي حساسية. أضف المادة الفعالة اللي عندك منها حساسية.'}
           </T>
         )}
         <TextInput

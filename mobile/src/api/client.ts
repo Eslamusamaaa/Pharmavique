@@ -466,6 +466,7 @@ export function askAssistant(
     history?: ConversationTurn[];
     conversation_id?: string | null; // the saved conversation to continue; none starts one
     use_history?: boolean; // compare the drug with my current medicines (signed in)
+    person?: string; // whose medicines that means: a family member's id; left out, mine
   },
   signal?: AbortSignal,
 ): Promise<AssistantAnswer> {
