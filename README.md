@@ -738,6 +738,8 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | POST | `/v1/recognition/scan?kind=box` or `kind=prescription` | Photo to medicine lines with registry candidates |
 | GET | `/v1/recognition/barcodes/{gtin}` | Which product a box's barcode is, as far as people confirmed (signed in) |
 | POST | `/v1/recognition/barcodes` | Say which product a barcode is (signed in) |
+| GET, PUT | `/v1/recognition/corrections/consent` | May my corrections be kept; a no deletes them (signed in) |
+| POST | `/v1/recognition/corrections` | Say which product a misread name was (signed in, kept only with consent) |
 
 Example: ask the assistant.
 
@@ -880,6 +882,7 @@ migrations/           Alembic environment
 | [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md) | The weekly refresh, notice alerts, and why pharmacies and jobs were removed |
 | [ADR-030](docs/adr/ADR-030-every-stored-picture.md) | Every usable stored picture is shown; another strength is labelled approximate |
 | [ADR-031](docs/adr/ADR-031-barcodes-confirmed-by-people.md) | A barcode names a product once people confirm it |
+| [ADR-032](docs/adr/ADR-032-learning-from-corrections.md) | A misread name offers what people picked for it before |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |

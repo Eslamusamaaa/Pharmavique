@@ -20,7 +20,7 @@ code were checked that day; what is still to be proven is marked "to check".
 |---|---|---|
 | A | Barcode (built 2026-12-24, ADR-031) | Uses no model quota. The expiry date feeds wave B |
 | B | Expiry and buy-again reminders (built 2026-12-24) | Uses A's date, works with a typed one too |
-| C | Learning from corrections | Independent of the others |
+| C | Learning from corrections (built 2026-12-24, ADR-032) | Independent of the others |
 | D | Family | Changes the keys of tables that B and E read; done before E |
 | E | Page for the doctor | Needs D: one page per person |
 
@@ -45,6 +45,8 @@ word read and the product chosen are kept: no photo, no other line. It only adds
 and never makes a line sure. The person's own corrections help them at once; others only after three different accounts
 made the same one. Words that could be a person's name are the risk, so only a word within a set spelling distance of the
 chosen product's name is stored.
+As built: `recognition_0002`, `/v1/recognition/corrections` and `/consent`, flag `corrections`. The brand is kept, not the
+product, and at most one letter in three may differ. The review screen searches by name in place.
 
 **D. Family.** Up to 8 people on one account, each with a label (such as "Mother"), medicines and allergies.
 Existing data stays with the account holder. Interaction and allergy checks run within one person, never across.
