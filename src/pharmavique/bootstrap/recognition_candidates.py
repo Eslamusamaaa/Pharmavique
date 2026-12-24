@@ -31,6 +31,11 @@ _AMOUNT = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(mg|mcg|\u00b5g|\u03bcg|ug|micrograms?|microgm|g|gm|ml|iu)?\b",
     re.IGNORECASE,
 )
+# the number of "Vitamin D3", "B-12" or "PROSTIN E2" belongs to the name ("C500 mg" does not)
+_NUMBER_OF_A_NAME = re.compile(
+    rf"(?<![A-Za-z0-9])[A-Za-z]-?\d{{1,2}}(?![\d.,]*\d|\s*(?:{UNIT_PATTERN})(?![A-Za-z]))",
+    re.IGNORECASE,
+)
 _TO_MG = {"mg": Decimal(1), "mcg": Decimal("0.001"), "g": Decimal(1000), "iu": Decimal(1)}
 # What a number written without its unit may be: mg, but "Euthyrox 50" is micrograms and
 # "Augmentin 1" a gram.
@@ -64,7 +69,7 @@ _PER_ONE_ML = re.compile(
 def _amounts(text: str, bare: Decimal = _BARE[0]) -> frozenset[Decimal]:
     """The amounts written in a text, in mg (or IU); a number without a unit counts as `bare`."""
     found: set[Decimal] = set()
-    for number, unit in _AMOUNT.findall(plain_amounts(text)):
+    for number, unit in _AMOUNT.findall(_NUMBER_OF_A_NAME.sub(" ", plain_amounts(text))):
         try:
             value = Decimal(number.replace(",", "."))
         except InvalidOperation:

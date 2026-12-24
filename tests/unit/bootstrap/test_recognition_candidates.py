@@ -317,6 +317,19 @@ BRAND_TWINS: dict[str, tuple[str, str | None, tuple[tuple[str, str, str], ...]]]
     "0101244649": ("FORTEO 20 MCG per 80MCL", None, (("TERIPARATIDE", "250", "µ/ml"),)),
     "2301221622": ("Pulmirema 1 mg", None, (("BUDESONIDE", "0.5", "mg/ml"),)),
     "2301221623": ("Pulmirema 0.5 mg", None, (("BUDESONIDE", "0.25", "mg/ml"),)),
+    # a letter and a number that are part of the name
+    "1604257234": ("Sola D3", None, (("CHOLECALCIFEROL", "5000", "IU"),)),
+    "1604257233": ("Sola D3", None, (("CHOLECALCIFEROL", "50000", "IU"),)),
+    "2411222931": (
+        "PROSTIN E2 1MG VAGINAL GEL IN APPLICATOR",
+        None,
+        (("DINOPROSTONE", "1", "mg"),),
+    ),
+    "2411222933": (
+        "PROSTIN E2 2MG VAGINAL GEL IN APPLICATOR",
+        None,
+        (("DINOPROSTONE", "2", "mg"),),
+    ),
     # syringes that hold the same per ml, and a suspension whose name has no strength
     "23-883-19": (
         "CLEXANE 40MG\\0.4ML PREFILLED SYRINGE",
@@ -435,6 +448,19 @@ async def test_a_strength_per_ml_is_the_product_that_names_its_total(
     written: str, wrong: str, right: str
 ) -> None:
     # 411 products would have been called another strength with their own strength on the box
+    assert await twins(written, wrong, right) == [right, wrong]
+
+
+@pytest.mark.parametrize(
+    ("written", "wrong", "right"),
+    [
+        ("Sola D3 50,000 IU", "1604257234", "1604257233"),
+        ("Sola D-3 5000 IU", "1604257233", "1604257234"),
+        ("Prostin E2 2 mg", "2411222931", "2411222933"),
+    ],
+)
+async def test_the_number_of_a_name_is_no_strength(written: str, wrong: str, right: str) -> None:
+    # the 3 of "D3" was read as an amount that every product of that name has
     assert await twins(written, wrong, right) == [right, wrong]
 
 
