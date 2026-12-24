@@ -200,7 +200,8 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
    ([ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md)). On a shelf, or without a language model, each line is
    searched directly.
 4. Each medicine gets the 3 closest registry candidates (up to 10 when a sure name does not say which
-   product), each with its ingredients, strength and form. Every line is marked for review; on
+   product), each with its ingredients, strength and form. An ingredient or a form printed beside a name
+   does not count against it ("Crestor Rosuvastatin 10 mg"). Every line is marked for review; on
    prescriptions the dose is always reported as **unclear** for the pharmacist to confirm. The image is
    never stored.
 

@@ -454,3 +454,107 @@ async def test_a_candidate_says_whether_it_has_the_strength_that_was_written() -
 
     assert [name for name, same in found.items() if same] == ["AUGMENTIN 625 MG TAB"]
     assert not any(c.same_strength for c in without)  # nothing was written to compare
+
+
+class RealAnswers:
+    """What the search answered on 2026-12-24 for each of these texts, and the products."""
+
+    ANSWERS: ClassVar[dict[str, dict[str, float]]] = {
+        "Crestor Rosuvastatin 10 mg": {"crevast": 0.53, "emiros": 0.53},
+        "Crestor 10 mg": {"crestor": 0.95, "cresemba": 0.32},
+        "Brufen Paracetamol": {"adol": 0.55, "brufen": 0.5},
+        "Brufen": {"brufen": 1.0},
+        "Penetro orodispersible": {"arpenia": 0.53, "melts": 0.5, "swallowed": 0.5},
+        "Penetro": {"melts": 1.0, "swallowed": 1.0},
+        "Defonex Aqueous Nasal Spray": {"defonex": 0.62, "avocom": 0.53},
+        "Defonex": {"defonex": 0.57},
+        "Avocom Aqueous Nasal Spray": {"avocom": 0.95, "avocom-skin": 0.5},
+        "Avocom": {"avocom": 0.51, "avocom-skin": 1.0},
+        "Dawaa Health": {"glycerin": 0.59, "tretinoin": 0.57},
+        "Olfen 50 mg": {"olfen-gel": 0.95, "olfen-50": 0.75},
+        "Engerix-B": {"engerix": 1.0, "engerix-b10": 0.77},
+        "Kesimpta for in pre-filled pen": {"kesimpta": 0.68},
+        "Kesimpta": {"kesimpta": 1.0},
+    }
+    PRODUCTS: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "crevast": ("CREVAST 10 mg film-coated tablet", "Film-coated tablet", "ROSUVASTATIN"),
+        "emiros": ("Emiros", "Film-coated tablet", "ROSUVASTATIN"),
+        "crestor": ("CRESTOR 10 MG FILM COATED TABLETS", "Film-coated tablet", "ROSUVASTATIN"),
+        "cresemba": ("CRESEMBA 100MG CAPSULE", "Capsule, hard", "ISAVUCONAZONIUM SULFATE"),
+        "adol": ("ADOL 500 MG CAPLET", "Tablet", "PARACETAMOL"),
+        "brufen": ("BRUFEN 400MG TAB", "Film-coated tablet", "IBUPROFEN"),
+        "arpenia": ("ARPENIA 10 mg TABLET", "Orodispersible tablet", "ARIPIPRAZOLE"),
+        "melts": ("Penetro", "Orodispersible tablet", "VARDENAFIL"),
+        "swallowed": ("Penetro", "Tablet", "VARDENAFIL"),
+        "defonex": ("DEFONEX 0.05% NASAL SPRAY", "Nasal spray", "MOMETASONE FUROATE"),
+        "avocom": (
+            "AVOCOM 0.05% AQUEOUS NASAL SPRAY",
+            "Nasal spray, suspension",
+            "MOMETASONE FUROATE",
+        ),
+        "avocom-skin": ("AVOCOM", "Ointment", "MOMETASONE FUROATE"),
+        "glycerin": ("Dawaa Health Glycerin", "Suppository", "GLYCERIN"),
+        "tretinoin": ("Tretinoin Dawaa Health", "Cream", "TRETINOIN"),
+        "olfen-gel": ("OLFEN", "Gel", "DICLOFENAC SODIUM"),
+        "olfen-50": ("OLFEN-50", "Film-coated tablet", "DICLOFENAC SODIUM"),
+        "kesimpta": ("Kesimpta", "Solution for injection in pre-filled pen", "OFATUMUMAB"),
+        "engerix": ("ENGERIX-B", "Suspension for injection", "HEPATITIS B SURFACE ANTIGEN"),
+        "engerix-b10": ("Engerix-B10", "Suspension for injection", "HEPATITIS B SURFACE ANTIGEN"),
+    }
+
+    async def search(self, query: Any) -> SearchResult:
+        return SearchResult(
+            tuple(
+                SearchMatch(Market.SA, n, score, False, (MatchReason("fuzzy", 1, score),))
+                for n, score in self.ANSWERS[query.text].items()
+            )
+        )
+
+    async def get_cards(
+        self, market: Market, register_numbers: Sequence[str]
+    ) -> tuple[ProductCard, ...]:
+        return tuple(
+            replace(
+                card("1"),
+                register_number=n,
+                trade_name_en=self.PRODUCTS[n][0],
+                dosage_form_en=self.PRODUCTS[n][1],
+                ingredient_names=(self.PRODUCTS[n][2],),
+            )
+            for n in register_numbers
+        )
+
+
+@pytest.mark.parametrize(
+    ("read", "expected"),
+    [
+        # a real shelf: the closest products were two of other companies, and Crestor was not there
+        ("Crestor Rosuvastatin 10 mg", {"crestor": 0.95, "crevast": 0.53, "emiros": 0.53}),
+        # the ingredient beside the name is not this product's: something was misread
+        ("Brufen Paracetamol", {"adol": 0.55, "brufen": 0.5}),
+        # the form tells which of two products of one name it is
+        ("Penetro orodispersible tablet", {"melts": 1.0, "arpenia": 0.53, "swallowed": 0.5}),
+        # a real box: its registered name is only longer by the form, and "aqueous" is no name
+        ("Defonex Aqueous Nasal Spray", {"defonex": 0.95, "avocom": 0.53}),
+        ("Defonex", {"defonex": 0.95}),
+        # where the registered name has the word too, the nasal spray stays before the ointment
+        ("Avocom Aqueous Nasal Spray", {"avocom": 0.95, "avocom-skin": 0.5}),
+        # only the company: the name lacks the ingredient, which says which product it is
+        ("Dawaa Health", {"glycerin": 0.59, "tretinoin": 0.57}),
+        # the name was read in full, and the strength tells the tablet from the gel
+        ("Olfen 50 mg", {"olfen-50": 0.95, "olfen-gel": 0.95}),
+        # a pen, as its box says it
+        ("Kesimpta solution for injection in pre-filled pen", {"kesimpta": 1.0}),
+        # "B10" is no strength and nothing the registry states beside the name: another product
+        ("Engerix-B", {"engerix": 1.0, "engerix-b10": 0.77}),
+    ],
+)
+async def test_what_the_registry_states_of_a_product_does_not_count_against_its_name(
+    read: str, expected: dict[str, float]
+) -> None:
+    registry = RealAnswers()
+
+    found = await SearchCandidateFinder(registry, cast(Any, registry)).find(read, 5)
+
+    assert {c.register_number: c.score for c in found} == expected
+    assert found[0].register_number == next(iter(expected))

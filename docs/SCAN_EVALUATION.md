@@ -45,6 +45,25 @@ about half of the names have a wrong letter, so the person's check is what makes
 With the code of before, seven of these pictures were tried: six ended in an error and the seventh gave
 four unsure lines.
 
+### A name read with its ingredient or its form
+
+One shelf line, "Crestor Rosuvastatin 10 mg", offered CREVAST and Emiros and not CRESTOR: the ingredient
+weighed more than the name. The name is now also searched without the words that the registry states of the
+products found, and a registered name that is only longer by its form counts as read in full ("Nasonex" is
+"NASONEX 0.05% NASAL SPRAY"). Measured on the registry itself, with 500 names picked at random and written
+as a box prints them (no photo, so only the matching is measured):
+
+| Written | | Before | Now |
+|---|---|---|---|
+| Name, ingredient and strength | right name first | 295 | 488 |
+| | called sure | 61 | 412 |
+| Name and form | right name first | 493 | 499 |
+| | called sure | 443 | 498 |
+
+No other name was called sure. About 1,000 of the 9,291 products lost the sure answer to their own form;
+now about 180 do, most of them injections whose form the registry states as "Solution". On the 21 shelves
+the two Crestor lines became right and none became worse.
+
 ### What a scan costs
 
 A prescription or a shelf takes about 67 neurons of Cloudflare's free share (two readers; one took 37), so

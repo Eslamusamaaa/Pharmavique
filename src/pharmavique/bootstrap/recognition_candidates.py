@@ -5,10 +5,15 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from pharmavique.catalog.contracts.queries import CatalogQueries, ProductCard
-from pharmavique.recognition.domain.scans import CandidateIngredient, MatchCandidate
+from pharmavique.recognition.domain.scans import (
+    CandidateIngredient,
+    MatchCandidate,
+    stated_words,
+    without_stated,
+)
 from pharmavique.search.contracts.queries import ProductSearch, SearchQuery
 from pharmavique.shared_kernel.market import Market
-from pharmavique.shared_kernel.names import brand_words
+from pharmavique.shared_kernel.names import NAME_NOISE, brand_words
 from pharmavique.shared_kernel.quantities import unit_of
 from pharmavique.shared_kernel.text import normalize_text
 
@@ -16,6 +21,7 @@ from pharmavique.shared_kernel.text import normalize_text
 # three suspensions). More are fetched, and the strength and form read on the box or prescription
 # decide the order among them.
 POOL = 25
+FULL_NAME = 0.95  # what the search gives a name that was read in full
 _AMOUNT = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(mg|mcg|\u00b5g|\u03bcg|ug|micrograms?|microgm|g|gm|ml|iu)?\b",
     re.IGNORECASE,
@@ -67,6 +73,43 @@ def _without_form(query: str) -> str:
     kept = [w for w in query.split() if w.lower().strip(".,()") not in _FORM_WORDS]
     rest = " ".join(kept)
     return rest if any(char.isalpha() for char in rest.replace("mg", "")) else query
+
+
+# "b 10" is "B10" in normalized text, but not the pack of "1 g 14 tablets"
+_LETTER_AND_NUMBER = re.compile(r"(?<!\d )\b([a-z]) (\d+)\b")
+
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(normalize_text(text).split())
+
+
+def _stated(card: ProductCard) -> frozenset[str]:
+    """What the registry states of a product beside its name, and "aqueous": boxes print it with a
+    nasal spray's form, which the registry states without it."""
+    forms = (card.dosage_form_en, card.dosage_form_ar)
+    return stated_words(*card.ingredient_names, *forms, "aqueous")
+
+
+def _is_its_name(text: str, card: ProductCard) -> bool:
+    """Whether a text and a product's registered name differ only in what the registry states of
+    that product: "Nasonex" is "NASONEX 0.05% NASAL SPRAY". An ingredient in the registered name
+    must have been read: "Dawaa Health" alone names every product of that company."""
+    read, stated = _name_words(text), _stated(card)
+    form = stated_words(card.dosage_form_en, card.dosage_form_ar)
+    return any(
+        read - own <= stated and own - read <= form and _names_a_brand(" ".join(read & own))
+        for own in (_name_words(card.trade_name_en), _name_words(card.trade_name_ar))
+    )
+
+
+def _name_words(name: str | None) -> frozenset[str]:
+    """The words that make a name, without its strength. "B10" is one ("Engerix-B10")."""
+    joined = _LETTER_AND_NUMBER.sub(r"\1\2", normalize_text(name or ""))
+    return frozenset(w for w in joined.split() if w not in NAME_NOISE and not w[0].isdigit())
+
+
+def _names_a_brand(text: str) -> bool:
+    return sum(len(word) for word in brand_words(text) if word.isalpha()) > 2
 
 
 def _form_differs(query: str, card: ProductCard) -> bool:
@@ -165,21 +208,43 @@ class SearchCandidateFinder:
         self._catalog = catalog
         self._market = market
 
-    async def find(self, query: str, limit: int) -> list[MatchCandidate]:
-        result = await self._search.search(
-            SearchQuery(_without_form(query), self._market, max(limit, POOL), False)
-        )
+    async def _scored(self, text: str, limit: int) -> dict[str, tuple[ProductCard, float]]:
+        """The products the search finds for a text, in its order, each with its name score."""
+        result = await self._search.search(SearchQuery(text, self._market, limit, False))
         cards = await self._catalog.get_cards(
             self._market, [m.register_number for m in result.matches]
         )
         by_number = {card.register_number: card for card in cards}
-        ranked = []
-        for position, match in enumerate(result.matches):
-            card = by_number.get(match.register_number)
-            if card is None:
-                continue
-            score = max((reason.score for reason in match.reasons), default=0.0)
-            ranked.append((score + _fit(query, card), -position, card, score))
+        return {
+            m.register_number: (card, max((reason.score for reason in m.reasons), default=0.0))
+            for m in result.matches
+            if (card := by_number.get(m.register_number)) is not None
+        }
+
+    async def _found(self, text: str, limit: int) -> dict[str, tuple[ProductCard, float]]:
+        """The same, with the name also searched on its own. A box prints the ingredient and the
+        form beside the name, and "Crestor Rosuvastatin 10 mg" found every other rosuvastatin and
+        not Crestor (a real shelf, 2026-12-24). A word left out must be one the registry states of
+        that very product: the box of "Penetro orodispersible" is not the plain tablet."""
+        found = await self._scored(text, limit)
+        stated = frozenset().union(*(_stated(card) for card, _ in found.values()))
+        name = without_stated(text, stated)
+        if name != text and _names_a_brand(name):
+            beside = _words(text) - _words(name)
+            for number, (card, score) in (await self._scored(name, limit)).items():
+                if beside <= _stated(card) and score > found.get(number, (card, 0.0))[1]:
+                    found[number] = (card, score)
+        return {
+            number: (card, max(score, FULL_NAME) if _is_its_name(text, card) else score)
+            for number, (card, score) in found.items()
+        }
+
+    async def find(self, query: str, limit: int) -> list[MatchCandidate]:
+        found = await self._found(_without_form(query), max(limit, POOL))
+        ranked = [
+            (score + _fit(query, card), -position, card, score)
+            for position, (card, score) in enumerate(found.values())
+        ]
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [
             MatchCandidate(
