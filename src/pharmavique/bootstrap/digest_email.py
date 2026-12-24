@@ -13,7 +13,7 @@ from pharmavique.watchlist.domain.model import Alert, AlertKind
 
 MAX_LINES = 20
 _REMINDERS = {
-    AlertKind.EXPIRY_SOON: ("تاريخ انتهاء علبتك", "your box expires on"),
+    AlertKind.EXPIRY_SOON: ("تاريخ انتهاء العلبة", "the box expires on"),
     AlertKind.BUY_AGAIN_SOON: ("تاريخ الشراء اللي سجلته", "you planned to buy it again on"),
 }
 
@@ -78,7 +78,10 @@ def build_digest(
     more = len(alerts) - len(shown)
     ar_lines, en_lines = [], []
     for alert in shown:
-        ar, en = _line(alert, names.get(alert.register_number, alert.register_number))
+        name = names.get(alert.register_number, alert.register_number)
+        if alert.member_label:  # whose medicine it is, as the person named them
+            name = f"{name} ({alert.member_label})"
+        ar, en = _line(alert, name)
         ar_lines.append(f"- {ar}")
         en_lines.append(f"- {en}")
     if more > 0:

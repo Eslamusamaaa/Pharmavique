@@ -1,6 +1,7 @@
 """The alert digest email: who gets one, what it says, and when an alert counts as handled."""
 
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -243,7 +244,7 @@ def test_a_reminder_repeats_the_persons_own_date_and_is_not_said_to_come_from_sf
     names = {"1": "PANADOL EXTRA", "2": "BRUFEN 400"}
 
     text = build_digest("a@b.c", reminders, names, None).text
-    assert "PANADOL EXTRA: تاريخ انتهاء علبتك 2027-03-31" in text
+    assert "PANADOL EXTRA: تاريخ انتهاء العلبة 2027-03-31" in text
     assert "BRUFEN 400: you planned to buy it again on 2027-01-20" in text
     assert "هذا تذكير بتاريخ سجلته أنت" in text
     assert "SFDA" not in text
@@ -290,3 +291,12 @@ def test_an_unsubscribe_token_names_one_account_and_cannot_be_forged() -> None:
     assert read_token(SECRET, "garbage") is None
     assert read_token(SECRET, "") is None
     assert read_token(SECRET, "nothex." + "0" * 32) is None
+
+
+def test_the_email_says_whose_medicine_it_is() -> None:
+    mine, hers = alert(uuid4()), replace(alert(uuid4()), member_id=uuid4(), member_label="أمي")
+
+    text = build_digest("a@example.com", [mine, hers], {"1": "PANADOL EXTRA"}, None).text
+
+    assert "- PANADOL EXTRA: تغيّر السعر" in text
+    assert "- PANADOL EXTRA (أمي): تغيّر السعر" in text
