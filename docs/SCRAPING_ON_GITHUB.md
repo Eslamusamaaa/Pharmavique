@@ -30,6 +30,8 @@ every drug and list was read; a run can be green without it, because SFDA did no
    nothing but a name are not counted.
 4. New shortages, recalls and safety notices become alerts (`alerts-relay-lists`, `alerts-email-lists`).
 5. New rows of the knowledge lists get their documents read, and their chunks added and embedded.
+6. `reminders` makes the alerts for the expiry and buy-again dates people wrote for their own boxes, and
+   `notify-emails` runs once more. This happens even when a crawl or a load failed: it needs neither.
 
 **The quick check** (`sfda_web/list_quick_check.py`). A full crawl of a list reads every page several times,
 because the site's order is unstable: about an hour a day, while the eight fast lists gained one row
@@ -126,6 +128,7 @@ explained in `ATTENTION.md`).
 | `drugs-load` | the crawl was fine and the load into Neon failed; the catalog may hold part of today, no alerts were sent | `steps=drugs`, then check `/ready` |
 | `search-reindex`, `similar-names` | the catalog has today's rows, the read side does not | `steps=names` (no crawl) |
 | `alerts-relay`, `alerts-email` | the load is in and the notifications are not | `steps=drugs` |
+| `reminders`, `reminders-email` | people were not reminded of their own dates; the next run makes up for it if the date has not passed | `steps=drugs` or `steps=lists` |
 | `lists-crawl`, `lists-load` | the list queue stopped, or no list had enough rows to load | `steps=lists` |
 | `knowledge-*` | the documents, chunks or embeddings of the new knowledge rows | `steps=lists` with `fast_lists=dhpc,safety-alert,drugs-circulars,rmm,safety-labeling` |
 | `STEPS` | a typo in the steps input | the right steps |

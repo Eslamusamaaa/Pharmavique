@@ -654,6 +654,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `pharmavique ai-check` | Call every configured AI model once (chat, embeddings, text readers, voice) and report which answer; exit 6 when some fail, 7 when a whole kind is down |
 | `uv run python scripts/scan_eval.py --kind shelf --synthetic 4` | Measure the box, prescription or shelf scan on drawn pictures, or on labelled photos (`--labels`) |
 | `uv run python scripts/loadtest.py --scenario mixed --concurrency 50` | Measure the read API under load (no targets are assumed) |
+| `pharmavique reminders` | Make the alerts for expiry and buy-again dates that are near; the weekly refresh runs it before the emails |
 | `pharmavique notify-emails` | Email each person one digest of their new alerts (confirmed addresses that allow it); the weekly refresh runs it |
 | `pharmavique analytics-rebuild` | Rebuild the company views' read model from the catalog (the weekly refresh runs it) |
 | `pharmavique create-operator --email E` | Create an operator account (password from a prompt or `PHARMAVIQUE_OPERATOR_PASSWORD`) |
@@ -697,6 +698,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/company/overview?company=&q=` | One company's products: counts, price range, listing status |
 | GET | `/v1/company/rivals?company=` | Per product: the other companies that register the same ingredients, strength and form, with their prices (registry rows, not a statement of equivalence) |
 | PUT | `/v1/me/medicines/{n}/status` | Mark a saved medicine as one I take now (`current`) or took before (`past`) |
+| PATCH | `/v1/me/medicines/{n}/dates` | When my box expires and when I want to buy it again (`expires_on`, `buy_again_on`; null clears one) |
 | GET | `/v1/me/history/check/{n}` | A drug against the medicines I take now: recorded interactions, duplicate ingredients, my allergies (never advice) |
 | GET | `/v1/me/history/interactions` | Recorded interactions among the medicines I take now |
 | POST | `/v1/auth/verify-email`, `/v1/auth/resend-code` | Confirm the email with the emailed code (this opens the first session); ask for a new code (always the same answer) |

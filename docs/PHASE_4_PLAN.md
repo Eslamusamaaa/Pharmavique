@@ -19,7 +19,7 @@ code were checked that day; what is still to be proven is marked "to check".
 | Wave | Item | Why here |
 |---|---|---|
 | A | Barcode (built 2026-12-24, ADR-031) | Uses no model quota. The expiry date feeds wave B |
-| B | Expiry and buy-again reminders | Uses A's date, works with a typed one too |
+| B | Expiry and buy-again reminders (built 2026-12-24) | Uses A's date, works with a typed one too |
 | C | Learning from corrections | Independent of the others |
 | D | Family | Changes the keys of tables that B and E read; done before E |
 | E | Page for the doctor | Needs D: one page per person |
@@ -37,6 +37,8 @@ the same product, and never used when accounts disagree. If SFDA or a company gi
 
 **B. Reminders.** Optional expiry date and buy-again date on a saved medicine. An email and an in-app alert
 about 30 days and about 7 days before. It states the date only: nothing about doses or whether to keep taking it.
+As built: `watchlist_0006`, `PATCH /v1/me/medicines/{n}/dates`, `pharmavique reminders`, flag `reminders`. The early
+reminder is skipped for a date written less than 30 days ahead, and a past medicine raises none.
 
 **C. Corrections.** When the person picks another product than the first offered, and has agreed, the
 word read and the product chosen are kept: no photo, no other line. It only adds a candidate for the person to choose

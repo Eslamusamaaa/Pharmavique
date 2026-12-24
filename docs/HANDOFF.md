@@ -93,7 +93,7 @@ bash scripts/weekly_refresh.sh                # what GitHub Actions runs every F
 cd mobile; npx expo start                     # the app; EXPO_PUBLIC_API_URL in mobile/.env.local
 ```
 
-Other commands: `analytics-rebuild`, `notify-emails`, `cache-invalidate`, `ai-check`,
+Other commands: `analytics-rebuild`, `reminders`, `notify-emails`, `cache-invalidate`, `ai-check`,
 `create-operator --email E`, `search-reindex`, the `sfda-*` family (README section 13). Measuring:
 `scripts/loadtest.py` (API under load, results in `docs/PERFORMANCE.md`) and `scripts/scan_eval.py`
 (scans, `docs/SCAN_EVALUATION.md`).
