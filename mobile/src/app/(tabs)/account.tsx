@@ -88,7 +88,7 @@ export default function Account() {
             <Group title="الإشعارات">
               <SwitchRow
                 label="تنبيهات على الإيميل"
-                hint="رسالة واحدة عند تغيّر سعر أو سحب أحد أدويتك المحفوظة فقط. التنبيهات تظل ظاهرة في التطبيق."
+                hint="رسالة واحدة عن أدويتك المحفوظة فقط: تغيّر سعر، سحب، نقص، تنبيه سلامة، أو قرب تاريخ سجلته. التنبيهات تظل ظاهرة في التطبيق."
                 value={account.email_notifications}
                 onChange={(on) => setEmailNotifications(on).catch((e: unknown) => setMessage(arabicAuthError(e)))}
               />
