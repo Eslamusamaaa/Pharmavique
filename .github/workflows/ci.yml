@@ -117,6 +117,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Tests
+        run: npm test
+
       - name: Build the website
         run: npm run build:web
 

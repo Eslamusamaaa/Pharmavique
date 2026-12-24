@@ -556,6 +556,23 @@ export function scanImage(uri: string, mimeType: string, kind: 'box' | 'prescrip
   return postFile(`/v1/recognition/scan?kind=${kind}`, 'image', uri, name, mimeType);
 }
 
+// ---- barcodes ----------------------------------------------------------------------------------
+export type BarcodeMatch = {
+  gtin: string;
+  // "possible": one person said so; "confirmed": two or more agree. Neither comes from SFDA.
+  status: 'unknown' | 'possible' | 'confirmed';
+  product: Product | null;
+};
+
+/** Which product a barcode is. Only the product number is sent, never the box's serial number. */
+export async function lookUpBarcode(gtin: string): Promise<BarcodeMatch> {
+  return getJson<BarcodeMatch>(`/v1/recognition/barcodes/${encodeURIComponent(gtin)}`, undefined, await authHeader());
+}
+
+export function confirmBarcode(gtin: string, registerNumber: string): Promise<BarcodeMatch> {
+  return postJson<BarcodeMatch>('/v1/recognition/barcodes', { gtin, register_number: registerNumber });
+}
+
 export type InteractionFinding = {
   kind: 'interaction' | 'duplicate_ingredient';
   severity: 'major' | 'moderate' | 'minor' | 'unknown' | null; // as the source rates it

@@ -8,7 +8,7 @@
 //    and a zoomable viewport; this adds what a phone needs. The icons and the manifest are in
 //    `public/`, which the export copies into `dist/`.
 import { execSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 execSync('npx expo export -p web --output-dir dist', {
@@ -41,6 +41,10 @@ if (existsSync('dist/assets/node_modules')) {
   walk('dist');
   console.log(`dist/assets/node_modules renamed to dist/assets/vendor (${rewritten} files rewritten)`);
 }
+
+// 4. The box camera reads barcodes with a wasm file that its package fetches from a public CDN. It
+//    is served from here instead: nothing about the visitor goes to a third party.
+copyFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', 'dist/zxing_reader.wasm');
 
 const HEAD = `
     <meta name="theme-color" content="#F5F9F8" />

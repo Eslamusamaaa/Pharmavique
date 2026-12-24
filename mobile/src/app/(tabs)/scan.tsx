@@ -16,27 +16,37 @@ import {
   WarningIcon,
   ShieldCheckIcon,
 } from '@/components/icons';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  ApiError,
   candidateDetails,
+  confirmBarcode,
   displayName,
   friendlyError,
   isUncertain,
+  lookUpBarcode,
   scanImage,
   type ScanCandidate,
   type ScanLine,
   type ScanResult,
 } from '@/api/client';
+import { BoxCodeCard, ExpiryLine, type Scanned } from '@/components/BoxCodeCard';
 import { DisclaimerBar, Pill, Row, T } from '@/components/ui';
+import { readBoxCode, type BoxCode } from '@/scan/gs1';
+import { prepareCodeReader } from '@/scan/reader';
 import { useSavedBasket, type BasketItem } from '@/state/basket';
 import { useRole } from '@/state/role';
 import { cardShadow, fonts, radius, useTheme } from '@/theme';
 import { SignInGate } from '@/components/SignInGate';
 
 type Kind = 'box' | 'prescription';
+
+// the square code on Saudi boxes, and the line barcode of older ones
+const CODES = { barcodeTypes: ['datamatrix' as const, 'ean13' as const] };
+const openDrug = (register: string) => router.push({ pathname: '/drug/[register]', params: { register } });
 type Stage =
   | { kind: 'camera' }
   | { kind: 'reading'; photo: string }
@@ -58,6 +68,50 @@ function ScanScreen() {
   const [kind, setKind] = useState<Kind>('box');
   const [stage, setStage] = useState<Stage>({ kind: 'camera' });
   const [focused, setFocused] = useState(true);
+  const [scanned, setScanned] = useState<Scanned | null>(null);
+  const [codesOn, setCodesOn] = useState(false); // the reader is ready, and the server knows barcodes
+  const looking = useRef<string | null>(null); // the camera reports the same code many times a second
+
+  useEffect(() => {
+    prepareCodeReader().then(
+      () => setCodesOn(true),
+      () => {}, // no reader: the photo still works
+    );
+  }, []);
+
+  const lookUp = async (box: BoxCode) => {
+    looking.current = box.gtin;
+    setScanned({ box, match: null, failed: false });
+    try {
+      const match = await lookUpBarcode(box.gtin);
+      if (looking.current === box.gtin) setScanned({ box, match, failed: false });
+    } catch (e) {
+      const off = e instanceof ApiError && (e.status === 404 || e.status === 503);
+      if (off) setCodesOn(false);
+      if (looking.current === box.gtin) setScanned(off ? null : { box, match: null, failed: true });
+    }
+  };
+
+  const onCode = (raw: string) => {
+    const box = looking.current ? null : readBoxCode(raw);
+    if (box) lookUp(box);
+  };
+
+  const forgetCode = () => {
+    looking.current = null;
+    setScanned(null);
+  };
+
+  // The person says the box is this product: kept with their account, then the product opens.
+  const link = async (gtin: string, register: string) => {
+    try {
+      await confirmBarcode(gtin, register);
+    } catch {
+      // the product still opens; the next scan of this box asks again
+    }
+    forgetCode();
+    openDrug(register);
+  };
 
   // The camera runs only while this tab is on screen.
   useFocusEffect(
@@ -88,20 +142,35 @@ function ScanScreen() {
     if (!picked.canceled && asset) read(asset.uri, asset.mimeType ?? 'image/jpeg');
   };
 
-  const reset = () => setStage({ kind: 'camera' });
+  const reset = () => {
+    forgetCode();
+    setStage({ kind: 'camera' });
+  };
 
   if (stage.kind === 'review')
     return stage.result.kind === 'prescription' ? (
       <PrescriptionReview photo={stage.photo} result={stage.result} onBack={reset} />
     ) : (
-      <BoxReview photo={stage.photo} result={stage.result} onBack={reset} />
+      <BoxReview
+        photo={stage.photo}
+        result={stage.result}
+        code={scanned?.box ?? null}
+        onLink={(register) => scanned && link(scanned.box.gtin, register)}
+        onBack={reset}
+      />
     );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#0B1A1C' }}>
       <View style={styles.cameraArea}>
         {stage.kind === 'camera' && permission?.granted && focused ? (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
+          <CameraView
+            ref={camera}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            barcodeScannerSettings={CODES}
+            onBarcodeScanned={kind === 'box' && !scanned && codesOn ? ({ data }) => onCode(data) : undefined}
+          />
         ) : stage.kind !== 'camera' && stage.photo ? (
           <Image source={{ uri: stage.photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : null}
@@ -125,10 +194,23 @@ function ScanScreen() {
             <View style={[styles.guide, kind === 'prescription' && styles.guidePage]} />
             <View style={styles.hint}>
               <T size={14} color="#FFFFFF" align="center">
-                {kind === 'box' ? 'وجّه الكاميرا للاسم والتركيز' : 'ضع الروشتة داخل الإطار وتأكد من وضوح الأسماء'}
+                {kind === 'box' ? 'وجّه الكاميرا للباركود المربع، أو صوّر الاسم والتركيز' : 'ضع الروشتة داخل الإطار وتأكد من وضوح الأسماء'}
               </T>
             </View>
           </View>
+        ) : null}
+
+        {stage.kind === 'camera' && kind === 'box' && scanned ? (
+          <BoxCodeCard
+            scanned={scanned}
+            onOpen={openDrug}
+            onConfirm={(register) => link(scanned.box.gtin, register)}
+            onReject={() =>
+              setScanned({ ...scanned, match: { gtin: scanned.box.gtin, status: 'unknown', product: null } })
+            }
+            onRetry={() => lookUp(scanned.box)}
+            onClose={forgetCode}
+          />
         ) : null}
 
         {stage.kind === 'reading' ? (
@@ -160,7 +242,14 @@ function ScanScreen() {
       <View style={styles.controls}>
         <View style={styles.toggle}>
           {(['box', 'prescription'] as const).map((k) => (
-            <Pressable key={k} onPress={() => setKind(k)} style={[styles.toggleItem, kind === k && { backgroundColor: '#FFFFFF' }]}>
+            <Pressable
+              key={k}
+              onPress={() => {
+                forgetCode();
+                setKind(k);
+              }}
+              style={[styles.toggleItem, kind === k && { backgroundColor: '#FFFFFF' }]}
+            >
               <T size={14} weight={kind === k ? 700 : 400} color={kind === k ? c.pr : '#FFFFFF'} align="center">
                 {k === 'box' ? 'علبة' : 'روشتة'}
               </T>
@@ -327,8 +416,21 @@ function PickCandidates({
 }
 
 // B7 · confirm what was read (box)
-function BoxReview({ photo, result, onBack }: { photo: string; result: ScanResult; onBack: () => void }) {
+function BoxReview({
+  photo,
+  result,
+  code,
+  onLink,
+  onBack,
+}: {
+  photo: string;
+  result: ScanResult;
+  code: BoxCode | null; // read from the same box before the photo, and not linked to a product yet
+  onLink: (register: string) => void;
+  onBack: () => void;
+}) {
   const { c } = useTheme();
+  const [picked, setPicked] = useState<ScanCandidate | null>(null);
   const first = result.lines[0];
   const [name, setName] = useState(first ? [first.name, first.strength].filter(Boolean).join(' ') : '');
 
@@ -368,7 +470,28 @@ function BoxReview({ photo, result, onBack }: { photo: string; result: ScanResul
               {`الشكل المقروء: ${first.form}`}
             </T>
           ) : null}
-          {first ? <Candidates line={first} /> : null}
+          <ExpiryLine expiry={code?.expiry ?? null} />
+          {first && code && first.candidates.length ? (
+            <>
+              <PickCandidates line={first} picked={picked} onPick={setPicked} />
+              <T size={13} color={c.ink2}>
+                اختر الدواء نفسه المكتوب على العلبة بالتركيز والشكل. نحفظ رقم الباركود مع اختيارك عشان نعرفه المرة الجاية.
+              </T>
+              <Pressable
+                onPress={() => picked && onLink(picked.register_number)}
+                disabled={!picked}
+                accessibilityRole="button"
+                style={[styles.confirm, { borderColor: c.ok, opacity: picked ? 1 : 0.5 }]}
+              >
+                <CheckIcon size={18} color={c.ok} weight="bold" />
+                <T weight={600} color={c.ok}>
+                  {picked ? 'نعم، نفس العلبة ونفس الدواء' : 'اختر الدواء الصحيح أول'}
+                </T>
+              </Pressable>
+            </>
+          ) : first ? (
+            <Candidates line={first} />
+          ) : null}
         </View>
         <Pressable
           onPress={() => name.trim() && router.push({ pathname: '/search', params: { q: name.trim() } })}
