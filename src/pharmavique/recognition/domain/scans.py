@@ -283,6 +283,9 @@ class MatchCandidate:
     ingredients: tuple[CandidateIngredient, ...] = ()
     dosage_form_ar: str | None = None
     dosage_form_en: str | None = None
+    # offered because people who scanned the same misread name chose this brand, not because the
+    # name read is near it
+    from_people: bool = False
 
 
 class LineConfidence(StrEnum):

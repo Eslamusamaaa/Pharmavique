@@ -1,4 +1,5 @@
-"""Barcode confirmations against a real Postgres, as an ordinary role so row-level security applies.
+"""Barcode confirmations and corrections against a real Postgres, as an ordinary role so row-level
+security applies.
 
 The development database user is a superuser, and superusers skip row-level security; see
 test_watchlist_postgres.py.
@@ -16,7 +17,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from pharmavique.foundation.db.engine import create_engine, create_session_factory
+from pharmavique.recognition.domain.corrections import Correction
 from pharmavique.recognition.infrastructure.barcodes_postgres import PostgresBarcodeStore
+from pharmavique.recognition.infrastructure.corrections_postgres import PostgresCorrectionStore
 
 pytestmark = pytest.mark.integration
 
@@ -32,7 +35,12 @@ async def limited(
     password = secrets.token_hex(16)
     async with engine.begin() as connection:
         # before the grants: see the same line in test_watchlist_postgres.py
-        await connection.execute(text("TRUNCATE recognition.barcode_confirmations"))
+        await connection.execute(
+            text(
+                "TRUNCATE recognition.barcode_confirmations, recognition.corrections, "
+                "recognition.correction_consents"
+            )
+        )
         there = await connection.execute(
             text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": ROLE}
         )
@@ -103,3 +111,46 @@ async def test_nobody_reads_or_writes_another_persons_rows(
             await session.execute(insert, {"g": GTIN, "someone_else": uuid4()})
 
     assert (nobody, stranger) == (0, 0)
+
+
+FOUND = Correction("glucofage", "glucophage")
+
+
+async def test_a_correction_needs_the_persons_agreement_and_goes_with_it(
+    limited: async_sessionmaker[AsyncSession],
+) -> None:
+    store = PostgresCorrectionStore(limited)
+    me = uuid4()
+    assert await store.agreed(me) is None
+    assert await store.keep(me, FOUND, NOW) is False
+
+    await store.answer(me, True, NOW)
+    assert await store.agreed(me) is True
+    assert await store.keep(me, Correction(FOUND.word, "glucofast"), NOW) is True
+    assert await store.keep(me, FOUND, NOW) is True  # a later choice replaces the first
+    assert await store.mine(me, {FOUND.word, "other"}) == {"glucofage": "glucophage"}
+
+    await store.answer(me, False, NOW)
+    assert await store.agreed(me) is False
+    assert await store.mine(me, {FOUND.word}) == {}
+
+
+async def test_corrections_are_counted_for_everyone_and_shown_to_nobody_else(
+    limited: async_sessionmaker[AsyncSession],
+) -> None:
+    store = PostgresCorrectionStore(limited)
+    first, second = uuid4(), uuid4()
+    for person in (first, second):
+        await store.answer(person, True, NOW)
+        await store.keep(person, FOUND, NOW)
+
+    assert await store.mine(uuid4(), {FOUND.word}) == {}
+    assert await store.people({FOUND.word}) == {"glucofage": {"glucophage": 2}}
+    await store.forget(first)
+    assert await store.people({FOUND.word}) == {"glucofage": {"glucophage": 1}}
+    assert await store.agreed(first) is None
+
+    async with limited() as session, session.begin():
+        for table in ("corrections", "correction_consents"):
+            count = text(f"SELECT count(*) FROM recognition.{table}")  # noqa: S608
+            assert (await session.execute(count)).scalar_one() == 0
