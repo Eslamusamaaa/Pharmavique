@@ -699,6 +699,9 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | GET | `/v1/company/rivals?company=` | Per product: the other companies that register the same ingredients, strength and form, with their prices (registry rows, not a statement of equivalence) |
 | PUT | `/v1/me/medicines/{n}/status` | Mark a saved medicine as one I take now (`current`) or took before (`past`) |
 | PATCH | `/v1/me/medicines/{n}/dates` | When my box expires and when I want to buy it again (`expires_on`, `buy_again_on`; null clears one) |
+| GET, POST | `/v1/me/people` | The family members I keep medicines for; add one (signed in) |
+| PATCH, DELETE | `/v1/me/people/{id}` | Rename a member, or delete them with their medicines, allergies and alerts (signed in) |
+| | `?person={id}` | On `/v1/me/medicines`, `/allergies`, `/allergy-check` and `/history`: whose; left out, mine |
 | GET | `/v1/me/history/check/{n}` | A drug against the medicines I take now: recorded interactions, duplicate ingredients, my allergies (never advice) |
 | GET | `/v1/me/history/interactions` | Recorded interactions among the medicines I take now |
 | POST | `/v1/auth/verify-email`, `/v1/auth/resend-code` | Confirm the email with the emailed code (this opens the first session); ask for a new code (always the same answer) |
@@ -883,6 +886,7 @@ migrations/           Alembic environment
 | [ADR-030](docs/adr/ADR-030-every-stored-picture.md) | Every usable stored picture is shown; another strength is labelled approximate |
 | [ADR-031](docs/adr/ADR-031-barcodes-confirmed-by-people.md) | A barcode names a product once people confirm it |
 | [ADR-032](docs/adr/ADR-032-learning-from-corrections.md) | A misread name offers what people picked for it before |
+| [ADR-033](docs/adr/ADR-033-family-members.md) | Family members inside one account |
 | [Runbook](docs/RUNBOOK.md) | Outages, health checks, Vercel rollback, Neon restore and its drill, moving to Docker |
 | [Hand-off](docs/HANDOFF.md) | Where the project stands, how to run it, what is done and what is next: start here when taking over |
 | [Data sources](docs/DATA_SOURCES.md) | Every source and its probe results |

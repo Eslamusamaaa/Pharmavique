@@ -21,7 +21,7 @@ code were checked that day; what is still to be proven is marked "to check".
 | A | Barcode (built 2026-12-24, ADR-031) | Uses no model quota. The expiry date feeds wave B |
 | B | Expiry and buy-again reminders (built 2026-12-24) | Uses A's date, works with a typed one too |
 | C | Learning from corrections (built 2026-12-24, ADR-032) | Independent of the others |
-| D | Family | Changes the keys of tables that B and E read; done before E |
+| D | Family (built 2026-12-24, ADR-033) | Changes the keys of tables that B and E read; done before E |
 | E | Page for the doctor | Needs D: one page per person |
 
 The backup photo reader (already written, not committed) is decided separately, after the box test.
@@ -52,6 +52,8 @@ product, and at most one letter in three may differ. The review screen searches 
 Existing data stays with the account holder. Interaction and allergy checks run within one person, never across.
 Alerts say whose medicine it is. Deleting a person deletes their data; deleting the account deletes all.
 Row-level security stays on the account.
+As built: `watchlist_0007` and `0008` (applied one before and one after the deployment), `/v1/me/people`, `?person=`, flag
+`family`, 8 people beside the account holder.
 
 **E. Page for the doctor.** A print view of one person: current medicines, past ones, allergies, recorded interactions
 with source and severity, date, and the disclaimer. Made on request and not stored; no public link.
