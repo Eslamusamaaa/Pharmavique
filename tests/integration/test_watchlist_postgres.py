@@ -41,6 +41,14 @@ async def limited(
 ) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     password = secrets.token_hex(16)
     async with engine.begin() as connection:
+        # before the grants: autovacuum may hold these tables while it waits for a grant to end,
+        # and then neither side could go on
+        await connection.execute(
+            text(
+                "TRUNCATE watchlist.saved_medicines, watchlist.allergies, watchlist.alerts, "
+                "watchlist.shelf_items"
+            )
+        )
         if await _role_exists(connection):
             await connection.execute(text(f"DROP OWNED BY {ROLE}"))
         await connection.execute(text(f"DROP ROLE IF EXISTS {ROLE}"))
@@ -51,12 +59,6 @@ async def limited(
         await connection.execute(
             text(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA watchlist TO {ROLE}"
-            )
-        )
-        await connection.execute(
-            text(
-                "TRUNCATE watchlist.saved_medicines, watchlist.allergies, watchlist.alerts, "
-                "watchlist.shelf_items"
             )
         )
     url = migrated_url.set(username=ROLE, password=password)

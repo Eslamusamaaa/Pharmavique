@@ -43,6 +43,9 @@ async def limited(
 ) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     password = secrets.token_hex(16)
     async with engine.begin() as connection:
+        # before the grants: autovacuum may hold these tables while it waits for a grant to end,
+        # and then neither side could go on
+        await connection.execute(text("TRUNCATE assistant.conversations CASCADE"))
         exists = await connection.execute(
             text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": ROLE}
         )
@@ -58,7 +61,6 @@ async def limited(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA assistant TO {ROLE}"
             )
         )
-        await connection.execute(text("TRUNCATE assistant.conversations CASCADE"))
     url = migrated_url.set(username=ROLE, password=password)
     limited_engine = create_engine(url.render_as_string(hide_password=False))
     yield create_session_factory(limited_engine)
