@@ -88,7 +88,7 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Guardrails | Done | Emergency detection, injection rules plus a learned classifier, dose and stop rules, numeric grounding check |
 | Observability | Done | Structured events, Prometheus metrics, request ids |
 | Voice | Done | Whisper speech-to-text; Saudi Arabic text-to-speech through ElevenLabs or Groq |
-| Box and prescription scan | Done | Vision model with automatic fallback across models, registry matching, mandatory review; a prescription's confirmed products can be checked for interactions together. Measured on generated pictures only ([SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
+| Box and prescription scan | Done | Vision model with automatic fallback across models, registry matching, mandatory review; a prescription's confirmed products can be checked for interactions together. Measured on drawn pictures and, since 2026-12-24, on real handwriting, where about half of the names have a wrong letter and none of those is called sure ([SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Shortage to substitutes, compare two drugs, similar-name warnings | Done | The drug page shows an SFDA shortage with same-ingredient products, two drugs side by side with a computed verdict, and look-alike sound-alike names (only the strong matches by default, unreviewed by a pharmacist). A pharmacist sees the name warning on the search results too |
 | Scale: shared cache, shared rate limit | Done, needs a Redis address in production | Redis-backed read cache with a data version, rate limit and audio links shared by every instance, load-test baselines ([ADR-012](docs/adr/ADR-012-shared-state-read-cache-and-jobs.md), [PERFORMANCE.md](docs/PERFORMANCE.md)). Deployment pieces (load balancer, PgBouncer, replicas, CDN) are not built |
 | Knowledge base (RAG) | Done | 35,955 cited chunks, every one with a bge-m3 vector stored at half precision: 32,281 from 1,159 US labels and 3,674 from SFDA documents. Hybrid retrieval and a reranker; the right passage is among what the assistant reads for 94% of English questions (MRR 0.84) |
@@ -104,7 +104,7 @@ The project is **API first**: the mobile app holds no drug data of its own and e
 | Saved medicines, allergies, alerts, weekly digest, price-changed mark | Done | `watchlist` context under row-level security, the catalog outbox relay, alerts for price changes, withdrawals, relistings, shortages, recalls and safety notices ([ADR-010](docs/adr/ADR-010-outbox-relay-and-alerts.md)), [ADR-029](docs/adr/ADR-029-weekly-refresh-and-removals.md)) |
 | Company views, operator board | Done | `analytics` read model rebuilt from the catalog: market map per ingredient, thin and missing strengths and forms, change radar. A company picks its registered name once and gets its own products, its own changes, and who else registers the same ingredients, strength and form at what price; operator data-quality board ([ADR-011](docs/adr/ADR-011-company-views-and-quality-board.md)). Registry facts only, no sales or demand figures |
 | Medicine history as memory | Done | A signed-in patient's saved medicines (current or past) are compared with any new drug, with recorded interactions from DDInter and openFDA, and with their allergies; never advice, and the language model never sees the list ([ADR-014](docs/adr/ADR-014-medicine-history-as-memory.md)) |
-| Pharmacist shelf scan | Done, on by default | Many boxes in one photo, every box for review, a confirmed shelf list. Run for real on generated pictures (32 of 32 names read, an upper bound); **not measured on real shelves** because no real photos exist yet ([ADR-015](docs/adr/ADR-015-shelf-scan.md), [SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
+| Pharmacist shelf scan | Done, on by default | Many boxes in one photo, every box for review, a confirmed shelf list. On 21 real photos of one shelf from close, 96 of 134 names were read and no misread one was called sure ([ADR-015](docs/adr/ADR-015-shelf-scan.md), [SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md)) |
 | Email confirmation and notifications | Done (provider is the owner's choice) | Sign-up emails a six-digit code; one digest email per person of new alerts; a switch and an unsubscribe link ([ADR-016](docs/adr/ADR-016-email-confirmation-and-notifications.md)). Needs an SMTP provider and a sending domain in production (Q-38) |
 
 ## 3. Screens and UI design
@@ -190,22 +190,26 @@ Strength normalization is exact (fractions, not floats): 500 mg equals 0.5 g, 12
 
 1. The photo (JPEG, PNG or WebP, up to 8 MB) is sent to a vision-language model as an in-memory data URL.
 2. **Extraction only.** The vision model transcribes all the text it sees, line by line, as printed or
-   written. It does not decide what is a medicine, correct or search. Readers are tried in order
-   (Cloudflare Llama 4 Scout, then free OpenRouter models) until one answers.
-3. **Identification.** A language model reads that text and searches the registry as often as it needs
-   (`search_registry`), so a misread or misspelt name can still be found. Our code checks its answer:
-   the line must be in the text, a corrected name must be one the search returned, and a strength must
-   be in the text ([ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md)). Without a language model, each line
-   is searched directly.
-4. Each medicine gets the top 3 registry candidates. Every line is marked for review; on prescriptions
-   the dose is always reported as **unclear** for the pharmacist to confirm. The image is never stored.
+   written (on a shelf, only the names on the boxes). It does not decide what is a medicine, correct or
+   search. A box is read by one model, with others behind it when it fails (Cloudflare Llama 4 Scout,
+   Mistral Small 3.1, then free OpenRouter models). A prescription and a shelf are read by
+   Scout and Mistral at the same time: a name that only one of them wrote is never called sure.
+3. **Identification.** A language model reads that text, searches the registry (`search_registry`) and
+   says which lines are medicines. Our code checks its answer: the line must be in the text, the name
+   stays as written, a strength must be in the text and must not be a dose
+   ([ADR-025](docs/adr/ADR-025-ai-audit-2026-12.md)). On a shelf, or without a language model, each line is
+   searched directly.
+4. Each medicine gets the 3 closest registry candidates (up to 10 when a sure name does not say which
+   product), each with its ingredients, strength and form. Every line is marked for review; on
+   prescriptions the dose is always reported as **unclear** for the pharmacist to confirm. The image is
+   never stored.
 
 Measured on a real box photo: `nvidia/nemotron-3.5-super-vl:free` read it correctly in about 6 seconds,
 and the first registry candidate was the exact product with a score of 1.0.
 
 **Prescriptions.** After the lines are read the person confirms each one and picks which registry product
-it is (the closest is offered). The confirmed products can then be checked for interactions together, or
-(for a patient) added to "my medicines". Doses are never read.
+it is; only a line that leaves a single product may be confirmed with one press. The confirmed products can
+then be checked for interactions together, or (for a patient) added to "my medicines". Doses are never read.
 
 **Shelf (pharmacists).** `kind=shelf` reads many boxes in one photo; each is proposed with up to three
 registry candidates and its match score, and only the boxes the pharmacist confirms join the shelf list.
@@ -213,8 +217,9 @@ registry candidates and its match score, and only the boxes the pharmacist confi
 **How well it works.** `scripts/scan_eval.py` measures the scans on labelled photos or on pictures it draws
 from real registry names. On drawn, clean pictures the names were read 100% of the time (4 of 4 boxes,
 12 of 12 prescription lines, 32 of 32 shelf boxes), with no invented lines and no dose read. That is an
-upper bound; real photos (glare, angles, handwriting) are not measured yet. Details and how to measure
-real photos: [docs/SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md).
+upper bound. On 21 real photos of one shelf, 96 of 134 names were read (72%); on the first 8 real
+prescriptions, 11 of 23. No misread name was called sure, and one press took no wrong product. Details, what is
+still to be measured, and how to measure more: [docs/SCAN_EVALUATION.md](docs/SCAN_EVALUATION.md).
 
 ### 4.7 SFDA safety intelligence
 
@@ -249,7 +254,7 @@ the text cut into cited chunks for the assistant.
 | Retrieval | `PassageSearch` | pgvector cosine (HNSW) plus full-text search with rare words weighed more, fused by rank | PostgreSQL |
 | Reranking | `Reranker` | `CloudflareReranker` | Cloudflare `bge-reranker-base` (the search order stays when it fails) |
 | Web search | `WebSearch` | `TavilyWebSearch` | Tavily, limited to 13 health sites |
-| Scan, stage 1: read the text | `TextReader` | `OpenAICompatibleTextReader`, `FallbackTextReader` | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then OpenRouter `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free` |
+| Scan, stage 1: read the text | `TextReader` | `OpenAICompatibleTextReader`, `FallbackTextReader` | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct` and `@cf/mistralai/mistral-small-3.1-24b-instruct` (together on a prescription and a shelf, in that order on a box), then OpenRouter `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free` |
 | Scan, stage 2: find the medicines | `MedicineIdentifier` | `LlmMedicineIdentifier` (tool: `search_registry`) | the assistant's chat model chain |
 | Claim check of web and document answers | `ClaimChecker` | `ModelClaimChecker` | the assistant's chat model chain |
 | OCR of scanned documents | none (a command-line tool) | `VisionOcr` (`foundation/ocr.py`, PDF pages drawn with PDFium) | Cloudflare `@cf/meta/llama-4-scout-17b-16e-instruct`, then `@cf/mistralai/mistral-small-3.1-24b-instruct` |
@@ -629,6 +634,8 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `EMBEDDING_MODEL` | `baai/bge-m3` | Embedding model |
 | `EMBEDDING_DIMENSIONS` | `1024` | Vector size stored in pgvector |
 | `VISION_MODELS` | two free vision models | Tried in order after Cloudflare to read the text of a scan |
+| `CLOUDFLARE_VISION_BACKUP_MODEL` | Mistral Small 3.1 | The second reader of prescriptions and shelves, and the first backup for boxes; empty goes back to one reader |
+| `VISION_PAIR_TIMEOUT_SECONDS` | `30` | Time each of the two readers has |
 | `SCAN_IDENTIFY_TIMEOUT_SECONDS` | `35` | Time the language model has to find the medicines in a scan's text |
 | `OCR_MODELS` | Llama 4 Scout, Mistral Small 3.1 | Cloudflare vision models for the OCR of scanned documents, tried in order |
 | `STT_MODEL` | `whisper-large-v3-turbo` | Speech to text |
@@ -644,7 +651,7 @@ committed; [`.env.example`](.env.example) lists every variable with placeholders
 | `pharmavique outbox-relay [--once]` | Deliver the catalog's events to subscribers (the watchlist makes alerts); the weekly refresh runs it with `--once` |
 | `pharmavique cache-invalidate` | Make cached search and drug-page answers stale (the weekly refresh and the relay do it) |
 | `pharmavique ai-check` | Call every configured AI model once (chat, embeddings, text readers, voice) and report which answer; exit 6 when some fail, 7 when a whole kind is down |
-| `uv run python scripts/scan_eval.py --kind shelf --synthetic 4` | Measure the box, prescription or shelf scan on drawn pictures, or on labelled photos (`--folder`) |
+| `uv run python scripts/scan_eval.py --kind shelf --synthetic 4` | Measure the box, prescription or shelf scan on drawn pictures, or on labelled photos (`--labels`) |
 | `uv run python scripts/loadtest.py --scenario mixed --concurrency 50` | Measure the read API under load (no targets are assumed) |
 | `pharmavique notify-emails` | Email each person one digest of their new alerts (confirmed addresses that allow it); the weekly refresh runs it |
 | `pharmavique analytics-rebuild` | Rebuild the company views' read model from the catalog (the weekly refresh runs it) |
@@ -757,10 +764,15 @@ Example: scan a box.
   "status": "needs_review",
   "lines": [{
     "raw_text": "Panadol Extra", "name": "Panadol Extra", "strength": null, "form": "tablet",
-    "dose": null, "needs_review": true,
+    "dose": null, "needs_review": true, "confidence": "confident", "one_match": true,
     "candidates": [
-      {"register_number": "0206257530", "trade_name_en": "PANADOL EXTRA TAB", "score": 1.0},
-      {"register_number": "2207257788", "trade_name_en": "PANADOL EXTEND 665MG F.C. TABLETS", "score": 0.611}
+      {"register_number": "0206257530", "trade_name_en": "PANADOL EXTRA TAB", "score": 1.0,
+       "ingredients": [{"name": "PARACETAMOL", "strength": "500", "unit": "mg"},
+                       {"name": "CAFFEINE CITRATE", "strength": "65", "unit": "mg"}],
+       "dosage_form_en": "Tablet"},
+      {"register_number": "2207257788", "trade_name_en": "PANADOL EXTEND 665MG F.C. TABLETS", "score": 0.611,
+       "ingredients": [{"name": "PARACETAMOL", "strength": "665", "unit": "mg"}],
+       "dosage_form_en": "Film-coated tablet"}
     ]
   }]
 }
@@ -883,8 +895,8 @@ the shared cache and the load test. What is next, in the order that matters:
 1. **Run the app on a real phone** and fix what shows. The app has only been type-checked.
 2. **Owner decisions and set-up:** the sending address and SMTP provider (Q-38), `PHARMAVIQUE_JWT_SECRET`,
    and the accounts listed in [HANDOFF.md](docs/HANDOFF.md) section 6.
-3. **Real photos** (Q-32): label a set of real shelf, box and prescription photos and measure the scans
-   with `scripts/scan_eval.py`; have a pharmacist review a sample of the similar-name warnings (Q-26).
+3. **Real photos** (Q-32): photos taken in a Saudi pharmacy and prescriptions written in Saudi Arabia, their
+   labels checked by a pharmacist; have a pharmacist review a sample of the similar-name warnings (Q-26).
 4. **Class allergies**, and changing the email address.
 5. **A company account tied to its registered name.**
 6. **Deployment for many users:** load balancer, PgBouncer, a read replica, managed Redis with failover, a

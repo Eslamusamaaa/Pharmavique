@@ -37,7 +37,8 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
     names the medicines.
   - Our code (`ExtractThenIdentify`) checks every answer:
     - the source line must appear in the transcription;
-    - a name that differs from the text must be one the search returned;
+    - a name that differs from the text must be one the search returned (replaced on 2026-12-24: a
+      name keeps every letter that is written, see the amendment at the end);
     - a strength must appear in the text;
     - a prescription never shows the written line, which can carry a dose.
   - When the identifier fails or is not configured, each line is searched directly, and only lines
@@ -96,7 +97,8 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
 - A scan costs two model calls or more instead of one, and the identifier's time limit
   (`PHARMAVIQUE_SCAN_IDENTIFY_TIMEOUT_SECONDS`, 35 s) comes out of the job's time.
 - In return, a misread or misspelt name can still be found, and the identifier cannot name a
-  product the registry search did not return.
+  product the registry search did not return. (Since 2026-12-24 it changes no name at all: a person
+  finds a misread name among the closest registered ones.)
 - An answer that cites the web or a document costs one more model call.
 - OCR now needs a Cloudflare account and token, and runs on any machine.
 - Arabic letters and word order are read correctly. Arabic-Indic digits are still sometimes
@@ -155,3 +157,43 @@ The owner's rule for every fix: generic, never tuned to the drug or the case tha
   prescription came back "nothing read" on the live site while the free models were busy, though
   the same photo was read and identified locally. When the identifier names no medicine, or none
   that is on the image, the plain search over the name part of each line still looks.
+
+## Amendment, 2026-12-24: what handwriting and real shelves changed
+
+The scan was run for the first time on real pictures: 36 prescriptions (33 of them handwritten) and 21
+photos of one shelf from close. The numbers are in [SCAN_EVALUATION.md](../SCAN_EVALUATION.md); the shelf's
+own changes are in [ADR-015](ADR-015-shelf-scan.md).
+
+- **The identifier may not change a name.** It was allowed any name its registry search had returned, to
+  correct a misread letter. The search always returns the closest names, however far, so the model
+  renamed what it did not know to another real medicine: Musidin became Fucidin, Lanzit became Lanoxin,
+  Mirabet became Betmiga, Livliv became Livial. It corrected no misread name on seven shelves. Now only
+  spaces, marks and case may differ from the written line. A misread name stays as read and
+  `uncertain`, with the closest registered names under it for a person to choose from.
+- **Two models read a prescription at the same time**: Llama 4 Scout, whose names are taken because it
+  reads handwriting better, and Mistral Small 3.1, which only confirms them (or stands in when Scout
+  fails). A name that only one of them wrote is never `confident`: alone, Mistral wrote "Motilium" for a
+  handwritten "Mobitil", and both are real medicines. Both run on Cloudflare; each has 30 seconds
+  (`PHARMAVIQUE_VISION_PAIR_TIMEOUT_SECONDS`), and an empty
+  `PHARMAVIQUE_CLOUDFLARE_VISION_BACKUP_MODEL` goes back to one reader. A box is still read by one model;
+  Mistral is its first backup.
+- **What the second reader costs.** A prescription takes 67 neurons with both (Scout 37, Mistral 30)
+  instead of 37, and a shelf 66. Cloudflare gives 10,000 free ones in any 24 hours, not a new share at
+  midnight ([SCAN_EVALUATION.md](../SCAN_EVALUATION.md#what-a-scan-costs)): about 150 scans of a
+  prescription or a shelf a day, shared with the search vectors. That is worth paying while the app has
+  few users, because one reader alone was sure of names nobody had written; more users need the paid plan
+  (Q-48).
+- **A dose is never shown as a strength or inside a name.** The model returned "Nodosis 1BD" with the
+  strength "1BD". An amount by weight ("625 mg", "0.05%") is a strength. A number without a unit, or in
+  international units ("Lantus 20 IU" is how insulin is prescribed), is shown only when a registered
+  product of that name has that strength; otherwise it is left out of what the person sees.
+- **Confirming a line takes a product only when what was read leaves one** (`one_match` in the answer).
+  The app used to take the first product of every confident line, so "Augmentin" with no strength became
+  the 228 mg suspension. A name without its strength leaves every product that starts with it, and a
+  strength without its form leaves the forms (the only registered Lasix of 20 mg is an ampoule). In
+  those cases the person picks, and every product of that name is offered, up to ten: 2,392 of the 9,291
+  listed products share their brand with three others or more. Each one shows its ingredients, strength and form,
+  because 2,600 share their whole name with a product of another strength or form.
+- **Micrograms.** "One-Alpha 0,25 µg" did not match "ONE-ALPHA CAPS 0.25 MICROGM": the registry's
+  spelling "microgm" is now a unit, and a number without its unit may be milligrams, micrograms or
+  grams ("Euthyrox 50", "Augmentin 1"). The stored search names change with the next refresh.

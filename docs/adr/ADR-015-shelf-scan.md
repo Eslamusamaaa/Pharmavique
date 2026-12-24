@@ -62,3 +62,22 @@ shortage or a withdrawal, and an SFDA notice or a price change in the chosen num
 default). It is read from the catalog when the screen opens, so it also covers what was recorded before the
 medicine joined the shelf. A notice says whether it is about the product or only its ingredient, and the
 answer says that no alert does not mean the medicine is available.
+
+## Amendment, 2026-12-24: one shelf from close, names only, two readers
+
+Real photos exist now: 21 pictures of one shelf from close, with the names readable (numbers in
+[SCAN_EVALUATION.md](../SCAN_EVALUATION.md)). With the code of before, the first six could not be used: five ended
+in an error and the sixth gave four uncertain lines. What changed:
+
+- **The person is told how to take the photo**: one shelf, from close, with the names clear. A photo of a
+  whole pharmacy cannot be read by a person either.
+- **A shelf has its own instruction: only the name on each box, with its strength.** Asked to copy all the
+  text, the reader wrote every word on forty boxes and ran out of its 20 seconds.
+- **Two models read the photo at the same time** (Llama 4 Scout and Mistral Small 3.1, 30 seconds each) and
+  their lists are joined. A name only one of them wrote is listed as `uncertain`.
+- **No language model decides what a shelf name is.** The identifier renamed boxes to other medicines
+  ([ADR-025](ADR-025-ai-audit-2026-12.md), amendment of the same day), so each name is looked up as written.
+- **A model that repeats itself is stopped.** Mistral wrote one name until its limit on 5 of the 21
+  pictures. A frequency penalty of 0.5 ended that on all five; an answer is at most 500 tokens, and one that
+  still loops or is cut at the limit counts as a failed reading, never as a list.
+- Every suggestion shows its ingredients, strength and form, because many products share a name.

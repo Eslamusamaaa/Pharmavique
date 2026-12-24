@@ -191,14 +191,17 @@ README section 19 is the ordered list.
   local storage (no secure store on the web). Camera, microphone and location need HTTPS: over
   `http://100.85.219.44:8000` they do not work; Tailscale HTTPS is not switched on for the tailnet
   (`tailscale serve` needs it enabled in the admin console).
-- **Cloudflare Workers AI** (free 10,000 Neurons a day, shared; token and account id in `.env`), measured on
-  2026-11-22: the assistant's backup when Groq is rate limited (`Gemma 4 26B`: four real questions answered
+- **Cloudflare Workers AI** (free 10,000 Neurons, shared by everything below and by production, counted over the
+  last 24 hours and not from 00:00 UTC, see [SCAN_EVALUATION.md](SCAN_EVALUATION.md#what-a-scan-costs); token and
+  account id in `.env`), measured on 2026-11-22: the assistant's backup when Groq is rate limited (`Gemma 4 26B`: four real questions answered
   correctly with citations in 31 to 42 s; `gpt-oss-120b` there returned empty text on three of four, `Llama 4
   Scout` wrote tool calls as text); embeddings (`@cf/baai/bge-m3`: cosine 1.0 against six stored vectors, so
   nothing was re-embedded and the stored label stays `baai/bge-m3`); the first vision reader (Llama 4 Scout read
   a test box in 3.5 s for about 12 Neurons). A tool-call message must carry `content: ""`, not null, or
   Cloudflare answers 400 (`CloudflareChatOpenAI`). Groq's free plan allows 8,000 tokens a minute (about one
-  assistant answer); three questions at once now all answer, but in 41 to 74 s.
+  assistant answer); three questions at once now all answer, but in 41 to 74 s. **It also allows each model only
+  100 requests a day** (their rate-limit page and the response headers, 2026-12-24); one comes back every 14 to 15
+  minutes. A measuring run must leave production its share.
 - **Free backups for every model** (owner, 2026-11-24: "no request may break", free models only). Any failure of
   one provider (rate limit, 413, 5xx, 400, timeout, dropped connection) moves the same call to the next; only
   when all fail does the person get "busy" (never a 500). A model that answered 429 is skipped for 60 s.
@@ -208,7 +211,8 @@ README section 19 is the ordered list.
   | Speech to text | Groq Whisper, then Cloudflare `@cf/openai/whisper-large-v3-turbo` (its own `/ai/run` route: the OpenAI-style audio route does not exist there) |
   | Text to speech | ElevenLabs (Groq Orpheus removed 2026-12-07) |
   | Embeddings | bge-m3 on Cloudflare, then on OpenRouter (same vectors, same stored label) |
-  | Box and prescription reading | Cloudflare Llama 4 Scout, then the three free OpenRouter vision models (unchanged) |
+  | Box reading | Cloudflare Llama 4 Scout, then Mistral Small 3.1, then the free OpenRouter vision models |
+  | Prescription and shelf reading (2026-12-24) | Scout and Mistral at the same time; the scan fails only when both do |
   Measured 2026-11-24 with real calls: Nemotron 3 Ultra called `search_drugs` with "بنادول" and answered in
   Arabic in 10.6 s; Nemotron 3.5 Lightning searched "Benadryl" and was left out; the free Gemma 4 models were
   rate limited upstream at that moment (they stay last). The whole answer may now take up to 150 s
