@@ -1,6 +1,7 @@
 """Scanning a box or a prescription: read lines, find registry candidates, never guess a dose."""
 
 import re
+import time
 from dataclasses import replace
 
 import pytest
@@ -18,6 +19,7 @@ from pharmavique.recognition.domain.scans import (
     is_strength,
     name_part,
     one_list,
+    split_strength,
     written_in,
 )
 
@@ -290,6 +292,27 @@ def test_the_name_part_of_a_prescribed_line_never_holds_its_dose(line: str, name
 def test_a_box_holds_no_dose_so_its_name_keeps_its_numbers(line: str, name: str) -> None:
     assert name_part(line, ScanKind.BOX) == name
     assert name_part(line, ScanKind.SHELF) == name
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        pytest.param(" / ".join("1" * 20), id="slashes"),
+        pytest.param(" - ".join("1" * 20), id="dashes"),
+        pytest.param(" + ".join("1" * 20), id="pluses"),
+        pytest.param("1" * 3000, id="one long number"),
+        pytest.param("1-" * 1500, id="no end"),
+    ],
+)
+def test_a_long_row_of_numbers_never_keeps_the_api_busy(row: str) -> None:
+    """A reader may copy a table, or repeat itself without an end. With spaces around the marks each
+    number once doubled the work: 20 took a second, 30 would have taken twenty minutes, and the API
+    answers nobody meanwhile."""
+    started = time.perf_counter()
+    name, strength = split_strength(name_part(f"Augmentin {row}", ScanKind.SHELF))
+    assert time.perf_counter() - started < 0.5
+    assert name.startswith("Augmentin 1")
+    assert strength is None
 
 
 @pytest.mark.parametrize(

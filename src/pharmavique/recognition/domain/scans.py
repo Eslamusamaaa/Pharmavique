@@ -62,6 +62,7 @@ class IdentifiedMedicine:
 
 
 MAX_TEXT_LINES = 120  # lines of extracted text looked at (a crowded shelf, a long prescription)
+MAX_LINE_LENGTH = 200  # of one line; the longest of 1,235 real ones has 67 characters
 _MIN_SHARED = 0.8  # share of a fragment's words that must be in the text
 
 
@@ -75,9 +76,10 @@ _NUMBERING = re.compile(rf"^\s*[(\[]?{_DIGIT}{{1,2}}\s*[.)\]\-:](?!{_DIGIT})\s*"
 _WEIGHT = r"(?:mg|mcg|\u00b5g|\u03bcg|g|gm|%|ملغ|ملجم|مجم|مغ|جم|جرام|غم|غرام)"
 _UNIT = rf"(?:{_WEIGHT}|iu|وحدة)"
 # a strength as written: its amounts with their unit, maybe per a volume ("250mg/5ml", "0.05%",
-# "500 ملغ", "50mg + 12.5mg", "160/12.5 mg")
+# "500 ملغ", "50mg + 12.5mg", "160/12.5 mg"). The space after a number has one place in the pattern:
+# with two, every number of a long row ("1 / 1 / 1 ...") doubled the time a search took.
 _WRITTEN_STRENGTH = re.compile(
-    rf"(?:{_NUMBER}\s*{_UNIT}?\s*[/+\-]\s*)*{_NUMBER}\s*{_UNIT}"
+    rf"(?<!{_DIGIT})(?:{_NUMBER}\s*(?:{_UNIT}\s*)?[/+\-]\s*)*{_NUMBER}\s*{_UNIT}"
     rf"(?:\s*[/\-]\s*(?:{_NUMBER})?\s*(?:ml|مل))?"
     r"(?![A-Za-z\u0600-\u06ff])",
     re.IGNORECASE,
@@ -102,7 +104,7 @@ def name_part(line: str, kind: ScanKind) -> str:
     up to the end of its first strength, since what follows is the form and the pack. On a
     prescription the dose follows too, so a line with no strength ends before it ("Ventolin inh 2
     puffs prn" gives "Ventolin inh"); a strength may have lost its unit ("Nexium 40 1x1")."""
-    text = name = _NUMBERING.sub("", line, count=1).strip()
+    text = name = _NUMBERING.sub("", line[:MAX_LINE_LENGTH], count=1).strip()
     strength = _WRITTEN_STRENGTH.search(text)
     if strength and strength.start() > 0:
         text, name = text[: strength.end()], text[: strength.start()].rstrip()
